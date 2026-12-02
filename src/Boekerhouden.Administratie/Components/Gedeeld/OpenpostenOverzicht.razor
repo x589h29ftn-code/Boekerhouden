@@ -12,13 +12,7 @@
     <Acties>
         @if (lijst is not null)
         {
-            <select class="form-select form-select-sm w-auto" aria-label="@Relatienaam" @bind="relatie" @bind:after="Laad">
-                <option value="">Alle @Relatienamen</option>
-                @foreach (var r in leveranciers)
-                {
-                    <option value="@r.Relatie">@r.Naam</option>
-                }
-            </select>
+            <Relatiekeuze @bind-Waarde="relatie" @bind-Waarde:after="Laad" Opties="@([.. leveranciers.Select(r => new Relatieoptie(r.Relatie, r.Naam))])" Leeg="@($"Alle {Relatienamen}")" Label="@Relatienaam" />
         }
         <select class="form-select form-select-sm w-auto" aria-label="Weergave" @bind="weergave" @bind:after="KiesWeergave">
             <option value="@Openpostenweergave.PerRelatie">Per @Relatienaam met subtotalen</option>

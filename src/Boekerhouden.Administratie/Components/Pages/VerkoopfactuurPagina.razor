@@ -207,14 +207,9 @@
                             </div>
                             <div class="veld">
                                 <label for="klant">Klant</label>
-                                <select id="klant" class="form-select" value="@(nieuweKlant is null ? invoer.Relatie : NieuweKlantKeuze)" @onchange="KiesKlantOfNieuw" data-doel="klant" data-doelnaam="Klant">
-                                    <option value="">Kies een klant…</option>
-                                    <option value="@NieuweKlantKeuze">Nieuwe klant…</option>
-                                    @foreach (var k in verkoop.Klanten)
-                                    {
-                                        <option value="@k.Code">@k.Naam</option>
-                                    }
-                                </select>
+                                <Relatiekeuze id="klant" data-doel="klant" data-doelnaam="Klant" Waarde="@(nieuweKlant is null ? invoer.Relatie : NieuweKlantKeuze)"
+                                              WaardeChanged="@(code => KiesKlantOfNieuw(new ChangeEventArgs { Value = code }))" Opties="@Klantopties"
+                                              Leeg="Kies een klant…" Extra="@(new Relatieoptie(NieuweKlantKeuze, "Nieuwe klant…"))" Label="Klant" Klasse="form-select" Breed="true" />
                             </div>
                             @if (nieuweKlant is not null)
                             {
@@ -321,13 +316,8 @@
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         @if (nieuweKlant is null)
                         {
-                            <select id="klant" class="form-select form-select-sm w-auto" value="@invoer.Relatie" @onchange="KiesKlant" data-doel="@(Extern ? "klant" : null)" data-doelnaam="Klant">
-                                <option value="">Kies een klant…</option>
-                                @foreach (var k in verkoop.Klanten)
-                                {
-                                    <option value="@k.Code">@k.Naam</option>
-                                }
-                            </select>
+                            <Relatiekeuze id="klant" data-doel="@(Extern ? "klant" : null)" data-doelnaam="Klant" Waarde="@invoer.Relatie"
+                                          WaardeChanged="@(code => KiesKlant(new ChangeEventArgs { Value = code }))" Opties="@Klantopties" Leeg="Kies een klant…" Label="Klant" />
                             <button class="btn btn-sm btn-link" @onclick="BeginKlant">Nieuwe klant…</button>
                             @if (Gekozen is { } klant)
                             {
@@ -603,6 +593,8 @@
 
     /// <summary>De keuze "Nieuwe klant…" in de lijst met klanten van het verwerkscherm.</summary>
     private const string NieuweKlantKeuze = "+";
+
+    private IReadOnlyList<Relatieoptie> Klantopties => [.. (verkoop?.Klanten ?? []).Select(k => new Relatieoptie(k.Code, k.Naam))];
 
     private void KiesKlantOfNieuw(ChangeEventArgs e)
     {

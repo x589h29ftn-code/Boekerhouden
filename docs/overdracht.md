@@ -255,6 +255,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
       `BankDienst.Terugdraaien`, op het scherm bij *Ook geboekt*), en een dag overlap gaf een valse melding over het
       beginsaldo.
 
+32. **Relatiekeuze** (2 december): overal waar je een leverancier of klant kiest (filter in het inkoop- en
+    verkoopboek en de openstaande posten, het venster met open posten bij de bank, inkoopfactuur verwerken, nieuwe en
+    ingelezen verkoopfactuur, terugkerende facturen) een knop met een paneel met zoekveld bovenaan
+    (`Components/Gedeeld/Relatiekeuze` en `Relatiezoeker`: naam of code, zonder hoofdletters of accenten; eerst wat
+    ermee begint, dan het begin van een woord, dan ergens in de naam, als laatste via de code). Pijltjes, Enter en Esc;
+    `scripts/ui/relatiekeuze.js` controleert het met 100 leveranciers en 200 klanten.
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 

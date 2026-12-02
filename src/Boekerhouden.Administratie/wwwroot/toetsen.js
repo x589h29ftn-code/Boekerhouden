@@ -50,3 +50,11 @@ document.addEventListener('click', e => {
   const aan = document.documentElement.classList.toggle(smal);
   try { localStorage.setItem(smal, aan ? '1' : '0'); } catch { /* geen opslag */ }
 });
+
+// In een keuzelijst met zoekveld (relatie, rekening): de gemarkeerde regel in beeld houden bij pijltje omhoog of omlaag.
+document.addEventListener('keydown', e => {
+  if (!(e.target instanceof Element) || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  const kader = e.target.closest('.relatiekeuze, .rekeningkeuze');
+  if (!kader) return;
+  setTimeout(() => kader.querySelector('li.gemarkeerd')?.scrollIntoView({ block: 'nearest' }), 30);
+}, true);

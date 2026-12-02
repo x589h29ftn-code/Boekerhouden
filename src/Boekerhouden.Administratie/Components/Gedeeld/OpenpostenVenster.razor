@@ -12,13 +12,7 @@
             <div class="d-flex align-items-center gap-2">
                 <input @ref="zoekveld" class="form-control form-control-sm" placeholder="Zoeken op leverancier, factuurnummer of bedrag" aria-label="Posten zoeken"
                        @bind="zoek" @bind:event="oninput" @bind:after="() => gemarkeerd = 0" />
-                <select class="form-select form-select-sm w-auto" aria-label="Leverancier of klant" @bind="relatie" @bind:after="() => gemarkeerd = 0">
-                    <option value="">Alle relaties</option>
-                    @foreach (var optie in Relatieopties)
-                    {
-                        <option value="@optie.Code">@optie.Naam</option>
-                    }
-                </select>
+                <Relatiekeuze @bind-Waarde="relatie" @bind-Waarde:after="() => gemarkeerd = 0" Opties="@([.. Relatieopties.Select(o => new Relatieoptie(o.Code, o.Naam))])" Leeg="Alle relaties" Label="Leverancier of klant" />
                 <select class="form-select form-select-sm w-auto" aria-label="Soort" @bind="soort" @bind:after="() => gemarkeerd = 0">
                     <option value="">Crediteuren en debiteuren</option>
                     <option value="@Factuursoort.Inkoop">Crediteuren</option>

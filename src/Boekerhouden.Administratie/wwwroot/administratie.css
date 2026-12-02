@@ -1997,3 +1997,76 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 
 /* Terwijl een boeking wordt klaargezet: even hoog als het formulier met twee regels, zodat de lijst eronder niet verspringt. */
 .boeking-bewerken > .laadschets { min-height: 15rem; align-content: start; }
+
+/* Een relatie kiezen uit een lange lijst (Relatiekeuze): een knop als keuzelijst, met een paneel met zoekveld. */
+.relatiekeuze {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+
+.relatiekeuze-knop {
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}
+
+.relatiekeuze.breed, .relatiekeuze.breed .relatiekeuze-knop {
+    display: block;
+    width: 100%;
+    max-width: none;
+}
+
+.relatiekeuze-paneel {
+    position: absolute;
+    z-index: 1040;
+    left: 0;
+    top: calc(100% + 2px);
+    width: max(100%, 20rem);
+    padding: .4rem;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bh-rond-klein, .25rem);
+    box-shadow: var(--bh-schaduw-hoog, 0 6px 18px rgba(16, 24, 40, .12));
+}
+
+.relatiekeuze-lijst {
+    max-height: 18rem;
+    overflow-y: auto;
+    margin: .35rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: .875rem;
+}
+
+.relatiekeuze-lijst li {
+    padding: .3rem .5rem;
+    border-radius: var(--bh-rond-klein, .25rem);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.relatiekeuze-lijst li.gemarkeerd {
+    background: var(--bh-accent-zacht, #e8eef7);
+}
+
+.relatiekeuze-lijst li.gekozen {
+    font-weight: 600;
+}
+
+.relatiekeuze-lijst li.bijzonder {
+    color: var(--bs-secondary-color);
+}
+
+.relatiekeuze-lijst li.relatiekeuze-niets {
+    cursor: default;
+    color: var(--bs-secondary-color);
+}
+
+.relatiekeuze-lijst li:hover:not(.relatiekeuze-niets):not(.gemarkeerd) {
+    background: var(--bs-tertiary-bg);
+}

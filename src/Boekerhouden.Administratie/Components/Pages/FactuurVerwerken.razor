@@ -198,13 +198,8 @@
                             </div>
                             <div class="veld">
                                 <label for="leverancier">Leverancier</label>
-                                <select id="leverancier" class="form-select" @bind="leverancier" @bind:after="LaadHistorie">
-                                    <option value="@Nieuw">Nieuwe leverancier…</option>
-                                    @foreach (var r in verwerking.Relaties)
-                                    {
-                                        <option value="@r.Code">@r.Naam</option>
-                                    }
-                                </select>
+                                <Relatiekeuze id="leverancier" @bind-Waarde="leverancier" @bind-Waarde:after="LaadHistorie" Opties="@([.. verwerking.Relaties.Select(r => new Relatieoptie(r.Code, r.Naam))])"
+                                              Extra="@(new Relatieoptie(Nieuw, "Nieuwe leverancier…"))" Label="Leverancier" Klasse="form-select" Breed="true" />
                             </div>
                             @if (leverancier == Nieuw)
                             {

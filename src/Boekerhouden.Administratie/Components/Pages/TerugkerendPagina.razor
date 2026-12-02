@@ -94,13 +94,7 @@
                     </div>
                     <div class="formulier-rij">
                         <label for="klant">Klant</label>
-                        <select id="klant" class="form-select form-select-sm w-auto" @bind="f.Relatie">
-                            <option value="">Kies een klant…</option>
-                            @foreach (var k in gegevens.Klanten)
-                            {
-                                <option value="@k.Code">@k.Naam</option>
-                            }
-                        </select>
+                        <Relatiekeuze id="klant" @bind-Waarde="f.Relatie" Opties="@([.. gegevens.Klanten.Select(k => new Relatieoptie(k.Code, k.Naam))])" Leeg="Kies een klant…" Label="Klant" />
                     </div>
                     <div class="formulier-rij">
                         <label for="herhaling">Elke</label>
