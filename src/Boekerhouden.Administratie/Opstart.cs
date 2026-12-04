@@ -129,6 +129,7 @@ public static class Opstart
         services.AddSingleton<BtwDienst>();
         services.AddSingleton<InrichtingDienst>();
         services.AddSingleton<KantoorDienst>();
+        services.AddSingleton<RgsDienst>();
         services.AddSingleton<OpenpostenDienst>();
         services.AddSingleton<OverzichtDienst>();
         services.AddSingleton<AansluitingDienst>();

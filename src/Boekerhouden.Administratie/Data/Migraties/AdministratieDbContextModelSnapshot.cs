@@ -1826,6 +1826,21 @@ namespace Boekerhouden.Administratie.Data.Migraties
                         .HasColumnType("integer")
                         .HasDefaultValue(100);
 
+                    b.Property<string>("RgsBestand")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("RgsIngelezenDoor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("RgsIngelezenOp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RgsVersie")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Standaardomschrijving")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -2031,6 +2046,28 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.HasIndex("AdministratieId", "Relatie", "Factuurnummer");
 
                     b.ToTable("OpenstaandePosten", (string)null);
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Rgscoderegel", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("Niveau")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Omschrijving")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Volgorde")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("Rgscodes", (string)null);
                 });
 
             modelBuilder.Entity("Boekerhouden.Administratie.Data.Stapel", b =>

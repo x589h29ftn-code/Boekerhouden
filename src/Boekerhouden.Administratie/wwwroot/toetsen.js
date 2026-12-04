@@ -54,7 +54,7 @@ document.addEventListener('click', e => {
 // In een keuzelijst met zoekveld (relatie, rekening): de gemarkeerde regel in beeld houden bij pijltje omhoog of omlaag.
 document.addEventListener('keydown', e => {
   if (!(e.target instanceof Element) || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
-  const kader = e.target.closest('.relatiekeuze, .rekeningkeuze');
+  const kader = e.target.closest('.zoekkeuze, .rekeningkeuze');
   if (!kader) return;
   setTimeout(() => kader.querySelector('li.gemarkeerd')?.scrollIntoView({ block: 'nearest' }), 30);
 }, true);

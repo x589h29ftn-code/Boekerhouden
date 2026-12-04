@@ -672,6 +672,15 @@ public sealed class Kantoorinstellingen
 
     public string? Verschilrekening { get; set; }
 
+    /// <summary>De versie van het ingelezen RGS-werkboek (bijv. "3.8"); leeg = niet ingelezen.</summary>
+    public string? RgsVersie { get; set; }
+
+    public string? RgsBestand { get; set; }
+
+    public DateTimeOffset? RgsIngelezenOp { get; set; }
+
+    public string? RgsIngelezenDoor { get; set; }
+
     /// <summary>Lettergrootte van de overzichten (kolommenbalans) in procenten; 100 = normaal.</summary>
     public int OverzichtLetter { get; set; } = 100;
 
@@ -1395,4 +1404,21 @@ public sealed class StapelInhoud : IVanAdministratie
 
     /// <summary>De woorden die de tekstherkenning vond, per pagina (JSON); leeg bij een PDF met tekst.</summary>
     public string? Tekstlaag { get; set; }
+}
+
+/// <summary>
+/// Een code uit het RGS-werkboek dat de beheerder heeft ingelezen (voor het hele kantoor): om uit te kiezen bij het
+/// rekeningschema. Het werkboek zelf staat niet in het pakket.
+/// </summary>
+public sealed class Rgscoderegel
+{
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>De lange omschrijving uit het werkboek (met de context, bijv. "… inventaris").</summary>
+    public string Omschrijving { get; set; } = string.Empty;
+
+    public int Niveau { get; set; }
+
+    /// <summary>De volgorde in het werkboek.</summary>
+    public int Volgorde { get; set; }
 }

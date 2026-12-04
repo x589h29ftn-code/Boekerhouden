@@ -198,8 +198,8 @@
                             </div>
                             <div class="veld">
                                 <label for="leverancier">Leverancier</label>
-                                <Relatiekeuze id="leverancier" @bind-Waarde="leverancier" @bind-Waarde:after="LaadHistorie" Opties="@([.. verwerking.Relaties.Select(r => new Relatieoptie(r.Code, r.Naam))])"
-                                              Extra="@(new Relatieoptie(Nieuw, "Nieuwe leverancier…"))" Label="Leverancier" Klasse="form-select" Breed="true" />
+                                <Zoekkeuze id="leverancier" @bind-Waarde="leverancier" @bind-Waarde:after="LaadHistorie" Opties="@([.. verwerking.Relaties.Select(r => new Zoekoptie(r.Code, r.Naam))])"
+                                              Extra="@(new Zoekoptie(Nieuw, "Nieuwe leverancier…"))" Label="Leverancier" Klasse="form-select" Breed="true" />
                             </div>
                             @if (leverancier == Nieuw)
                             {

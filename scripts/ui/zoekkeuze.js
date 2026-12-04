@@ -1,6 +1,6 @@
-// Relatiekeuze met veel relaties: een verzonnen administratie met 100 leveranciers en 200 klanten (auditfile), en dan
+// Zoekkeuze met veel relaties: een verzonnen administratie met 100 leveranciers en 200 klanten (auditfile), en dan
 // zoeken, pijltjes, Enter en Esc in het inkoop- en verkoopboek, openstaande posten en een nieuwe verkoopfactuur.
-// Gebruik: scripts/ui/herstart.sh && node scripts/ui/relatiekeuze.js <map>   (schermafbeeldingen in <map>)
+// Gebruik: scripts/ui/herstart.sh && node scripts/ui/zoekkeuze.js <map>   (schermafbeeldingen in <map>)
 const { chromium } = require('playwright');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -59,25 +59,25 @@ function auditfile() {
 
   async function controleer(naam, pad, label, aantal, zoek, verwacht, regelsNa) {
     await page.goto(`${basis}${pad}`); await page.waitForTimeout(2000);
-    const knop = page.locator(`.relatiekeuze-knop[aria-label="${label}"]`).first();
-    if (!(await knop.count())) { meld(`${naam}: geen relatiekeuze (${label})`); return; }
+    const knop = page.locator(`.zoekkeuze-knop[aria-label="${label}"]`).first();
+    if (!(await knop.count())) { meld(`${naam}: geen zoekkeuze (${label})`); return; }
     await knop.click(); await page.waitForTimeout(400);
-    const zoekveld = page.locator('.relatiekeuze-paneel input');
+    const zoekveld = page.locator('.zoekkeuze-paneel input');
     if (!(await zoekveld.evaluate(e => e === document.activeElement))) meld(`${naam}: het zoekveld heeft geen focus`);
-    const opties = await page.locator('.relatiekeuze-lijst li[role=option]').count();
+    const opties = await page.locator('.zoekkeuze-lijst li[role=option]').count();
     if (opties !== aantal) meld(`${naam}: ${opties} keuzes in plaats van ${aantal}`);
     for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(200);
-    const zichtbaar = await page.locator('.relatiekeuze-lijst li.gemarkeerd').evaluate(li => { const l = li.parentElement.getBoundingClientRect(), r = li.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; });
+    const zichtbaar = await page.locator('.zoekkeuze-lijst li.gemarkeerd').evaluate(li => { const l = li.parentElement.getBoundingClientRect(), r = li.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; });
     if (!zichtbaar) meld(`${naam}: de gemarkeerde regel schuift niet mee in beeld`);
     await zoekveld.fill(''); await zoekveld.type(zoek, { delay: 20 }); await page.waitForTimeout(400);
-    const treffers = await page.locator('.relatiekeuze-lijst li[role=option]').allTextContents();
+    const treffers = await page.locator('.zoekkeuze-lijst li[role=option]').allTextContents();
     await page.screenshot({ path: `${uit}/${naam}-zoeken.png` });
     if (!treffers[0]?.startsWith(verwacht)) meld(`${naam}: na "${zoek}" bovenaan "${treffers[0]}" in plaats van "${verwacht}" (${treffers.length} treffers)`);
     await page.keyboard.press('Enter'); await page.waitForTimeout(800);
     const tekst = (await knop.textContent()).trim();
     if (!tekst.startsWith(verwacht)) meld(`${naam}: gekozen "${tekst}" in plaats van "${verwacht}"`);
-    if (await page.locator('.relatiekeuze-paneel').count()) meld(`${naam}: het paneel blijft open na Enter`);
+    if (await page.locator('.zoekkeuze-paneel').count()) meld(`${naam}: het paneel blijft open na Enter`);
     if (regelsNa !== null) {
       const regels = await page.locator('main tbody tr, .administratie-inhoud tbody tr').filter({ hasText: verwacht }).count();
       const alle = await page.locator('main tbody tr:visible, .administratie-inhoud tbody tr:visible').count();
@@ -86,7 +86,7 @@ function auditfile() {
     await page.screenshot({ path: `${uit}/${naam}-gekozen.png` });
     // Esc sluit zonder te kiezen.
     await knop.click(); await page.waitForTimeout(300); await page.keyboard.type('xyz'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    if (await page.locator('.relatiekeuze-paneel').count()) meld(`${naam}: Esc sluit het paneel niet`);
+    if (await page.locator('.zoekkeuze-paneel').count()) meld(`${naam}: Esc sluit het paneel niet`);
     if (!(await knop.textContent()).trim().startsWith(verwacht)) meld(`${naam}: Esc veranderde de keuze`);
     console.log(`${naam}: ${opties} keuzes, "${zoek}" geeft ${treffers.length} treffers, gekozen ${tekst}`);
   }

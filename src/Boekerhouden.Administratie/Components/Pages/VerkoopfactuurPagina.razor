@@ -207,9 +207,9 @@
                             </div>
                             <div class="veld">
                                 <label for="klant">Klant</label>
-                                <Relatiekeuze id="klant" data-doel="klant" data-doelnaam="Klant" Waarde="@(nieuweKlant is null ? invoer.Relatie : NieuweKlantKeuze)"
+                                <Zoekkeuze id="klant" data-doel="klant" data-doelnaam="Klant" Waarde="@(nieuweKlant is null ? invoer.Relatie : NieuweKlantKeuze)"
                                               WaardeChanged="@(code => KiesKlantOfNieuw(new ChangeEventArgs { Value = code }))" Opties="@Klantopties"
-                                              Leeg="Kies een klant…" Extra="@(new Relatieoptie(NieuweKlantKeuze, "Nieuwe klant…"))" Label="Klant" Klasse="form-select" Breed="true" />
+                                              Leeg="Kies een klant…" Extra="@(new Zoekoptie(NieuweKlantKeuze, "Nieuwe klant…"))" Label="Klant" Klasse="form-select" Breed="true" />
                             </div>
                             @if (nieuweKlant is not null)
                             {
@@ -316,7 +316,7 @@
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         @if (nieuweKlant is null)
                         {
-                            <Relatiekeuze id="klant" data-doel="@(Extern ? "klant" : null)" data-doelnaam="Klant" Waarde="@invoer.Relatie"
+                            <Zoekkeuze id="klant" data-doel="@(Extern ? "klant" : null)" data-doelnaam="Klant" Waarde="@invoer.Relatie"
                                           WaardeChanged="@(code => KiesKlant(new ChangeEventArgs { Value = code }))" Opties="@Klantopties" Leeg="Kies een klant…" Label="Klant" />
                             <button class="btn btn-sm btn-link" @onclick="BeginKlant">Nieuwe klant…</button>
                             @if (Gekozen is { } klant)
@@ -594,7 +594,7 @@
     /// <summary>De keuze "Nieuwe klant…" in de lijst met klanten van het verwerkscherm.</summary>
     private const string NieuweKlantKeuze = "+";
 
-    private IReadOnlyList<Relatieoptie> Klantopties => [.. (verkoop?.Klanten ?? []).Select(k => new Relatieoptie(k.Code, k.Naam))];
+    private IReadOnlyList<Zoekoptie> Klantopties => [.. (verkoop?.Klanten ?? []).Select(k => new Zoekoptie(k.Code, k.Naam))];
 
     private void KiesKlantOfNieuw(ChangeEventArgs e)
     {

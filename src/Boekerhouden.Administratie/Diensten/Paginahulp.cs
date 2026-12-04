@@ -345,6 +345,7 @@ public static class Paginahulp
             [
                 "Een nieuwe rekening krijgt een nummer, een naam en de RGS-code waaronder hij valt.",
                 "Klik op een rekening om de naam, de btw-code, de RGS-code of de margegroep te wijzigen.",
+                "Bij RGS-code en margegroep open je de lijst en zoek je op code of omschrijving; een nieuwe margegroep typ je in.",
                 "De RGS-codes zelf veranderen niet; een eigen indeling maak je met eigen rekeningen.",
             ]),
         ["perioden"] = new("Perioden",
@@ -404,6 +405,7 @@ public static class Paginahulp
             [
                 "*Verwerken*: wanneer facturen en bankmutaties vanzelf worden geboekt, en de standaardomschrijving.",
                 "*Overzichten*: de lettergrootte op het scherm en het afronden op hele euro's.",
+                "*RGS-werkboek*: lees het officiële werkboek in, dan zijn alle RGS-codes te kiezen bij het rekeningschema.",
             ]),
         ["beheer-wijzigingslog"] = new("Wijzigingslog",
             "Elke wijziging: wie, wat en wanneer.",

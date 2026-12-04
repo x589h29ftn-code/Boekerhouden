@@ -1,5 +1,6 @@
 @page "/a/{Id:guid}/rekeningschema"
 @using Boekerhouden.Boekhouding.Grootboek
+@inject RgsDienst Rgs
 @inject GrootboekDienst Grootboek
 @inject BtwDienst Btw
 @inject TimeProvider Tijd
@@ -37,11 +38,8 @@
                 </div>
                 <div class="col-sm-2">
                     <label class="form-label" for="rgs">RGS-code</label>
-                    <input id="rgs" class="form-control" @bind="rgs" @bind:event="oninput" list="@(soort == Rekeningsoort.Balans ? "rgs-balans" : "rgs-resultaat")" autocomplete="off" placeholder="@(soort == Rekeningsoort.Balans ? "BLimBanRba" : "WBedKanTef")" title="@Rgsnaam(rgs)" />
-                    @if (Rgsnaam(rgs) is { } gekozenRgs)
-                    {
-                        <div class="small text-secondary mt-1 text-truncate">@gekozenRgs</div>
-                    }
+                    <Zoekkeuze id="rgs" Waarde="@(rgs ?? "")" WaardeChanged="@(v => rgs = v)" Opties="@Rgsopties(soort == Rekeningsoort.Balans)" MetCode="true" Leeg="Geen RGS-code"
+                               Toevoegen="Andere code" Zoektekst="Zoeken op RGS-code of omschrijving" Label="RGS-code" Klasse="form-select" Breed="true" />
                 </div>
                 <div class="col-sm-2">
                     <button class="btn btn-outline-primary w-100" @onclick="VoegToe">Toevoegen</button>
@@ -74,12 +72,19 @@
                                     </select>
                                 </td>
                                 <td class="text-secondary">@(r.IsBalans ? "balans" : "resultaat")</td>
-                                <td><input class="form-control form-control-sm" @bind="bewerk.Rgs" @bind:event="oninput" aria-label="RGS-code" list="@(r.IsBalans ? "rgs-balans" : "rgs-resultaat")" autocomplete="off" title="@Rgsnaam(bewerk.Rgs)" placeholder="@(r.IsBalans ? "BLimBanRba" : "WBedKanKan")" /></td>
-                                <td class="small text-secondary">@Rekeningindeling.Groep(r with { RgsCode = string.IsNullOrWhiteSpace(bewerk.Rgs) ? null : bewerk.Rgs.Trim() }).Naam</td>
+                                @* RGS-code en indeling samen: de code past dan helemaal, de indeling volgt de gekozen code. *@
+                                <td colspan="2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <Zoekkeuze Waarde="@(bewerk.Rgs ?? "")" WaardeChanged="@(v => bewerk.Rgs = v)" Opties="@Rgsopties(r.IsBalans)" MetCode="true" Leeg="Geen"
+                                                   Toevoegen="Andere code" Zoektekst="Zoeken op RGS-code of omschrijving" Label="RGS-code" Klasse="form-select form-select-sm" />
+                                        <span class="small text-secondary text-truncate">@Rekeningindeling.Groep(r with { RgsCode = string.IsNullOrWhiteSpace(bewerk.Rgs) ? null : bewerk.Rgs.Trim() }).Naam</span>
+                                    </div>
+                                </td>
                                 <td>
                                     @if (!r.IsBalans)
                                     {
-                                        <input class="form-control form-control-sm" @bind="bewerk.Margegroep" aria-label="Margegroep" list="margegroepen" />
+                                        <Zoekkeuze Waarde="@(bewerk.Margegroep ?? "")" WaardeChanged="@(v => bewerk.Margegroep = v)" Opties="@Margegroepen" Leeg="Geen"
+                                                   Toevoegen="Nieuwe margegroep" Zoektekst="Zoeken of een nieuwe typen" Label="Margegroep" Klasse="form-select form-select-sm" Rechts="true" />
                                     }
                                 </td>
                                 <td class="text-nowrap">
@@ -104,13 +109,6 @@
                     }
                 </tbody>
             </table>
-            <RgsKeuzelijsten Codes="rgscodes" />
-            <datalist id="margegroepen">
-                @foreach (var g in schema.Alle.Select(r => r.Margegroep).OfType<string>().Distinct().Order())
-                {
-                    <option value="@g"></option>
-                }
-            </datalist>
         </div>
     }
 </AdministratieKader>
@@ -123,8 +121,14 @@
     private IReadOnlyList<(string Code, string Naam)> rgscodes = [];
 
     /// <summary>De naam bij een gekozen of getypte RGS-code, of leeg als die niet in de keuzelijst staat.</summary>
-    private string? Rgsnaam(string? code) =>
-        string.IsNullOrWhiteSpace(code) ? null : rgscodes.FirstOrDefault(c => c.Code == code.Trim()) is { Naam: { } n } ? n : null;
+    /// <summary>De RGS-codes voor een balans- of resultaatrekening, met hun naam.</summary>
+    private IReadOnlyList<Zoekoptie> Rgsopties(bool balans) =>
+        [.. rgscodes.Where(c => c.Code.StartsWith(balans ? 'B' : 'W')).Select(c => new Zoekoptie(c.Code, c.Naam))];
+
+    /// <summary>De margegroepen die al in het schema staan.</summary>
+    private IReadOnlyList<Zoekoptie> Margegroepen =>
+        [.. (schema?.Alle ?? []).Select(r => r.Margegroep).OfType<string>().Distinct().Order(StringComparer.CurrentCultureIgnoreCase).Select(g => new Zoekoptie(g, g))];
+
     private string nummer = "";
     private string naam = "";
     private Rekeningsoort soort = Rekeningsoort.Resultaat;
@@ -143,7 +147,15 @@
         geopend = g;
         magWijzigen = g.Kop.Mag(Recht.Boekhouden);
         schema = await Grootboek.Schema(g.Wie, Id);
-        rgscodes = Rekeningschemas.Rgskeuze(schema);
+        // De codes uit de meegeleverde schema's en het eigen schema, aangevuld met het RGS-werkboek van het kantoor.
+        var bekend = Rekeningschemas.Rgskeuze(schema);
+        var namen = bekend.ToDictionary(c => c.Code, c => c.Naam, StringComparer.Ordinal);
+        foreach (var (code, naam) in await Rgs.Codes())
+        {
+            namen.TryAdd(code, naam);
+        }
+
+        rgscodes = [.. namen.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => (c.Key, c.Value))];
         codes = (await Btw.Tabel()).Op(DateOnly.FromDateTime(Tijd.GetLocalNow().DateTime));
     }
 

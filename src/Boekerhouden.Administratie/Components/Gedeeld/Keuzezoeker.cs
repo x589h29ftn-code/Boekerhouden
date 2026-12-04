@@ -4,7 +4,7 @@ using System.Text;
 namespace Boekerhouden.Administratie.Components.Gedeeld;
 
 /// <summary>Een relatie in een keuzelijst: de code (de waarde) en de naam die je ziet.</summary>
-public sealed record Relatieoptie(string Code, string Naam);
+public sealed record Zoekoptie(string Code, string Naam);
 
 /// <summary>
 /// Zoeken in een lange lijst relaties (honderden leveranciers of klanten): elk woord van de zoektekst moet in de naam
@@ -12,9 +12,9 @@ public sealed record Relatieoptie(string Code, string Naam);
 /// de zoektekst begint, dan waar elk woord het begin van een woord in de naam is, dan waar het ergens in de naam staat,
 /// en als laatste wat alleen via de code past; binnen elke groep de volgorde van de lijst.
 /// </summary>
-public static class Relatiezoeker
+public static class Keuzezoeker
 {
-    public static IReadOnlyList<Relatieoptie> Zoek(IEnumerable<Relatieoptie> opties, string? tekst)
+    public static IReadOnlyList<Zoekoptie> Zoek(IEnumerable<Zoekoptie> opties, string? tekst)
     {
         ArgumentNullException.ThrowIfNull(opties);
         var woorden = Gewoon(tekst).Split(' ', StringSplitOptions.RemoveEmptyEntries);

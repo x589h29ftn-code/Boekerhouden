@@ -1,0 +1,198 @@
+@* Kiezen uit een lange lijst (leverancier, klant, RGS-code, margegroep): een knop zoals een keuzelijst, die een
+   paneel opent met bovenaan een zoekveld (Keuzezoeker: naam of code, zonder op hoofdletters of accenten te letten).
+   Pijltjes en Enter kiezen, Esc sluit; klikken kan ook. Leeg is een keuze bovenaan (bijv. "Alle leveranciers"); Extra
+   staat er altijd bij (bijv. "Nieuwe klant…"). Met Toevoegen kan ook wat er nog niet is (een nieuwe margegroep, een
+   RGS-code uit het werkboek): de zoektekst zelf. MetCode toont de code voor de naam. Andere attributen (id,
+   data-doel) komen op de knop. *@
+
+<div class="zoekkeuze @(Breed ? "breed" : null)">
+    <button type="button" @attributes="Attributen" class="@Klasse zoekkeuze-knop" aria-haspopup="listbox" aria-expanded="@(open ? "true" : "false")" aria-label="@Label"
+            title="@(Opties.FirstOrDefault(o => o.Code == Waarde)?.Naam ?? Tekst)" @onclick="Wissel" @onkeydown="ToetsOpKnop">@Tekst</button>
+    @if (open)
+    {
+        <div class="zoekkeuze-paneel @(MetCode ? "met-code" : null) @(Rechts ? "rechts" : null)">
+            <input @ref="zoekveld" class="form-control form-control-sm" type="search" autocomplete="off" placeholder="@Zoektekst" aria-label="@($"Zoeken in {Label}")"
+                   @oninput="Typ" @onkeydown="Toets" @onkeydown:stopPropagation @onblur="Sluit" />
+            <ul class="zoekkeuze-lijst" role="listbox" aria-label="@Label">
+                @for (var i = 0; i < regels.Count; i++)
+                {
+                    var regel = regels[i];
+                    var n = i;
+                    <li role="option" aria-selected="@(n == gemarkeerd ? "true" : "false")" class="@(n == gemarkeerd ? "gemarkeerd" : null) @(regel.Bijzonder ? "bijzonder" : null) @(regel.Code == Waarde ? "gekozen" : null)"
+                        title="@regel.Naam" @onmousedown="() => Kies(regel.Code)" @onmousedown:preventDefault>@if (MetCode && !regel.Bijzonder)
+                        {
+                            <span class="zoekkeuze-code">@regel.Code</span>
+                        }@regel.Naam</li>
+                }
+                @if (regels.All(r => r.Bijzonder && !r.Nieuw))
+                {
+                    <li class="zoekkeuze-niets">Niets gevonden</li>
+                }
+                @if (meer > 0)
+                {
+                    <li class="zoekkeuze-niets">En nog @meer.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("nl-NL")); typ verder om te zoeken</li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    private sealed record Regel(string Code, string Naam, bool Bijzonder, bool Nieuw = false);
+
+    private ElementReference zoekveld;
+    private bool open;
+    private bool focussen;
+    private string zoek = "";
+    private int gemarkeerd;
+    private IReadOnlyList<Regel> regels = [];
+    private int meer;
+
+    /// <summary>Zoveel treffers staan er hoogstens in de lijst (duizenden RGS-codes tegelijk is traag en onoverzichtelijk).</summary>
+    private const int MaxRegels = 200;
+
+    /// <summary>De gekozen code; leeg = de keuze <see cref="Leeg"/>.</summary>
+    [Parameter]
+    public string Waarde { get; set; } = "";
+
+    [Parameter]
+    public EventCallback<string> WaardeChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Zoekoptie> Opties { get; set; } = [];
+
+    /// <summary>De keuze zonder relatie, bovenaan (bijv. "Alle klanten" of "Kies een klant…"); leeg = geen.</summary>
+    [Parameter]
+    public string? Leeg { get; set; }
+
+    /// <summary>Een vaste keuze die altijd in de lijst staat (bijv. "Nieuwe leverancier…"), met zijn eigen waarde.</summary>
+    [Parameter]
+    public Zoekoptie? Extra { get; set; }
+
+    /// <summary>Wat er nog niet in de lijst staat mag ook (de zoektekst zelf), met deze tekst ervoor (bijv. "Nieuwe margegroep").</summary>
+    [Parameter]
+    public string? Toevoegen { get; set; }
+
+    /// <summary>Het paneel rechts uitgelijnd (een veld aan de rechterkant van het scherm).</summary>
+    [Parameter]
+    public bool Rechts { get; set; }
+
+    /// <summary>De code voor de naam, in de lijst en op de knop (bijv. bij RGS-codes).</summary>
+    [Parameter]
+    public bool MetCode { get; set; }
+
+    [Parameter]
+    public string Zoektekst { get; set; } = "Zoeken op naam of code";
+
+    [Parameter]
+    public string Label { get; set; } = "Relatie";
+
+    [Parameter]
+    public string Klasse { get; set; } = "form-select form-select-sm w-auto";
+
+    /// <summary>Over de hele breedte van het veld (in een formulier), in plaats van zo breed als de naam.</summary>
+    [Parameter]
+    public bool Breed { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object>? Attributen { get; set; }
+
+    private string Tekst =>
+        Extra is { } extra && Waarde == extra.Code ? extra.Naam
+        : Opties.FirstOrDefault(o => o.Code == Waarde) is { } gekozen ? (MetCode ? (Breed ? $"{gekozen.Code}  {gekozen.Naam}" : gekozen.Code) : gekozen.Naam)
+        : Waarde.Length > 0 ? Waarde
+        : Leeg ?? "";
+
+    private void Wissel()
+    {
+        if (open)
+        {
+            open = false;
+            return;
+        }
+
+        (open, focussen, zoek) = (true, true, "");
+        Filter();
+        gemarkeerd = Math.Max(0, regels.ToList().FindIndex(r => r.Code == Waarde));
+    }
+
+    private void ToetsOpKnop(KeyboardEventArgs e)
+    {
+        if (!open && e.Key is "ArrowDown" or "Enter" or " ")
+        {
+            Wissel();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focussen && open)
+        {
+            focussen = false;
+            await zoekveld.FocusAsync();
+        }
+    }
+
+    private void Typ(ChangeEventArgs e)
+    {
+        zoek = e.Value as string ?? "";
+        Filter();
+        // Met een zoektekst de eerste echte treffer gemarkeerd, zodat Enter meteen kiest.
+        gemarkeerd = zoek.Length > 0 ? Math.Max(0, regels.ToList().FindIndex(r => !r.Bijzonder || r.Nieuw)) : 0;
+    }
+
+    private void Filter()
+    {
+        var lijst = new List<Regel>();
+        if (zoek.Length == 0 && Leeg is not null)
+        {
+            lijst.Add(new Regel("", Leeg, true));
+        }
+
+        if (Extra is { } extra)
+        {
+            lijst.Add(new Regel(extra.Code, extra.Naam, true));
+        }
+
+        var treffers = Keuzezoeker.Zoek(Opties, zoek);
+        meer = Math.Max(0, treffers.Count - MaxRegels);
+        lijst.AddRange(treffers.Take(MaxRegels).Select(o => new Regel(o.Code, o.Naam, false)));
+        // Iets wat er nog niet is: de zoektekst zelf, als die niet precies een code of naam uit de lijst is.
+        var nieuw = zoek.Trim();
+        if (Toevoegen is not null && nieuw.Length > 0
+            && !Opties.Any(o => string.Equals(o.Code, nieuw, StringComparison.OrdinalIgnoreCase) || string.Equals(o.Naam, nieuw, StringComparison.OrdinalIgnoreCase)))
+        {
+            lijst.Add(new Regel(nieuw, $"{Toevoegen}: {nieuw}", true, Nieuw: true));
+        }
+
+        regels = lijst;
+    }
+
+    private async Task Toets(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                gemarkeerd = Math.Min(regels.Count - 1, gemarkeerd + 1);
+                break;
+            case "ArrowUp":
+                gemarkeerd = Math.Max(0, gemarkeerd - 1);
+                break;
+            case "Enter" when gemarkeerd >= 0 && gemarkeerd < regels.Count:
+                await Kies(regels[gemarkeerd].Code);
+                break;
+            case "Escape":
+                open = false;
+                break;
+        }
+    }
+
+    private void Sluit() => open = false;
+
+    private async Task Kies(string code)
+    {
+        open = false;
+        Waarde = code;
+        await WaardeChanged.InvokeAsync(code);
+    }
+}

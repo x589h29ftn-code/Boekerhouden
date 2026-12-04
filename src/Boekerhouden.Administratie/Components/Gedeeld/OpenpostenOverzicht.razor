@@ -12,7 +12,7 @@
     <Acties>
         @if (lijst is not null)
         {
-            <Relatiekeuze @bind-Waarde="relatie" @bind-Waarde:after="Laad" Opties="@([.. leveranciers.Select(r => new Relatieoptie(r.Relatie, r.Naam))])" Leeg="@($"Alle {Relatienamen}")" Label="@Relatienaam" />
+            <Zoekkeuze @bind-Waarde="relatie" @bind-Waarde:after="Laad" Opties="@([.. leveranciers.Select(r => new Zoekoptie(r.Relatie, r.Naam))])" Leeg="@($"Alle {Relatienamen}")" Label="@Relatienaam" />
         }
         <select class="form-select form-select-sm w-auto" aria-label="Weergave" @bind="weergave" @bind:after="KiesWeergave">
             <option value="@Openpostenweergave.PerRelatie">Per @Relatienaam met subtotalen</option>

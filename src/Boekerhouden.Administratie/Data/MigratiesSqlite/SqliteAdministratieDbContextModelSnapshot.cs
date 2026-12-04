@@ -1802,6 +1802,21 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(100);
 
+                    b.Property<string>("RgsBestand")
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RgsIngelezenDoor")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("RgsIngelezenOp")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RgsVersie")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Standaardomschrijving")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -2003,6 +2018,28 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.HasIndex("AdministratieId", "Relatie", "Factuurnummer");
 
                     b.ToTable("OpenstaandePosten", (string)null);
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Rgscoderegel", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Niveau")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Omschrijving")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Volgorde")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("Rgscodes", (string)null);
                 });
 
             modelBuilder.Entity("Boekerhouden.Administratie.Data.Stapel", b =>

@@ -255,12 +255,19 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
       `BankDienst.Terugdraaien`, op het scherm bij *Ook geboekt*), en een dag overlap gaf een valse melding over het
       beginsaldo.
 
-32. **Relatiekeuze** (2 december): overal waar je een leverancier of klant kiest (filter in het inkoop- en
+32. **Zoekkeuze** (2 december): overal waar je een leverancier of klant kiest (filter in het inkoop- en
     verkoopboek en de openstaande posten, het venster met open posten bij de bank, inkoopfactuur verwerken, nieuwe en
     ingelezen verkoopfactuur, terugkerende facturen) een knop met een paneel met zoekveld bovenaan
-    (`Components/Gedeeld/Relatiekeuze` en `Relatiezoeker`: naam of code, zonder hoofdletters of accenten; eerst wat
+    (`Components/Gedeeld/Zoekkeuze` en `Keuzezoeker`: naam of code, zonder hoofdletters of accenten; eerst wat
     ermee begint, dan het begin van een woord, dan ergens in de naam, als laatste via de code). Pijltjes, Enter en Esc;
-    `scripts/ui/relatiekeuze.js` controleert het met 100 leveranciers en 200 klanten.
+    `scripts/ui/zoekkeuze.js` controleert het met 100 leveranciers en 200 klanten.
+33. **RGS-code en margegroep zoeken** (4 december): op het rekeningschema dezelfde Zoekkeuze voor de RGS-code (code met
+    omschrijving; *Andere code* voor een code die er niet in staat) en de margegroep (*Nieuwe margegroep* typen). De lijst:
+    de codes van de meegeleverde schema's en het eigen schema, aangevuld met het RGS-werkboek dat de beheerder inleest bij
+    de kantoorinstellingen (`RgsDienst`, tabel `Rgscodes`, vanaf niveau 3, zonder vervallen codes; het werkboek zelf komt
+    niet in het pakket). Hoogstens 200 treffers tegelijk in de lijst. Vond onderweg: snel typen in het zoekveld liet
+    letters wegvallen (de waarde werd bij elke toets vanaf de server teruggezet); opgelost voor alle keuzelijsten.
+    `scripts/ui/rgskeuze.js` controleert het in de browser.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

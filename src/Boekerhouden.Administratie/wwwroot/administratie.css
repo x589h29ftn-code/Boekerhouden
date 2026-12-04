@@ -1998,14 +1998,14 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 /* Terwijl een boeking wordt klaargezet: even hoog als het formulier met twee regels, zodat de lijst eronder niet verspringt. */
 .boeking-bewerken > .laadschets { min-height: 15rem; align-content: start; }
 
-/* Een relatie kiezen uit een lange lijst (Relatiekeuze): een knop als keuzelijst, met een paneel met zoekveld. */
-.relatiekeuze {
+/* Een relatie kiezen uit een lange lijst (Zoekkeuze): een knop als keuzelijst, met een paneel met zoekveld. */
+.zoekkeuze {
     position: relative;
     display: inline-block;
     max-width: 100%;
 }
 
-.relatiekeuze-knop {
+.zoekkeuze-knop {
     max-width: 22rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2013,13 +2013,13 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     text-align: left;
 }
 
-.relatiekeuze.breed, .relatiekeuze.breed .relatiekeuze-knop {
+.zoekkeuze.breed, .zoekkeuze.breed .zoekkeuze-knop {
     display: block;
     width: 100%;
     max-width: none;
 }
 
-.relatiekeuze-paneel {
+.zoekkeuze-paneel {
     position: absolute;
     z-index: 1040;
     left: 0;
@@ -2032,7 +2032,7 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     box-shadow: var(--bh-schaduw-hoog, 0 6px 18px rgba(16, 24, 40, .12));
 }
 
-.relatiekeuze-lijst {
+.zoekkeuze-lijst {
     max-height: 18rem;
     overflow-y: auto;
     margin: .35rem 0 0;
@@ -2041,7 +2041,7 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     font-size: .875rem;
 }
 
-.relatiekeuze-lijst li {
+.zoekkeuze-lijst li {
     padding: .3rem .5rem;
     border-radius: var(--bh-rond-klein, .25rem);
     cursor: pointer;
@@ -2050,23 +2050,44 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     text-overflow: ellipsis;
 }
 
-.relatiekeuze-lijst li.gemarkeerd {
+.zoekkeuze-lijst li.gemarkeerd {
     background: var(--bh-accent-zacht, #e8eef7);
 }
 
-.relatiekeuze-lijst li.gekozen {
+.zoekkeuze-lijst li.gekozen {
     font-weight: 600;
 }
 
-.relatiekeuze-lijst li.bijzonder {
+.zoekkeuze-lijst li.bijzonder {
     color: var(--bs-secondary-color);
 }
 
-.relatiekeuze-lijst li.relatiekeuze-niets {
+.zoekkeuze-lijst li.zoekkeuze-niets {
     cursor: default;
     color: var(--bs-secondary-color);
 }
 
-.relatiekeuze-lijst li:hover:not(.relatiekeuze-niets):not(.gemarkeerd) {
+.zoekkeuze-lijst li:hover:not(.zoekkeuze-niets):not(.gemarkeerd) {
     background: var(--bs-tertiary-bg);
+}
+
+.zoekkeuze-lijst .zoekkeuze-code {
+    display: inline-block;
+    min-width: 7.5rem;
+    margin-right: .5rem;
+    color: var(--bs-secondary-color);
+}
+
+.zoekkeuze-paneel.met-code {
+    width: max(100%, 30rem);
+}
+
+.zoekkeuze-paneel.rechts {
+    left: auto;
+    right: 0;
+}
+
+/* In de bewerkregel van het rekeningschema: de RGS-code helemaal zichtbaar (hij deelt de cel met de indeling). */
+.rekeningschema tr.bewerken .zoekkeuze {
+    flex: none;
 }

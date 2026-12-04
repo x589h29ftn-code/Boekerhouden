@@ -2,6 +2,8 @@
 @layout BeheerLayout
 @attribute [Authorize(Roles = Rollen.Beheerder)]
 @inject KantoorDienst Kantoor
+@inject RgsDienst Rgs
+@inject Meldingen Meldingen
 
 <PageTitle>Kantoorinstellingen - Sifer</PageTitle>
 
@@ -29,6 +31,20 @@
                 <span class="text-secondary small" title="Voorbeeld">@(heleEuros ? Bedragen.Heel(1200.45m) : Weergave.Bedrag(1200.45m))</span>
             </div>
         </Formulierblok>
+        <Formulierblok Titel="RGS-werkboek">
+            <div class="d-flex align-items-center flex-wrap gap-3">
+                @if (rgs is { Versie: { } versie })
+                {
+                    <span title="@($"{rgs.Bestand}, ingelezen {(rgs.Op is { } op ? Weergave.Datum(DateOnly.FromDateTime(op.LocalDateTime)) : null)} door {rgs.Door}")">RGS @versie · @rgs.Aantal.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("nl-NL")) codes</span>
+                }
+                else
+                {
+                    <span class="text-secondary">Niet ingelezen</span>
+                }
+                <label class="btn btn-sm btn-outline-secondary mb-0 @(rgsBezig ? "disabled" : null)" for="rgswerkboek">@(rgs?.Versie is null ? "Werkboek inlezen" : "Nieuwe versie inlezen")</label>
+                <InputFile id="rgswerkboek" class="d-none" accept=".xlsx" OnChange="LeesRgs" disabled="@rgsBezig" />
+            </div>
+        </Formulierblok>
         <Opslaanbalk Gewijzigd="Gewijzigd" Opgeslagen="opgeslagen" Bezig="bezig" Opslaan="Bewaar" Herstel="Laad" />
     </div>
 }
@@ -48,8 +64,36 @@
 
     protected override Task OnInitializedAsync() => Laad();
 
+    private Rgsstand? rgs;
+    private bool rgsBezig;
+
+    private async Task LeesRgs(InputFileChangeEventArgs e)
+    {
+        rgsBezig = true;
+        try
+        {
+            await using var stroom = e.File.OpenReadStream(RgsDienst.MaximaleBestandsgrootte);
+            using var buffer = new MemoryStream();
+            await stroom.CopyToAsync(buffer);
+            var uitkomst = await Rgs.LeesIn((await Status).User.AlsUitvoerder(), buffer.ToArray(), e.File.Name);
+            fouten = uitkomst.Fouten;
+            if (uitkomst.IsGelukt)
+            {
+                Meldingen.Toon($"RGS-werkboek ingelezen: {uitkomst.Waarde:N0} codes.");
+            }
+        }
+        catch (IOException)
+        {
+            fouten = ["Het bestand is groter dan 50 MB. Is dit het RGS-werkboek?"];
+        }
+
+        rgs = await Rgs.Stand();
+        rgsBezig = false;
+    }
+
     private async Task Laad()
     {
+        rgs = await Rgs.Stand();
         invoer = InstellingenInvoer.Van(await Kantoor.Instellingen());
         weergave = await Kantoor.Weergave();
         (letter, heleEuros, fouten, opgeslagen) = (weergave.Lettergrootte, weergave.HeleEuros, null, false);

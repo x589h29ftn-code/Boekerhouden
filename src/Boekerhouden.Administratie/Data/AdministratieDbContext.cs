@@ -82,6 +82,8 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
 
     public DbSet<Kantoorinstellingen> Kantoorinstellingen => Set<Kantoorinstellingen>();
 
+    public DbSet<Rgscoderegel> Rgscodes => Set<Rgscoderegel>();
+
     public DbSet<Kostenplaats> Kostenplaatsen => Set<Kostenplaats>();
 
     public DbSet<Apparaat> Apparaten => Set<Apparaat>();
@@ -190,9 +192,20 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
             e.HasOne<Gebruiker>().WithMany().HasForeignKey(a => a.GebruikerId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<Rgscoderegel>(e =>
+        {
+            e.ToTable("Rgscodes");
+            e.HasKey(r => r.Code);
+            e.Property(r => r.Code).HasMaxLength(30);
+            e.Property(r => r.Omschrijving).HasMaxLength(500);
+        });
+
         builder.Entity<Kantoorinstellingen>(e =>
         {
             e.ToTable("Kantoorinstellingen");
+            e.Property(k => k.RgsVersie).HasMaxLength(20);
+            e.Property(k => k.RgsBestand).HasMaxLength(260);
+            e.Property(k => k.RgsIngelezenDoor).HasMaxLength(200);
             e.Property(k => k.Id).ValueGeneratedNever();
             e.Property(k => k.LimietAutomatisch).HasPrecision(18, 2);
             e.Property(k => k.Bandbreedte).HasPrecision(6, 2);

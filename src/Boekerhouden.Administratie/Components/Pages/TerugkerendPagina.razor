@@ -94,7 +94,7 @@
                     </div>
                     <div class="formulier-rij">
                         <label for="klant">Klant</label>
-                        <Relatiekeuze id="klant" @bind-Waarde="f.Relatie" Opties="@([.. gegevens.Klanten.Select(k => new Relatieoptie(k.Code, k.Naam))])" Leeg="Kies een klant…" Label="Klant" />
+                        <Zoekkeuze id="klant" @bind-Waarde="f.Relatie" Opties="@([.. gegevens.Klanten.Select(k => new Zoekoptie(k.Code, k.Naam))])" Leeg="Kies een klant…" Label="Klant" />
                     </div>
                     <div class="formulier-rij">
                         <label for="herhaling">Elke</label>
