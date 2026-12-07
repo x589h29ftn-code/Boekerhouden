@@ -272,7 +272,8 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     factuur en elke boeking uit die hem betaald of gecorrigeerd heeft (datum, dagboek en boekstuk als link, omschrijving,
     bedrag), en een verrekende creditnota als verrekening zonder boeking (`Openpost.Bewegingen`). Aanleiding: een
     factuur die dubbel betaald leek terwijl de bank maar één betaling had; de tweede regel stond met hetzelfde
-    factuurnummer in een ander dagboek. Voorheen opende de klik de factuur; die link staat nu op de eerste regel.
+    factuurnummer in een ander dagboek. Voorheen opende de klik de factuur; die link staat nu op de eerste regel. Een
+    pijltje voor elke post, en in de kop van de tabel één voor alle posten tegelijk (open of dicht).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

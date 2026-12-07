@@ -2097,14 +2097,14 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     border-bottom-color: transparent;
 }
 
-.openposten tr.openpost-bewegingen > td {
-    padding: 0 0 .6rem 1.5rem;
+.overzichtskaart > .table.openposten > tbody > tr.openpost-bewegingen > td {
+    padding: 0 0 .6rem 2.05rem;
     background: var(--bh-vlak, #f6f6f4);
 }
 
 .openpost-bewegingen-tabel {
     width: 100%;
-    max-width: 52rem;
+    max-width: 50.1rem;
     font-size: .875rem;
 }
 
@@ -2123,4 +2123,37 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 
 .openpost-bewegingen-tabel td:nth-child(4) {
     width: 8rem;
+}
+
+/* Het pijltje voor een post (en in de kop voor alle posten): wijst naar beneden als de betalingen open staan. */
+.openposten td.uitklapcel, .openposten th:has(> .uitklapalles) {
+    padding-left: .25rem;
+    padding-right: 0;
+    color: var(--bs-secondary-color);
+}
+
+.openposten .uitklapcel .icoon, .uitklapalles .icoon {
+    transition: transform .15s ease;
+}
+
+.openposten tr.uitgeklapt > td.uitklapcel .icoon, .uitklapalles.open .icoon {
+    transform: rotate(90deg);
+}
+
+.uitklapalles {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    line-height: 1;
+}
+
+.uitklapalles:hover {
+    color: var(--bs-body-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .openposten .uitklapcel .icoon, .uitklapalles .icoon {
+        transition: none;
+    }
 }

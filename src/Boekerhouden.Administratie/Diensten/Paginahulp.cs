@@ -243,7 +243,7 @@ public static class Paginahulp
             [
                 "Kies het tabblad *Debiteuren* of *Crediteuren* en de peildatum.",
                 "Kies de weergave: per relatie met subtotaal, alleen de subtotalen, of alle posten op datum.",
-                "Klik op een post voor de factuur en de betalingen erop, met een link naar elke boeking.",
+                "Klik op een post voor de factuur en de betalingen erop; het pijltje in de kop klapt alles open of dicht.",
                 "Excel en PDF volgen de weergave die je hebt gekozen.",
             ]),
         ["btw"] = new("Btw-aangifte",

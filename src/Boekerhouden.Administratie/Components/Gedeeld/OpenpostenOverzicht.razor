@@ -60,14 +60,15 @@
             {
                 <div class="card overzichtskaart mb-3">
                     <table class="table align-middle mb-0 overzichtstabel openposten" data-sleepbaar="@($"{Naam}-posten")">
-                        <colgroup><col style="width:6.25rem" /><col style="width:6.25rem" /><col style="width:11rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
+                        <colgroup><col style="width:2rem" /><col style="width:6.25rem" /><col style="width:6.25rem" /><col style="width:11rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
                         <thead>
-                            <tr><th>Boekdatum</th><th>Vervaldatum</th><th>@Hoofdletter(Relatienaam)</th><th>Omschrijving</th><th>Factuurnr.</th><th class="text-end">Factuurbedrag</th><th class="text-end">Betaald</th><th class="text-end">Openstaand</th><th class="text-end" title="Dagen sinds de factuurdatum">Oud</th></tr>
+                            <tr><th>@Allesknop(lijst.Relaties.SelectMany(r => r.Posten.Select(p => Sleutel(r.Relatie, p))))</th><th>Boekdatum</th><th>Vervaldatum</th><th>@Hoofdletter(Relatienaam)</th><th>Omschrijving</th><th>Factuurnr.</th><th class="text-end">Factuurbedrag</th><th class="text-end">Betaald</th><th class="text-end">Openstaand</th><th class="text-end" title="Dagen sinds de factuurdatum">Oud</th></tr>
                         </thead>
                         <tbody>
                             @foreach (var (r, p) in lijst.Relaties.SelectMany(r => r.Posten.Select(p => (r, p))).OrderBy(x => x.p.Datum).ThenBy(x => x.p.Factuurnummer, StringComparer.Ordinal))
                             {
                                 <tr class="klikbaar @(Uitgeklapt(r.Relatie, p) ? "uitgeklapt" : null)" title="Betalingen tonen" aria-expanded="@(Uitgeklapt(r.Relatie, p) ? "true" : "false")" @onclick="() => Wissel(r.Relatie, p)">
+                                    <td class="uitklapcel"><Icoon Naam="caret-right" /></td>
                                     <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                                     <td class="text-nowrap">@Weergave.Datum(p.Vervaldatum)</td>
                                     <td title="@r.Relatie">@r.Naam</td>
@@ -80,7 +81,7 @@
                                 </tr>
                                 @if (Uitgeklapt(r.Relatie, p))
                                 {
-                                    @Bewegingen(p, 9)
+                                    @Bewegingen(p, 10)
                                 }
                             }
                         </tbody>
@@ -95,14 +96,15 @@
                         <h2 class="h6 mb-1"><span class="openposten-code">@r.Relatie</span>@r.Naam</h2>
                         <div class="card overzichtskaart mb-3">
                             <table class="table align-middle mb-0 overzichtstabel openposten" data-sleepbaar="@Naam">
-                                <colgroup><col style="width:6.25rem" /><col style="width:6.25rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
+                                <colgroup><col style="width:2rem" /><col style="width:6.25rem" /><col style="width:6.25rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
                                 <thead>
-                                    <tr><th>Boekdatum</th><th>Vervaldatum</th><th>Omschrijving</th><th>Factuurnr.</th><th class="text-end">Factuurbedrag</th><th class="text-end">Betaald</th><th class="text-end">Openstaand</th><th class="text-end" title="Dagen sinds de factuurdatum">Oud</th></tr>
+                                    <tr><th>@Allesknop(r.Posten.Select(p => Sleutel(r.Relatie, p)))</th><th>Boekdatum</th><th>Vervaldatum</th><th>Omschrijving</th><th>Factuurnr.</th><th class="text-end">Factuurbedrag</th><th class="text-end">Betaald</th><th class="text-end">Openstaand</th><th class="text-end" title="Dagen sinds de factuurdatum">Oud</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var p in r.Posten)
                                     {
                                         <tr class="klikbaar @(Uitgeklapt(r.Relatie, p) ? "uitgeklapt" : null)" title="Betalingen tonen" aria-expanded="@(Uitgeklapt(r.Relatie, p) ? "true" : "false")" @onclick="() => Wissel(r.Relatie, p)">
+                                            <td class="uitklapcel"><Icoon Naam="caret-right" /></td>
                                             <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                                             <td class="text-nowrap">@Weergave.Datum(p.Vervaldatum)</td>
                                             <td>@p.Omschrijving</td>
@@ -114,13 +116,13 @@
                                         </tr>
                                         @if (Uitgeklapt(r.Relatie, p))
                                         {
-                                            @Bewegingen(p, 8)
+                                            @Bewegingen(p, 9)
                                         }
                                     }
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colspan="4">Totaal @r.Naam</td>
+                                        <td colspan="5">Totaal @r.Naam</td>
                                         <td class="bedrag text-end">@Weergave.Bedrag(r.Factuurbedrag)</td>
                                         <td class="bedrag text-end">@Weergave.Bedrag(r.Betaald)</td>
                                         <td class="bedrag text-end">@Weergave.Bedrag(r.Openstaand)</td>
@@ -141,15 +143,15 @@
                     }
                     else if (weergave == Openpostenweergave.Posten)
                     {
-                        <colgroup><col style="width:6.25rem" /><col style="width:6.25rem" /><col style="width:11rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
+                        <colgroup><col style="width:2rem" /><col style="width:6.25rem" /><col style="width:6.25rem" /><col style="width:11rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
                     }
                     else
                     {
-                        <colgroup><col style="width:6.25rem" /><col style="width:6.25rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
+                        <colgroup><col style="width:2rem" /><col style="width:6.25rem" /><col style="width:6.25rem" /><col /><col style="width:6.5rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:7rem" /><col style="width:3.5rem" /></colgroup>
                     }
                     <tfoot>
                         <tr class="generaal">
-                            <td colspan="@(weergave == Openpostenweergave.Posten ? 5 : weergave == Openpostenweergave.Totalen ? 3 : 4)">Totaal generaal (@lijst.Relaties.Count @(lijst.Relaties.Count == 1 ? Relatienaam : Relatienamen), @lijst.Relaties.Sum(r => r.Posten.Count) posten)</td>
+                            <td colspan="@(weergave == Openpostenweergave.Posten ? 6 : weergave == Openpostenweergave.Totalen ? 3 : 5)">Totaal generaal (@lijst.Relaties.Count @(lijst.Relaties.Count == 1 ? Relatienaam : Relatienamen), @lijst.Relaties.Sum(r => r.Posten.Count) posten)</td>
                             <td class="bedrag text-end">@Weergave.Bedrag(lijst.Factuurbedrag)</td>
                             <td class="bedrag text-end">@Weergave.Bedrag(lijst.Betaald)</td>
                             <td class="bedrag text-end">@Weergave.Bedrag(lijst.Openstaand)</td>
@@ -250,6 +252,30 @@
         if (!uitgeklapt.Remove(Sleutel(relatie, p)))
         {
             uitgeklapt.Add(Sleutel(relatie, p));
+        }
+    }
+
+    /// <summary>In de kop: alle posten van de tabel tegelijk open- of dichtklappen.</summary>
+    private RenderFragment Allesknop(IEnumerable<string> sleutels) => __builder =>
+    {
+        var lijst = sleutels.ToList();
+        var open = lijst.Count > 0 && lijst.All(uitgeklapt.Contains);
+        <button type="button" class="uitklapalles @(open ? "open" : null)" aria-expanded="@(open ? "true" : "false")" title="@(open ? "Alle betalingen verbergen" : "Alle betalingen tonen")"
+                aria-label="@(open ? "Alle betalingen verbergen" : "Alle betalingen tonen")" @onclick="() => WisselAlles(lijst, open)"><Icoon Naam="caret-right" /></button>
+    };
+
+    private void WisselAlles(IReadOnlyList<string> sleutels, bool open)
+    {
+        foreach (var sleutel in sleutels)
+        {
+            if (open)
+            {
+                uitgeklapt.Remove(sleutel);
+            }
+            else
+            {
+                uitgeklapt.Add(sleutel);
+            }
         }
     }
 
