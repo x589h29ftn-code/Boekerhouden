@@ -67,7 +67,7 @@
                         <tbody>
                             @foreach (var (r, p) in lijst.Relaties.SelectMany(r => r.Posten.Select(p => (r, p))).OrderBy(x => x.p.Datum).ThenBy(x => x.p.Factuurnummer, StringComparer.Ordinal))
                             {
-                                <tr class="klikbaar" title="@(p.Document is null ? "Naar de boeking" : "Naar de factuur met de boeking") (@p.Dagboek @p.Boekstuk)" @onclick="() => NaarBron(p)">
+                                <tr class="klikbaar @(Uitgeklapt(r.Relatie, p) ? "uitgeklapt" : null)" title="Betalingen tonen" aria-expanded="@(Uitgeklapt(r.Relatie, p) ? "true" : "false")" @onclick="() => Wissel(r.Relatie, p)">
                                     <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                                     <td class="text-nowrap">@Weergave.Datum(p.Vervaldatum)</td>
                                     <td title="@r.Relatie">@r.Naam</td>
@@ -78,6 +78,10 @@
                                     <td class="bedrag text-end">@Weergave.Bedrag(p.Openstaand)</td>
                                     <td class="text-end text-secondary text-nowrap">@p.Ouderdom</td>
                                 </tr>
+                                @if (Uitgeklapt(r.Relatie, p))
+                                {
+                                    @Bewegingen(p, 9)
+                                }
                             }
                         </tbody>
                     </table>
@@ -98,7 +102,7 @@
                                 <tbody>
                                     @foreach (var p in r.Posten)
                                     {
-                                        <tr class="klikbaar" title="@(p.Document is null ? "Naar de boeking" : "Naar de factuur met de boeking") (@p.Dagboek @p.Boekstuk)" @onclick="() => NaarBron(p)">
+                                        <tr class="klikbaar @(Uitgeklapt(r.Relatie, p) ? "uitgeklapt" : null)" title="Betalingen tonen" aria-expanded="@(Uitgeklapt(r.Relatie, p) ? "true" : "false")" @onclick="() => Wissel(r.Relatie, p)">
                                             <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                                             <td class="text-nowrap">@Weergave.Datum(p.Vervaldatum)</td>
                                             <td>@p.Omschrijving</td>
@@ -108,6 +112,10 @@
                                             <td class="bedrag text-end">@Weergave.Bedrag(p.Openstaand)</td>
                                             <td class="text-end text-secondary text-nowrap">@p.Ouderdom</td>
                                         </tr>
+                                        @if (Uitgeklapt(r.Relatie, p))
+                                        {
+                                            @Bewegingen(p, 8)
+                                        }
                                     }
                                 </tbody>
                                 <tfoot>
@@ -230,13 +238,65 @@
     private static string Hoofdletter(string tekst) => char.ToUpperInvariant(tekst[0]) + tekst[1..];
 
     /// <summary>Naar de factuur met de boeking (of de boeking), met de pijl terug naar deze lijst op dezelfde peildatum.</summary>
-    private void NaarBron(Openpost post)
+    /// <summary>De posten waarvan de betalingen open staan (op relatie, factuurnummer en boeking).</summary>
+    private readonly HashSet<string> uitgeklapt = [];
+
+    private static string Sleutel(string relatie, Openpost p) => $"{relatie}|{p.Id}|{p.Factuurnummer}|{p.Dagboek}|{p.Boekstuk}";
+
+    private bool Uitgeklapt(string relatie, Openpost p) => uitgeklapt.Contains(Sleutel(relatie, p));
+
+    private void Wissel(string relatie, Openpost p)
     {
-        var terug = Uri.EscapeDataString(Adres());
-        Navigatie.NavigateTo(post.Document is { } document
-            ? $"/a/{Id}/{(Inkoop ? "inkoop" : "verkoop")}/{document}?terug={terug}"
-            : $"/a/{Id}/boeking/{Uri.EscapeDataString(post.Dagboek)}/{Uri.EscapeDataString(post.Boekstuk)}?terug={terug}");
+        if (!uitgeklapt.Remove(Sleutel(relatie, p)))
+        {
+            uitgeklapt.Add(Sleutel(relatie, p));
+        }
     }
+
+    private string Boekingsadres(string dagboek, string boekstuk) =>
+        $"/a/{Id}/boeking/{Uri.EscapeDataString(dagboek)}/{Uri.EscapeDataString(boekstuk)}?terug={Uri.EscapeDataString(Adres())}";
+
+    /// <summary>Onder een post: de factuur zelf en wat hem betaald of verrekend heeft, met een link naar elke boeking.</summary>
+    private RenderFragment Bewegingen(Openpost p, int kolommen) => __builder =>
+    {
+        <tr class="openpost-bewegingen">
+            <td colspan="@kolommen">
+                <table class="openpost-bewegingen-tabel">
+                    <tbody>
+                        <tr>
+                            <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
+                            <td class="text-nowrap">
+                                @if (p.Boekstuk.Length > 0)
+                                {
+                                    <a href="@(p.Document is { } document ? $"/a/{Id}/{(Inkoop ? "inkoop" : "verkoop")}/{document}?terug={Uri.EscapeDataString(Adres())}" : Boekingsadres(p.Dagboek, p.Boekstuk))" title="@(p.Document is null ? "Naar de boeking" : "Naar de factuur met de boeking")">@p.Dagboek @p.Boekstuk</a>
+                                }
+                            </td>
+                            <td class="text-secondary">@(p.Factuurbedrag >= 0 ? "Factuur" : "Creditnota") @p.Factuurnummer</td>
+                            <td class="bedrag text-end">@Weergave.Bedrag(p.Factuurbedrag)</td>
+                        </tr>
+                        @foreach (var b in p.Bewegingen)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@(b.Datum is { } datum ? Weergave.Datum(datum) : null)</td>
+                                <td class="text-nowrap">
+                                    @if (!b.IsVerrekening)
+                                    {
+                                        <a href="@Boekingsadres(b.Dagboek, b.Boekstuk)" title="Naar de boeking">@b.Dagboek @b.Boekstuk</a>
+                                    }
+                                </td>
+                                <td>@b.Omschrijving</td>
+                                <td class="bedrag text-end">@Weergave.Bedrag(-b.Bedrag)</td>
+                            </tr>
+                        }
+                        @if (p.Bewegingen.Count == 0)
+                        {
+                            <tr><td></td><td></td><td class="text-secondary">Nog niets betaald</td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    };
 
     private async Task Excel()
     {

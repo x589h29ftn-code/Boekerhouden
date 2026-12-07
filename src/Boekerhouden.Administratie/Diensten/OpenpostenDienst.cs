@@ -12,6 +12,8 @@ namespace Boekerhouden.Administratie.Diensten;
 /// een creditnota negatief.
 /// </summary>
 /// <param name="Ouderdom">Dagen tussen de factuurdatum en de peildatum.</param>
+/// <param name="Bewegingen">Wat de post tot en met de peildatum betaald of verrekend heeft (de regels in het journaal
+/// met dezelfde relatie en hetzelfde factuurnummer, en een verrekening met een creditnota), oudste eerst.</param>
 public sealed record Openpost(
     Guid Id,
     DateOnly Datum,
@@ -23,9 +25,21 @@ public sealed record Openpost(
     int Ouderdom,
     string Dagboek,
     string Boekstuk,
-    Guid? Document)
+    Guid? Document,
+    IReadOnlyList<Openpostbeweging>? Bewegingen = null)
 {
     public decimal Openstaand => Factuurbedrag - Betaald;
+
+    public IReadOnlyList<Openpostbeweging> Bewegingen { get; init; } = Bewegingen ?? [];
+}
+
+/// <summary>
+/// Een betaling of correctie op een openstaande post: de boeking in het journaal (dagboek en boekstuk) met het bedrag
+/// zoals in de kolom Betaald. Een verrekening met een creditnota heeft geen eigen boeking (leeg dagboek).
+/// </summary>
+public sealed record Openpostbeweging(DateOnly? Datum, string Dagboek, string Boekstuk, string Omschrijving, decimal Bedrag)
+{
+    public bool IsVerrekening => Dagboek.Length == 0;
 }
 
 /// <summary>De openstaande posten van één relatie, met de totalen.</summary>
@@ -167,8 +181,18 @@ public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf)
             var verrekend = verrekening.GetValueOrDefault(p.Id);
             var betaald = -s * (alle.Where(b => b.Datum <= peildatum).Sum(b => b.Bedrag) + verrekend);
             var boeking = boekingen.GetValueOrDefault(p.BoekingId);
+            List<Openpostbeweging> bewegingen =
+            [
+                .. alle.Where(b => b.Datum <= peildatum).OrderBy(b => b.Datum).ThenBy(b => b.Volgnummer)
+                    .Select(b => new Openpostbeweging(b.Datum, b.Dagboek, b.Boekstuk, b.Omschrijving ?? b.Boeking, -s * b.Bedrag)),
+            ];
+            if (verrekend != 0)
+            {
+                bewegingen.Add(new Openpostbeweging(null, "", "", s * p.Bedrag >= 0 ? "Verrekend met een creditnota" : "Verrekend met een factuur", -s * verrekend));
+            }
+
             return (p.Relatie, Post: new Openpost(p.Id, p.Datum, p.Vervaldatum, boeking?.Omschrijving ?? "", p.Factuurnummer, s * p.Bedrag, betaald,
-                peildatum.DayNumber - p.Datum.DayNumber, boeking?.Dagboek ?? "", boeking?.Boekstuk ?? "", gemaakt.TryGetValue(p.BoekingId, out var v) ? v : p.DocumentId));
+                peildatum.DayNumber - p.Datum.DayNumber, boeking?.Dagboek ?? "", boeking?.Boekstuk ?? "", gemaakt.TryGetValue(p.BoekingId, out var v) ? v : p.DocumentId, bewegingen));
         });
 
         // Regels die niet bij een factuur op de peildatum horen (geen of een onbekend factuurnummer, een vooruitbetaling,
@@ -181,7 +205,8 @@ public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf)
                 var eerste = g.OrderBy(b => b.Datum).ThenBy(b => b.Volgnummer).First();
                 return (Relatie: g.Key.Relatie, Post: new Openpost(Guid.Empty, eerste.Datum, eerste.Datum, eerste.Omschrijving ?? eerste.Boeking, eerste.Factuurnummer ?? "",
                     s * g.Where(b => s * b.Bedrag > 0).Sum(b => b.Bedrag), -s * g.Where(b => s * b.Bedrag < 0).Sum(b => b.Bedrag),
-                    peildatum.DayNumber - eerste.Datum.DayNumber, eerste.Dagboek, eerste.Boekstuk, null));
+                    peildatum.DayNumber - eerste.Datum.DayNumber, eerste.Dagboek, eerste.Boekstuk, null,
+                    [.. g.Where(b => s * b.Bedrag < 0).OrderBy(b => b.Datum).ThenBy(b => b.Volgnummer).Select(b => new Openpostbeweging(b.Datum, b.Dagboek, b.Boekstuk, b.Omschrijving ?? b.Boeking, -s * b.Bedrag))]));
             });
 
         var zonder = soort == Factuursoort.Inkoop ? ZonderRelatie : ZonderKlant;

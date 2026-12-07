@@ -2091,3 +2091,36 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 .rekeningschema tr.bewerken .zoekkeuze {
     flex: none;
 }
+
+/* Openstaande posten: onder een aangeklikte post de factuur en wat hem betaald of verrekend heeft. */
+.openposten tr.uitgeklapt > td {
+    border-bottom-color: transparent;
+}
+
+.openposten tr.openpost-bewegingen > td {
+    padding: 0 0 .6rem 1.5rem;
+    background: var(--bh-vlak, #f6f6f4);
+}
+
+.openpost-bewegingen-tabel {
+    width: 100%;
+    max-width: 52rem;
+    font-size: .875rem;
+}
+
+.openpost-bewegingen-tabel td {
+    padding: .2rem .6rem;
+    border: 0;
+}
+
+.openpost-bewegingen-tabel td:nth-child(1) {
+    width: 6.5rem;
+}
+
+.openpost-bewegingen-tabel td:nth-child(2) {
+    width: 9.5rem;
+}
+
+.openpost-bewegingen-tabel td:nth-child(4) {
+    width: 8rem;
+}

@@ -245,6 +245,46 @@ public sealed class CrediteurenTests(AdministratieFixture app) : IClassFixture<A
     }
 
     [Fact]
+    public async Task Een_post_toont_welke_boekingen_hem_betaald_hebben_ook_een_dubbele_betaling()
+    {
+        var (wie, id) = await Administratie("Dubbel Betaald B.V.");
+        await Factuur(wie, id, "B-1", new(2026, 3, 1));
+        await Betaal(wie, id, "B-1", 24.99m, new(2026, 3, 10));
+        var tweede = await Memoriaal(wie, id, new(2026, 3, 12), "Nogmaals betaald", ("1600", 24.99m, "BELNET", "B-1"), ("1100", -24.99m, null, null));
+        await Betaal(wie, id, "B-1", 1m, new(2026, 4, 2));
+
+        var post = Assert.Single(Assert.Single((await Lijst(wie, id, new(2026, 3, 31))).Relaties).Posten);
+
+        Assert.Equal((49.98m, -24.99m), (post.Betaald, post.Openstaand));
+        Assert.Equal([(new DateOnly(2026, 3, 10), "MEM", "Betaling B-1", 24.99m), (new DateOnly(2026, 3, 12), "MEM", "Nogmaals betaald", 24.99m)],
+            post.Bewegingen.Select(b => (b.Datum!.Value, b.Dagboek, b.Omschrijving, b.Bedrag)));
+        Assert.Equal(tweede, post.Bewegingen[1].Boekstuk);
+        Assert.NotEqual(post.Bewegingen[0].Boekstuk, post.Bewegingen[1].Boekstuk);
+        Assert.Equal(post.Betaald, post.Bewegingen.Sum(b => b.Bedrag));
+        Assert.Empty(Assert.Single(Assert.Single((await Lijst(wie, id, new(2026, 3, 5))).Relaties).Posten).Bewegingen);
+    }
+
+    [Fact]
+    public async Task Een_verrekende_creditnota_staat_als_verrekening_bij_de_post()
+    {
+        var (wie, id) = await Administratie("Verrekening Zichtbaar B.V.");
+        await Factuur(wie, id, "V-1", new(2026, 3, 1));
+        var factuur = (await app.Dienst<BankDienst>().OpenPosten(wie, id)).Single();
+        var inkoop = app.Dienst<InkoopDienst>();
+        var gelezen = await inkoop.Lees(wie, id, new MemoryStream(InkoopTests.Belnet("V-2", "2026-03-05")), "v2.xml", null);
+        Assert.True((await inkoop.Boek(wie, id, gelezen.DocumentId!.Value, new Factuurinvoer("BELNET", null, "V-2", new(2026, 3, 5), new(2026, 3, 19), "Correctie",
+            [new Factuurregel("Correctie", "4310", "I21", 5m, null)], Creditnota: true, VerrekenMet: factuur.Id))).IsGelukt);
+        await Betaal(wie, id, "V-1", 10m, new(2026, 3, 20));
+
+        var post = Assert.Single(Assert.Single((await Lijst(wie, id, new(2026, 3, 31))).Relaties).Posten);
+
+        Assert.Equal(("V-1", 16.05m, 8.94m), (post.Factuurnummer, post.Betaald, post.Openstaand));
+        Assert.Equal([("MEM", "Betaling V-1", 10m, false), ("", "Verrekend met een creditnota", 6.05m, true)],
+            post.Bewegingen.Select(b => (b.Dagboek, b.Omschrijving, b.Bedrag, b.IsVerrekening)));
+        Assert.Null(post.Bewegingen[1].Datum);
+    }
+
+    [Fact]
     public async Task Correcties_in_het_memoriaal_verhogen_of_verlagen_de_schuld()
     {
         var (wie, id) = await Administratie("Correctie Memoriaal B.V.");

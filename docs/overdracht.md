@@ -268,6 +268,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     niet in het pakket). Hoogstens 200 treffers tegelijk in de lijst. Vond onderweg: snel typen in het zoekveld liet
     letters wegvallen (de waarde werd bij elke toets vanaf de server teruggezet); opgelost voor alle keuzelijsten.
     `scripts/ui/rgskeuze.js` controleert het in de browser.
+34. **Betalingen bij een openstaande post** (7 december): een post in de openstaande posten aanklikken klapt eronder de
+    factuur en elke boeking uit die hem betaald of gecorrigeerd heeft (datum, dagboek en boekstuk als link, omschrijving,
+    bedrag), en een verrekende creditnota als verrekening zonder boeking (`Openpost.Bewegingen`). Aanleiding: een
+    factuur die dubbel betaald leek terwijl de bank maar één betaling had; de tweede regel stond met hetzelfde
+    factuurnummer in een ander dagboek. Voorheen opende de klik de factuur; die link staat nu op de eerste regel.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
