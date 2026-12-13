@@ -274,6 +274,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     factuur die dubbel betaald leek terwijl de bank maar één betaling had; de tweede regel stond met hetzelfde
     factuurnummer in een ander dagboek. Voorheen opende de klik de factuur; die link staat nu op de eerste regel. Een
     pijltje voor elke post, en in de kop van de tabel één voor alle posten tegelijk (open of dicht).
+35. **Openstaande posten bij het afletteren** (13 december): in het verwerkpaneel van de bank rechts boven de regels de
+    knop *Openstaande posten*: het bestaande venster (`OpenpostenVenster`, ook via dubbelklik of F2) met alle posten van
+    debiteuren en crediteuren, nu met soort, omschrijving (van de factuurboeking: `Bankverwerking.Omschrijvingen`) en het
+    factuurbedrag, en zoeken ook op omschrijving en factuurbedrag. *Posten in venster* (`OpenpostenExtern`) en
+    `BankDienst.OpenPosten` hebben de omschrijving ook.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

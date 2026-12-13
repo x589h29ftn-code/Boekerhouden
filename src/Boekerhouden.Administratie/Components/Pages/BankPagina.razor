@@ -510,7 +510,14 @@
                         @if (mag)
                         {
                             <div class="mb-2">
-                                <div class="paneelkop mb-0" title="@g.Voorstel.Advies.Reden">Regels</div>
+                                <div class="d-flex align-items-center">
+                                    <div class="paneelkop mb-0" title="@g.Voorstel.Advies.Reden">Regels</div>
+                                    @if (g.Mutatie.Status == Banktransactiestatus.TeVerwerken && g.OpenPosten.Count > 0)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-link p-0 ms-auto openposten-openen" title="Alle openstaande posten van debiteuren en crediteuren, om te zoeken en af te letteren"
+                                                @onclick="() => OpenVenster([.. g.Voorstel.Afletteren.Kandidaten.FirstOrDefault()?.Posten.Select(p => p.Id) ?? []])"><Icoon Naam="list-checks" /><span>Openstaande posten</span></button>
+                                    }
+                                </div>
                                 <table class="table table-sm align-middle mb-0 bankregels @(kostenplaatsen.Count > 0 ? "met-kostenplaats" : null)">
                                     <thead>
                                         <tr><th class="k-factuur" title="De openstaande post (factuurnummer)">Factuur</th><th class="k-rekening">Rekening</th>@if (!ZonderBtw)

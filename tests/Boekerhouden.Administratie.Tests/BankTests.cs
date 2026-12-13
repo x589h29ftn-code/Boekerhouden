@@ -354,6 +354,24 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
     }
 
     [Fact]
+    public async Task De_openstaande_posten_bij_het_afletteren_hebben_de_omschrijving_van_de_factuur()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie();
+        await BoekBelnet(wie, id, metIban: false);
+        var bank = app.Dienst<BankDienst>();
+        await bank.Lees(wie, id, Afschrift(), "ing.mt940");
+        var mutatie = (await bank.Lijst(wie, id)).Single(m => m.Bedrag == -25m);
+
+        var verwerking = (await bank.Verwerking(wie, id, mutatie.Id))!;
+        var post = Assert.Single(verwerking.OpenPosten);
+        var omschrijving = verwerking.Omschrijving(post.Id);
+        Assert.Contains("Abonnement", omschrijving);
+        Assert.Equal("", verwerking.Omschrijving(Guid.NewGuid()));
+        Assert.Equal(omschrijving, (await bank.OpenPosten(wie, id)).Single().Omschrijving);
+    }
+
+    [Fact]
     public async Task Voorstel_bevestigen_lettert_af_en_leert_het_iban_bij_de_relatie()
     {
         var wie = await app.Beheerder();

@@ -758,6 +758,19 @@ body.scheiding-slepen {
     overflow-y: auto;
 }
 
+/* De openstaande posten bij het afletteren: soort, relatie, factuurnummer, omschrijving, datums en bedragen. */
+.venster.breed {
+    width: min(76rem, 100%);
+}
+
+.openpostenvenster .overzichtstabel td {
+    white-space: nowrap;
+}
+
+.openpostenvenster .overzichtstabel td.omschrijving {
+    max-width: 20rem;
+}
+
 .rekeningvenster tr.gemarkeerd > td, .openpostenvenster tr.gemarkeerd > td {
     background: var(--bs-tertiary-bg);
 }
@@ -2156,4 +2169,8 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     .openposten .uitklapcel .icoon, .uitklapalles .icoon {
         transition: none;
     }
+}
+
+.openposten-extern td.text-truncate {
+    max-width: 20rem;
 }

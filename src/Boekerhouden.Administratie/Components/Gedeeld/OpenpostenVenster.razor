@@ -1,5 +1,5 @@
-@* De openstaande posten bij een bankmutatie in een venster (dubbelklik op de mutatie, "Kiezen…", of F2 in de kolom
-   factuurnummer): zoeken op leverancier, factuurnummer of bedrag, filteren op leverancier, soort en tegenpartij, met
+@* De openstaande posten bij een bankmutatie in een venster (de knop Openstaande posten bij het verwerken, dubbelklik op
+   de mutatie, "Kiezen…", of F2 in de kolom factuurnummer): zoeken op relatie, factuurnummer, omschrijving of bedrag, filteren op leverancier, soort en tegenpartij, met
    de pijltjes en Enter. Een of meer posten aanvinken (ook een creditnota) en het verschil zien, of (Enkel) één post
    kiezen voor een regel. *@
 @using Boekerhouden.Boekhouding.Bank
@@ -7,10 +7,10 @@
 @using Boekerhouden.Domain
 
 <div class="venster-achtergrond" @onclick="Sluit">
-    <div class="venster card openpostenvenster" role="dialog" aria-modal="true" aria-label="Openstaande posten" @onclick:stopPropagation @onkeydown="Toets">
+    <div class="venster card openpostenvenster breed" role="dialog" aria-modal="true" aria-label="Openstaande posten" @onclick:stopPropagation @onkeydown="Toets">
         <div class="card-header">
             <div class="d-flex align-items-center gap-2">
-                <input @ref="zoekveld" class="form-control form-control-sm" placeholder="Zoeken op leverancier, factuurnummer of bedrag" aria-label="Posten zoeken"
+                <input @ref="zoekveld" class="form-control form-control-sm" placeholder="Zoeken op relatie, factuurnummer, omschrijving of bedrag" aria-label="Posten zoeken"
                        @bind="zoek" @bind:event="oninput" @bind:after="() => gemarkeerd = 0" />
                 <Zoekkeuze @bind-Waarde="relatie" @bind-Waarde:after="() => gemarkeerd = 0" Opties="@([.. Zoekopties.Select(o => new Zoekoptie(o.Code, o.Naam))])" Leeg="Alle relaties" Label="Leverancier of klant" />
                 <select class="form-select form-select-sm w-auto" aria-label="Soort" @bind="soort" @bind:after="() => gemarkeerd = 0">
@@ -39,10 +39,13 @@
                         {
                             <th></th>
                         }
+                        <SorteerKop Sortering="sortering" Naam="Soort" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Relatie" Tekst="Leverancier / klant" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Factuurnr." Gewijzigd="StateHasChanged" />
+                        <SorteerKop Sortering="sortering" Naam="Omschrijving" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Datum" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Vervaldatum" Gewijzigd="StateHasChanged" />
+                        <SorteerKop Sortering="sortering" Naam="Bedrag" Klasse="text-end" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Openstaand" Klasse="text-end" Gewijzigd="StateHasChanged" />
                     </tr>
                 </thead>
@@ -58,10 +61,13 @@
                             {
                                 <td><input class="form-check-input" type="checkbox" checked="@aan" aria-label="Kiezen" @onclick:stopPropagation @onchange="() => Wissel(p.Id)" /></td>
                             }
-                            <td>@Naam(p.Relatie)</td>
+                            <td class="text-secondary">@Soortnaam(p)</td>
+                            <td title="@p.Relatie">@Naam(p.Relatie)</td>
                             <td>@p.Factuurnummer</td>
+                            <td class="omschrijving text-truncate" title="@Verwerking.Omschrijving(p.Id)">@Verwerking.Omschrijving(p.Id)</td>
                             <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                             <td class="text-nowrap text-secondary">@Weergave.Datum(p.Vervaldatum)</td>
+                            <td class="text-end text-secondary"><Euro Waarde="p.Bedrag" /></td>
                             <td class="text-end"><Euro Waarde="p.Openstaand" /></td>
                         </tr>
                     }
@@ -193,11 +199,17 @@
     private Sortering<OpenPost>? sorteringen;
 
     private Sortering<OpenPost> sortering => sorteringen ??= new(
+        new("Soort", p => Soortnaam(p)),
         new("Relatie", p => Naam(p.Relatie).ToUpperInvariant()),
         new("Factuurnr.", p => p.Factuurnummer),
+        new("Omschrijving", p => Verwerking.Omschrijving(p.Id).ToUpperInvariant()),
         new("Datum", p => p.Datum, EerstOplopend: false),
         new("Vervaldatum", p => p.Vervaldatum),
+        new("Bedrag", p => Math.Abs(p.Bedrag), EerstOplopend: false),
         new("Openstaand", p => Math.Abs(p.Openstaand), EerstOplopend: false));
+
+    /// <summary>Crediteur (inkoop) of debiteur (verkoop).</summary>
+    private static string Soortnaam(OpenPost p) => p.Soort == Factuursoort.Inkoop ? "Crediteur" : "Debiteur";
 
     private decimal Totaal => Verwerking.OpenPosten.Where(p => gekozen.Contains(p.Id)).Sum(p => p.Openstaand);
 
@@ -225,7 +237,7 @@
         }
     }
 
-    /// <summary>Zoeken op naam, code of factuurnummer van de post, of op het bedrag (ook zonder minteken).</summary>
+    /// <summary>Zoeken op naam, code, factuurnummer of omschrijving van de post, of op het openstaande of het factuurbedrag (ook zonder minteken).</summary>
     private bool Past(OpenPost p)
     {
         if (string.IsNullOrWhiteSpace(zoek))
@@ -234,14 +246,15 @@
         }
 
         var tekst = zoek.Trim();
-        if (BedragParser.TryParse(tekst, out var bedrag) && Math.Abs(p.Openstaand) == Math.Abs(bedrag))
+        if (BedragParser.TryParse(tekst, out var bedrag) && (Math.Abs(p.Openstaand) == Math.Abs(bedrag) || Math.Abs(p.Bedrag) == Math.Abs(bedrag)))
         {
             return true;
         }
 
         return p.Factuurnummer.Contains(tekst, StringComparison.OrdinalIgnoreCase)
                || p.Relatie.Contains(tekst, StringComparison.OrdinalIgnoreCase)
-               || Naam(p.Relatie).Contains(tekst, StringComparison.OrdinalIgnoreCase);
+               || Naam(p.Relatie).Contains(tekst, StringComparison.OrdinalIgnoreCase)
+               || Verwerking.Omschrijving(p.Id).Contains(tekst, StringComparison.OrdinalIgnoreCase);
     }
 
     private string Naam(string code) => Verwerking.Relaties.FirstOrDefault(r => r.Code == code)?.Naam ?? code;

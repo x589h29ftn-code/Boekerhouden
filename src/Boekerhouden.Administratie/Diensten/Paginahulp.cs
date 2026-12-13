@@ -173,7 +173,7 @@ public static class Paginahulp
             [
                 "Lees afschriften in als MT940, CAMT.053 of PDF, of sleep ze op de pagina.",
                 "Mutaties die Sifer met zekerheid aan een factuur kan koppelen, worden vanzelf afgeletterd. Voor de rest staat een voorstel klaar.",
-                "Per mutatie kies je de openstaande posten, boek je op een rekening of verdeel je het bedrag over meer regels.",
+                "Per mutatie kies je posten via *Openstaande posten* (zoeken en aanvinken), boek je op een rekening of verdeel je het bedrag.",
                 "Met een regel worden terugkerende mutaties, zoals bankkosten of huur, voortaan vanzelf geboekt.",
                 "Met *Ook geboekt* zie je hoe elke mutatie geboekt is. Is er een verkeerd geboekt, kies dan op die regel *Terugdraaien*.",
             ]),

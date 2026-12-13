@@ -78,7 +78,8 @@ public sealed record OpenpostRegel(
     DateOnly Vervaldatum,
     decimal Bedrag,
     decimal Openstaand,
-    Guid? DocumentId)
+    Guid? DocumentId,
+    string Omschrijving = "")
 {
     /// <summary>Al deels betaald (of verrekend): het verschil staat nog open.</summary>
     public bool Deels => Openstaand != Bedrag;
@@ -86,6 +87,7 @@ public sealed record OpenpostRegel(
 
 /// <summary>Alles wat het scherm nodig heeft om een bankmutatie te verwerken.</summary>
 /// <param name="OpenPosten">De openstaande posten met hetzelfde teken als de mutatie, om zelf te kiezen.</param>
+/// <param name="Omschrijvingen">De omschrijving van de factuurboeking per post (om op te zoeken en te tonen).</param>
 public sealed record Bankverwerking(
     BankmutatieRegel Mutatie,
     Bankvoorstel Voorstel,
@@ -94,7 +96,12 @@ public sealed record Bankverwerking(
     Rekeningschema Schema,
     IReadOnlyList<BtwCode> BtwCodes,
     Banksaldo? Saldo = null,
-    Regeltreffer? Regel = null);
+    Regeltreffer? Regel = null,
+    IReadOnlyDictionary<Guid, string>? Omschrijvingen = null)
+{
+    /// <summary>De omschrijving van de factuur bij een post; leeg als die er niet is.</summary>
+    public string Omschrijving(Guid post) => Omschrijvingen?.GetValueOrDefault(post) ?? "";
+}
 
 /// <summary>
 /// De regel die bij een mutatie past (<see cref="Past"/>), of anders de eerste die bijna past (alles behalve het
@@ -409,7 +416,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         var posten = context.OpenPosten.Where(p => !p.IsBetaald)
             .OrderByDescending(p => Math.Sign(p.Openstaand) == Math.Sign(t.Bedrag)).ThenBy(p => p.Datum).ToList();
         return new Bankverwerking(Regel(t), Voorstel(t, context), posten, context.Relaties, schema, context.Btw.Op(t.Datum), await Saldo(db, t, schema),
-            await Treffer(db, t, context.Relaties));
+            await Treffer(db, t, context.Relaties), await Omschrijvingen(db));
     }
 
     private static async Task<Regeltreffer?> Treffer(AdministratieDbContext db, Banktransactie t, IReadOnlyList<Relatie> relaties)
@@ -733,12 +740,22 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
         var namen = await db.Relaties.AsNoTracking().ToDictionaryAsync(r => r.Code, r => r.Naam);
         var posten = await db.OpenstaandePosten.AsNoTracking().Where(p => p.Openstaand != 0).ToListAsync();
+        var omschrijvingen = await Omschrijvingen(db);
         return
         [
             .. posten.OrderBy(p => p.Vervaldatum).ThenBy(p => p.Factuurnummer, StringComparer.Ordinal)
-                .Select(p => new OpenpostRegel(p.Id, p.Soort, p.Relatie, namen.GetValueOrDefault(p.Relatie, p.Relatie), p.Factuurnummer, p.Datum, p.Vervaldatum, p.Bedrag, p.Openstaand, p.DocumentId)),
+                .Select(p => new OpenpostRegel(p.Id, p.Soort, p.Relatie, namen.GetValueOrDefault(p.Relatie, p.Relatie), p.Factuurnummer, p.Datum, p.Vervaldatum, p.Bedrag, p.Openstaand, p.DocumentId,
+                    omschrijvingen.GetValueOrDefault(p.Id) ?? "")),
         ];
     }
+
+    /// <summary>Per openstaande post (nog niet betaald) de omschrijving van de boeking van de factuur.</summary>
+    private static async Task<Dictionary<Guid, string>> Omschrijvingen(AdministratieDbContext db) =>
+        await (from p in db.OpenstaandePosten
+               join b in db.Boekingen on p.BoekingId equals b.Id
+               where p.Openstaand != 0
+               select new { p.Id, b.Omschrijving })
+            .ToDictionaryAsync(x => x.Id, x => x.Omschrijving ?? "");
 
     /// <summary>Het saldo van de vraagposten (wat bij afletteren niet op een factuur paste), met het rekeningnummer.</summary>
     /// <summary>

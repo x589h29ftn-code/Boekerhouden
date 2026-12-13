@@ -8,7 +8,7 @@
 <div class="openposten-extern p-3">
     <div class="d-flex align-items-center gap-2 mb-2">
         <h1 class="h5 mb-0 me-2 text-nowrap">Openstaande posten</h1>
-        <input class="form-control form-control-sm" placeholder="Zoeken op leverancier, factuurnummer of bedrag" aria-label="Zoeken" @bind="zoek" @bind:event="oninput" />
+        <input class="form-control form-control-sm" placeholder="Zoeken op relatie, factuurnummer, omschrijving of bedrag" aria-label="Zoeken" @bind="zoek" @bind:event="oninput" />
         <select class="form-select form-select-sm w-auto" aria-label="Soort" @bind="soort">
             <option value="">Crediteuren en debiteuren</option>
             <option value="@Factuursoort.Inkoop">Crediteuren</option>
@@ -33,6 +33,7 @@
                     <tr>
                         <SorteerKop Sortering="sortering" Naam="Relatie" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Factuurnr." Gewijzigd="StateHasChanged" />
+                        <SorteerKop Sortering="sortering" Naam="Omschrijving" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Datum" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Vervaldatum" Gewijzigd="StateHasChanged" />
                         <SorteerKop Sortering="sortering" Naam="Bedrag" Klasse="text-end" Gewijzigd="StateHasChanged" />
@@ -46,6 +47,7 @@
                         <tr>
                             <td class="text-truncate" title="@(p.Soort == Factuursoort.Inkoop ? "Crediteur" : "Debiteur") · @p.Relatie">@p.Naam</td>
                             <td>@p.Factuurnummer</td>
+                            <td class="text-truncate" title="@p.Omschrijving">@p.Omschrijving</td>
                             <td class="text-nowrap">@Weergave.Datum(p.Datum)</td>
                             <td class="text-nowrap @(dagen > 0 ? "vervallen" : "text-secondary")" title="@(dagen > 0 ? $"{dagen} dagen vervallen" : null)">@Weergave.Datum(p.Vervaldatum)</td>
                             <td class="bedrag text-end"><Euro Waarde="p.Bedrag" /></td>
@@ -55,7 +57,7 @@
                 </tbody>
                 <tfoot>
                     <tr class="generaal">
-                        <td colspan="5">@Treffers.Count posten</td>
+                        <td colspan="6">@Treffers.Count posten</td>
                         <td class="bedrag text-end"><Euro Waarde="Treffers.Sum(p => p.Openstaand)" /></td>
                     </tr>
                 </tfoot>
@@ -86,6 +88,7 @@
     private readonly Sortering<OpenpostRegel> sortering = new(
         new("Relatie", p => p.Naam.ToUpperInvariant()),
         new("Factuurnr.", p => p.Factuurnummer),
+        new("Omschrijving", p => p.Omschrijving.ToUpperInvariant()),
         new("Datum", p => p.Datum, EerstOplopend: false),
         new("Vervaldatum", p => p.Vervaldatum),
         new("Bedrag", p => Math.Abs(p.Bedrag), EerstOplopend: false),
@@ -112,7 +115,7 @@
         bezig = false;
     }
 
-    /// <summary>Zoeken op naam, code of factuurnummer, of op het bedrag of wat openstaat (ook zonder minteken).</summary>
+    /// <summary>Zoeken op naam, code, factuurnummer of omschrijving, of op het bedrag of wat openstaat (ook zonder minteken).</summary>
     private bool Past(OpenpostRegel p)
     {
         if (string.IsNullOrWhiteSpace(zoek))
@@ -128,6 +131,7 @@
 
         return p.Factuurnummer.Contains(tekst, StringComparison.OrdinalIgnoreCase)
                || p.Naam.Contains(tekst, StringComparison.CurrentCultureIgnoreCase)
-               || p.Relatie.Contains(tekst, StringComparison.OrdinalIgnoreCase);
+               || p.Relatie.Contains(tekst, StringComparison.OrdinalIgnoreCase)
+               || p.Omschrijving.Contains(tekst, StringComparison.CurrentCultureIgnoreCase);
     }
 }
