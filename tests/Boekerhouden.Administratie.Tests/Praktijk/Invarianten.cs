@@ -33,8 +33,19 @@ internal static class Invarianten
             var peil = new DateOnly(jaar, 12, 31);
             decimal Saldo(Rekeningfunctie functie) => schema.MetFunctie(functie).Sum(r => proef.Regels.FirstOrDefault(x => x.Rekening.Nummer == r.Nummer)?.Saldo ?? 0m);
             var openposten = app.Dienst<OpenpostenDienst>();
-            var debiteuren = (await openposten.Debiteuren(wie, id, peil)).Relaties.SelectMany(r => r.Posten).Sum(p => p.Openstaand);
-            var crediteuren = (await openposten.Crediteuren(wie, id, peil)).Relaties.SelectMany(r => r.Posten).Sum(p => p.Openstaand);
+            var debiteurenlijst = await openposten.Debiteuren(wie, id, peil);
+            var crediteurenlijst = await openposten.Crediteuren(wie, id, peil);
+            var debiteuren = debiteurenlijst.Relaties.SelectMany(r => r.Posten).Sum(p => p.Openstaand);
+            var crediteuren = crediteurenlijst.Relaties.SelectMany(r => r.Posten).Sum(p => p.Openstaand);
+
+            // Wat onder een post als betaling staat (de boekingen en een verrekening), telt op tot Betaald.
+            foreach (var (soort, lijst) in new[] { ("debiteuren", debiteurenlijst), ("crediteuren", crediteurenlijst) })
+            {
+                foreach (var (relatie, post) in lijst.Relaties.SelectMany(r => r.Posten.Select(p => (r.Relatie, p))).Where(x => x.p.Bewegingen.Sum(b => b.Bedrag) != x.p.Betaald))
+                {
+                    fouten.Add($"{wanneer}: {soort} {jaar} {relatie} {post.Factuurnummer}: betaald {post.Betaald}, bewegingen {post.Bewegingen.Sum(b => b.Bedrag)}.");
+                }
+            }
             if (Saldo(Rekeningfunctie.Debiteuren) != debiteuren)
             {
                 fouten.Add($"{wanneer}: debiteuren {jaar} grootboek {Saldo(Rekeningfunctie.Debiteuren)}, openstaande posten {debiteuren}.");
@@ -54,6 +65,29 @@ internal static class Invarianten
             {
                 fouten.Add($"{wanneer}: activastaat {jaar} {groep.Activarekening} sluit niet (aanschaf {groep.GrootboekAanschaf}/{groep.Totaal.AanschafEind}, afschrijving {groep.GrootboekAfschrijving}/{groep.Totaal.AfschrijvingEind}).");
             }
+        }
+
+        // Ver na het laatste jaar: elke openstaande post in de lijst staat precies zo open bij het afletteren in de bank
+        // (en andersom), zodat de lijst en de bank nooit iets anders zeggen.
+        var later = new DateOnly(jaren.Max() + 5, 12, 31);
+        var inBank = (await app.Dienst<BankDienst>().OpenPosten(wie, id)).ToDictionary(p => p.Id);
+        var inLijst = new Dictionary<Guid, decimal>();
+        foreach (var (inkoop, lijst) in new[] { (false, await app.Dienst<OpenpostenDienst>().Debiteuren(wie, id, later)), (true, await app.Dienst<OpenpostenDienst>().Crediteuren(wie, id, later)) })
+        {
+            foreach (var post in lijst.Relaties.SelectMany(r => r.Posten).Where(p => p.Id != Guid.Empty))
+            {
+                inLijst[post.Id] = inkoop ? -post.Openstaand : post.Openstaand;
+            }
+        }
+
+        foreach (var (post, bedrag) in inLijst.Where(x => inBank.GetValueOrDefault(x.Key)?.Openstaand != x.Value))
+        {
+            fouten.Add($"{wanneer}: post {post} staat in de lijst op {bedrag}, bij de bank op {inBank.GetValueOrDefault(post)?.Openstaand.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "niets"}.");
+        }
+
+        foreach (var post in inBank.Values.Where(p => !inLijst.ContainsKey(p.Id)))
+        {
+            fouten.Add($"{wanneer}: {post.Relatie} {post.Factuurnummer} staat bij de bank open ({post.Openstaand}), niet in de lijst.");
         }
 
         foreach (var b in (await app.Dienst<BankDienst>().Stand(wie, id)).Where(b => b.Saldo is not null && b.TeVerwerken == 0 && b.Grootboek != b.Saldo))

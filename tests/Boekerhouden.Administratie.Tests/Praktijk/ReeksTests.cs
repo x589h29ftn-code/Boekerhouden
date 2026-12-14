@@ -1,4 +1,5 @@
 using System.Globalization;
+using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Boekerhouden.Boekhouding.Activa;
 using Boekerhouden.Boekhouding.Bank;
@@ -224,6 +225,86 @@ public sealed class ReeksTests(AdministratieFixture app, ITestOutputHelper uitvo
                 return lijst.FirstOrDefault(m => m.Omschrijving == omschrijving) is { } m
                     ? await bank.Afletteren(wie, id, m.Id, [post.Id])
                     : Uitkomst.Gelukt;
+            }),
+            (4, "verzamelbetaling", async () =>
+            {
+                // Twee of drie posten van één soort in één bankmutatie, soms met een creditnota erbij, soms met
+                // betalingskorting die als verschil wordt afgeboekt.
+                var bank = app.Dienst<BankDienst>();
+                var open = (await bank.OpenPosten(wie, id)).Where(p => p.Openstaand != 0).ToList();
+                if (open.Count == 0)
+                {
+                    return Uitkomst.Mislukt("niets open");
+                }
+
+                var soort = Een(open).Soort;
+                var posten = open.Where(p => p.Soort == soort).OrderBy(_ => toeval.Next()).Take(toeval.Next(2, 4)).ToList();
+                if (posten.Count < 2 || s.Bankdag > new DateOnly(2025, 12, 31) || posten.Sum(p => p.Openstaand) == 0)
+                {
+                    return Uitkomst.Mislukt("te weinig open");
+                }
+
+                var totaal = posten.Sum(p => p.Openstaand);
+                var korting = toeval.Next(3) == 0 ? Math.Round(totaal * 0.02m, 2) : 0m;
+                s.Bankdag = s.Bankdag.AddDays(1);
+                var omschrijving = $"Verzamelbetaling {++s.Teller}";
+                var lijst = await w.Bank(new Bankmutatie(s.Bankdag, totaal - korting, omschrijving, "NL02ABNA0123456789", "Iemand"));
+                return lijst.FirstOrDefault(m => m.Omschrijving == omschrijving) is { } m
+                    ? await bank.Afletteren(wie, id, m.Id, [.. posten.Select(p => p.Id)], korting != 0 && toeval.Next(2) == 0 ? new Verschilafboeking("4900", null, "Betalingskorting") : null)
+                    : Uitkomst.Gelukt;
+            }),
+            (3, "betaling in memoriaal", async () =>
+            {
+                // Een betaling of correctie in het memoriaal op het factuurnummer (bijv. via de rekening-courant): precies,
+                // deels of nog een keer (dubbel betaald).
+                var open = (await app.Dienst<BankDienst>().OpenPosten(wie, id)).Where(p => p.Openstaand != 0).ToList();
+                if (open.Count == 0)
+                {
+                    return Uitkomst.Mislukt("niets open");
+                }
+
+                var post = Een(open);
+                var bedrag = Math.Round(post.Openstaand * Een<decimal>([1m, 0.5m, 2m]), 2);
+                var rekening = post.Soort == Boekhouding.Facturen.Factuursoort.Inkoop ? "1600" : "1300";
+                var grootboek = app.Dienst<GrootboekDienst>();
+                var datum = Datum() is var d && d < post.Datum ? post.Datum : d;
+                var boekstuk = await grootboek.VolgendBoekstuk(wie, id, "MEM", datum.Year);
+                return await grootboek.Boek(wie, id, new Journaalpost("MEM", boekstuk, datum, $"Betaald via rekening-courant {post.Factuurnummer}",
+                    [new(rekening, -bedrag, null, null, post.Relatie, post.Factuurnummer), new("1800", bedrag)]));
+            }),
+            (3, "bank terugdraaien", async () =>
+            {
+                // Een geboekte mutatie terugdraaien; soms meteen anders boeken (op rekening).
+                var bank = app.Dienst<BankDienst>();
+                var geboekt = (await bank.Lijst(wie, id, ookGeboekt: true)).Where(m => m.Status == Banktransactiestatus.Geboekt).ToList();
+                if (geboekt.Count == 0)
+                {
+                    return Uitkomst.Mislukt("niets geboekt");
+                }
+
+                var m = Een(geboekt);
+                var uitkomst = await bank.Terugdraaien(wie, id, m.Id);
+                if (uitkomst.IsGelukt && toeval.Next(2) == 0)
+                {
+                    return await bank.OpRekening(wie, id, m.Id, "9000", null, null);
+                }
+
+                return uitkomst;
+            }),
+            (3, "te verwerken afletteren", async () =>
+            {
+                // Wat na terugdraaien bij Te verwerken staat, alsnog afletteren op een post met hetzelfde teken.
+                var bank = app.Dienst<BankDienst>();
+                var te = (await bank.Lijst(wie, id)).Where(m => m.Status == Banktransactiestatus.TeVerwerken).ToList();
+                var open = (await bank.OpenPosten(wie, id)).Where(p => p.Openstaand != 0).ToList();
+                if (te.Count == 0 || open.Count == 0)
+                {
+                    return Uitkomst.Mislukt("niets te verwerken");
+                }
+
+                var m = Een(te);
+                var passend = open.Where(p => Math.Sign(p.Openstaand) == Math.Sign(m.Bedrag)).ToList();
+                return passend.Count == 0 ? await bank.OpRekening(wie, id, m.Id, "9000", null, null) : await bank.Afletteren(wie, id, m.Id, [Een(passend).Id]);
             }),
             (4, "bankkosten", async () =>
             {

@@ -50,7 +50,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @{ var treffers = Treffers; }
+                    @{ var alle = Treffers; var treffers = alle.Take(MaxRegels).ToList(); }
                     @for (var i = 0; i < treffers.Count; i++)
                     {
                         var p = treffers[i];
@@ -76,6 +76,10 @@
             @if (treffers.Count == 0)
             {
                 <div class="text-secondary text-center py-4">Geen openstaande post gevonden.</div>
+            }
+            else if (alle.Count > treffers.Count)
+            {
+                <div class="small text-secondary text-center py-2">En nog @((alle.Count - treffers.Count).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("nl-NL"))); zoek of filter om ze te vinden</div>
             }
         </div>
         @if (!Enkel)
@@ -180,7 +184,20 @@
     public EventCallback Gesloten { get; set; }
 
     /// <summary>De relatie(s) bij het IBAN van de mutatie: hun posten staan bovenaan.</summary>
-    private HashSet<string> VanTegenpartij => [.. Verwerking.Relaties.Where(r => r.HeeftIban(Verwerking.Mutatie.TegenIban)).Select(r => r.Code)];
+    private HashSet<string> VanTegenpartij => tegenpartij ??= [.. Verwerking.Relaties.Where(r => r.HeeftIban(Verwerking.Mutatie.TegenIban)).Select(r => r.Code)];
+
+    private HashSet<string>? tegenpartij;
+
+    private Bankverwerking? vorige;
+
+    /// <summary>Een andere mutatie: de namen en de tegenpartij opnieuw opzoeken.</summary>
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(vorige, Verwerking))
+        {
+            (vorige, namen, tegenpartij) = (Verwerking, null, null);
+        }
+    }
 
     private List<OpenPost> Treffers
     {
@@ -195,6 +212,11 @@
                 .ThenByDescending(p => eigen.Contains(p.Relatie)))];
         }
     }
+
+    /// <summary>Zoveel posten staan er hoogstens in de lijst (duizenden tegelijk maakt elke toets traag); de gekozen altijd.</summary>
+    private const int MaxRegels = 200;
+
+    private Dictionary<string, string>? namen;
 
     private Sortering<OpenPost>? sorteringen;
 
@@ -257,7 +279,8 @@
                || Verwerking.Omschrijving(p.Id).Contains(tekst, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string Naam(string code) => Verwerking.Relaties.FirstOrDefault(r => r.Code == code)?.Naam ?? code;
+    private string Naam(string code) =>
+        (namen ??= Verwerking.Relaties.GroupBy(r => r.Code).ToDictionary(g => g.Key, g => g.First().Naam)).GetValueOrDefault(code) ?? code;
 
     private IEnumerable<(string Code, string Naam)> Zoekopties =>
         Verwerking.OpenPosten.Select(p => p.Relatie).Distinct().Select(c => (c, Naam(c))).OrderBy(r => r.Item2, StringComparer.CurrentCultureIgnoreCase);
@@ -292,7 +315,7 @@
 
     private async Task Toets(KeyboardEventArgs e)
     {
-        var aantal = Treffers.Count;
+        var aantal = Math.Min(MaxRegels, Treffers.Count);
         switch (e.Key)
         {
             case "ArrowDown":
