@@ -279,6 +279,12 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     debiteuren en crediteuren, nu met soort, omschrijving (van de factuurboeking: `Bankverwerking.Omschrijvingen`) en het
     factuurbedrag, en zoeken ook op omschrijving en factuurbedrag. *Posten in venster* (`OpenpostenExtern`) en
     `BankDienst.OpenPosten` hebben de omschrijving ook.
+36. **Stresstest uitgebreid** (14 december): `ReeksTests` doet nu ook verzamelbetalingen (met korting), betalingen in
+    het memoriaal, bank terugdraaien en afletteren vanuit *te verwerken*; `Invarianten` controleert dat de betalingen
+    onder een post optellen tot *Betaald* en dat de openstaande posten en de bank per post hetzelfde zeggen. Het venster
+    Openstaande posten toont hoogstens 200 regels (zoeken vindt de rest); `scripts/ui/openposten-volume.js` meet het met
+    1500 posten. Een CSS-regel met `:has(+ ...)` (stapel splitsen) maakte het weghalen van rijen overal traag (750 posten
+    dichtklappen 0,75 s); nu een klasse `eind`, en een test verbiedt `:has(+`/`:has(~` in de stylesheets.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

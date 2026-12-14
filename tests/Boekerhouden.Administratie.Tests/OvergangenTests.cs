@@ -44,6 +44,25 @@ public sealed class OvergangenTests(AdministratieFixture app) : IClassFixture<Ad
         Assert.Contains("var(--bh-schets", uitstraling, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Geen_stylesheet_kijkt_met_has_naar_een_volgend_element()
+    {
+        // Een regel als a:has(+ b) laat de browser bij elk weggehaald element de buren opnieuw beoordelen: 750 posten
+        // dichtklappen in Openstaande posten kostte daardoor 0,75 s in plaats van 0,07 s (scripts/ui/openposten-volume.js).
+        var mappen = new[]
+        {
+            Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "wwwroot"),
+            Path.Combine(Repository(), "src", "Boekerhouden.Huisstijl", "wwwroot"),
+        };
+        foreach (var bestand in mappen.SelectMany(m => Directory.EnumerateFiles(m, "*.css", SearchOption.AllDirectories))
+            .Where(b => !b.Contains($"{Path.DirectorySeparatorChar}lib{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+        {
+            var css = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(bestand), @"/\*.*?\*/", "",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(css, @":has\(\s*[+~]"), $"{Path.GetFileName(bestand)} gebruikt :has(+ of :has(~.");
+        }
+    }
+
     private static string Repository()
     {
         var map = new DirectoryInfo(AppContext.BaseDirectory);

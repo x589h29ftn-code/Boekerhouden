@@ -1918,7 +1918,7 @@ table[data-sleepbaar="journaal"] :is(th, td):not(:last-child) { padding-right: 1
 .stapelblad.even { background: var(--bh-accent-zacht); }
 .stapelblad.begin { margin-left: var(--r2); border-left: 1px solid var(--bh-lijn); border-radius: var(--bs-border-radius-lg) 0 0 var(--bs-border-radius-lg); }
 .stapelblad:first-child { margin-left: 0; border-left: 1px solid var(--bh-lijn); border-radius: var(--bs-border-radius-lg) 0 0 var(--bs-border-radius-lg); }
-.stapelblad:has(+ .stapelblad.begin), .stapelblad:last-child { border-right: 1px solid var(--bh-lijn); border-top-right-radius: var(--bs-border-radius-lg); border-bottom-right-radius: var(--bs-border-radius-lg); }
+.stapelblad.eind, .stapelblad:last-child { border-right: 1px solid var(--bh-lijn); border-top-right-radius: var(--bs-border-radius-lg); border-bottom-right-radius: var(--bs-border-radius-lg); }
 .stapelblad.weg .bladbeeld { opacity: .25; }
 .stapelblad.weg .bladvoet > span:first-child { text-decoration: line-through; }
 .stapelblad.gekozen .bladbeeld { outline: 2px solid var(--bh-accent); outline-offset: 1px; }

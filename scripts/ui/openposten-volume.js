@@ -87,6 +87,7 @@ function auditfile() {
   await meet('alles open (per relatie, eerste)', () => page.click('button.uitklapalles >> nth=0'), () => page.waitForSelector('tr.openpost-bewegingen'));
   await page.selectOption('select[aria-label=Weergave]', 'Posten'); await page.waitForSelector('table.openposten tbody tr');
   await meet('alles open (alle posten)', () => page.click('button.uitklapalles'), () => page.waitForFunction(() => document.querySelectorAll('tr.openpost-bewegingen').length > 500));
+  await page.waitForTimeout(500); // zoals een gebruiker: eerst kijken, dan dichtklappen
   await meet('alles dicht', () => page.click('button.uitklapalles'), () => page.waitForFunction(() => document.querySelectorAll('tr.openpost-bewegingen').length === 0));
   await page.screenshot({ path: `${uit}/openposten-volume-lijst.png` });
   await browser.close();

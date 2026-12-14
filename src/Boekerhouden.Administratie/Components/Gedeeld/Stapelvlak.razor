@@ -55,7 +55,7 @@
         @foreach (var p in paginas)
         {
             var groep = Groep(p.Nummer);
-            <div class="stapelblad @(p.Begin ? "begin" : null) @(p.Weg ? "weg" : null) @(p.Nummer == gekozen ? "gekozen" : null) @(groep % 2 == 0 ? "even" : "oneven")"
+            <div class="stapelblad @(p.Begin ? "begin" : null) @(Laatste(p.Nummer) ? "eind" : null) @(p.Weg ? "weg" : null) @(p.Nummer == gekozen ? "gekozen" : null) @(groep % 2 == 0 ? "even" : "oneven")"
                  data-blad="@p.Nummer" @key="p.Nummer">
                 @if (p.Nummer > 1)
                 {
@@ -177,6 +177,10 @@
 
         return 1;
     }
+
+    // De laatste pagina van een groep (de volgende begint een nieuwe factuur): als klasse, want een CSS-regel met
+    // :has(+ ...) maakt het weghalen van elementen overal in de app traag.
+    private bool Laatste(int pagina) => pagina >= paginas.Count || paginas[pagina].Begin;
 
     private bool EersteVanGroep(int pagina) => groepVan.TryGetValue(pagina, out var g) && groepen[g - 1][0] == pagina;
 
