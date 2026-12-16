@@ -30,7 +30,12 @@ function totp(sleutel) {
   const fictief = path.resolve(__dirname, '../../tests/Fictief/administratie');
   const open = (naam, pad) => page.evaluate(([n, i]) => window.siferOpen([{ naam: n, inhoud: i }]), [naam, fs.readFileSync(pad).toString('base64')]);
   async function melding() {
-    for (let t = 0; t < 20; t++) { await page.waitForTimeout(500); const m = (await page.locator('.melding-kort').allInnerTexts()).join(' | '); if (m) return m; }
+    // De melding linksonder (wachten zonder administratie) of de voortgang van het inlezen rechtsonder.
+    for (let t = 0; t < 20; t++) {
+      await page.waitForTimeout(500);
+      const m = (await page.locator('.melding-kort, section.inleesvoortgang.afgerond').allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
+      if (m) return m;
+    }
     return '';
   }
 
@@ -61,7 +66,7 @@ function totp(sleutel) {
   await page.waitForURL(/\/inkoop/, { timeout: 30000 }); await page.waitForTimeout(3000);
   const m3 = await melding();
   console.log('3. e-factuur: ' + page.url().replace(basis, '') + ' ' + m3);
-  if (!/inkoopfactuur naar inkoop/.test(m3)) meld('de e-factuur kwam niet in inkoop');
+  if (!/belnet-2026-0411\.xml inkoop ·/.test(m3)) meld('de e-factuur kwam niet in inkoop');
 
   // 4. Zonder administratie: wachten met een melding, en inlezen zodra er een administratie open is.
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
@@ -70,6 +75,7 @@ function totp(sleutel) {
   console.log('4. startpagina: ' + m4);
   if (!m4.includes('klaar om in te lezen')) meld('geen melding op de startpagina');
   await page.click(`a[href="/a/${id}"]`);
+  await page.waitForSelector('section.inleesvoortgang.afgerond', { timeout: 30000 }).catch(() => {});
   const m4b = await melding();
   console.log('   na openen: ' + m4b);
   if (!m4b.includes('abn-2026-03.sta') || m4b.includes('klaar om in te lezen')) meld('het wachtende bestand werd niet ingelezen');

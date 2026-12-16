@@ -4,7 +4,7 @@
 @using Boekerhouden.Administratie.Diensten
 @inject InleesDienst Inlezen
 @inject Bestandoverdracht Overdracht
-@inject Meldingen Meldingen
+@inject Inleesvoortgang Voortgang
 @inject NavigationManager Navigatie
 
 <Sleepvlak Id="overal-inlezen" Pagina="true" Tekst="Documenten inlezen" Bezig="bezig" OnChange="LeesIn"
@@ -32,35 +32,44 @@
         _ => "/inkoop",
     };
 
-    /// <summary>Een korte samenvatting, bijv. "2 inkoopfacturen naar inkoop, 1 afschrift naar de bank".</summary>
-    internal static string Samenvatting(IReadOnlyList<Overalingelezen> uitkomsten)
+    /// <summary>Waar een soort staat, voor de voortgang (bijv. "inkoop").</summary>
+    internal static string Plek(Inleessoort soort) => soort switch
     {
-        var delen = uitkomsten.Where(u => u.Gelukt).GroupBy(u => u.Soort).Select(g => g.Key switch
-        {
-            Inleessoort.Bank => $"{g.Count()} {(g.Count() == 1 ? "afschrift" : "afschriften")} naar de bank",
-            Inleessoort.Verkoop => $"{g.Count()} {(g.Count() == 1 ? "verkoopfactuur" : "verkoopfacturen")} naar verkoop",
-            Inleessoort.Loonjournaal => "loonjournaal naar het memoriaal",
-            _ => $"{g.Count()} {(g.Count() == 1 ? "inkoopfactuur" : "inkoopfacturen")} naar inkoop"
-                + (g.Count(u => u.Nakijken) is var nakijken and > 0 ? $" ({nakijken} niet herkend, nakijken)" : null),
-        }).ToList();
-        var mislukt = uitkomsten.Count(u => !u.Gelukt);
-        if (mislukt > 0)
-        {
-            delen.Add($"{mislukt} niet ingelezen ({string.Join("; ", uitkomsten.Where(u => !u.Gelukt).Select(u => u.Melding.StartsWith(u.Bestand, StringComparison.OrdinalIgnoreCase) ? u.Melding : $"{u.Bestand}: {u.Melding}"))})");
-        }
+        Inleessoort.Bank => "bank",
+        Inleessoort.Verkoop => "verkoop",
+        Inleessoort.Loonjournaal => "memoriaal",
+        _ => "inkoop",
+    };
 
-        return string.Join(", ", delen);
-    }
+    /// <summary>Het document of de werklijst van een ingelezen bestand, om vanuit de voortgang te openen.</summary>
+    internal static string? Adres(Guid administratie, Overalingelezen u) => u switch
+    {
+        { Gelukt: false, Dubbel: false } => null,
+        { Document: { } d, Soort: Inleessoort.Inkoop } => $"/a/{administratie}/inkoop/{d}",
+        { Document: { } d, Soort: Inleessoort.Verkoop } => $"/a/{administratie}/verkoop/{d}",
+        _ => $"/a/{administratie}{Pad(u.Soort)}",
+    };
 
     private async Task LeesIn(InputFileChangeEventArgs e)
     {
+        const int maximum = 250;
         bezig = true;
+        var bestanden = Inleesvoortgang.Alle(e);
+        var ronde = Voortgang.Begin("documenten", bestanden.Select(b => b.Name));
         var uitkomsten = new List<Overalingelezen>();
         try
         {
-            foreach (var bestand in e.GetMultipleFiles(250))
+            for (var i = 0; i < bestanden.Count; i++)
             {
-                byte[] inhoud;
+                if (i >= maximum)
+                {
+                    Voortgang.Klaar(ronde, i, Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(maximum));
+                    continue;
+                }
+
+                Voortgang.Bezig(ronde, i);
+                var bestand = bestanden[i];
+                byte[]? inhoud = null;
                 try
                 {
                     await using var stream = bestand.OpenReadStream(InleesDienst.MaximumBytes);
@@ -70,36 +79,34 @@
                 }
                 catch (IOException)
                 {
-                    uitkomsten.Add(new(bestand.Name, Inleessoort.Inkoop, false, $"groter dan {InleesDienst.MaximumBytes / 1024 / 1024} MB"));
-                    continue;
+                    // Te groot: hieronder als niet ingelezen gemeld.
                 }
 
-                var uitkomst = await Inlezen.Lees(Wie, Administratie, inhoud, bestand.Name, bestand.ContentType);
-                if (uitkomst.Soort == Inleessoort.Loonjournaal)
+                var uitkomst = inhoud is null
+                    ? new Overalingelezen(bestand.Name, Inleessoort.Inkoop, false, $"{bestand.Name} is groter dan {InleesDienst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.")
+                    : await Inlezen.Lees(Wie, Administratie, inhoud, bestand.Name, bestand.ContentType);
+                if (uitkomst.Soort == Inleessoort.Loonjournaal && inhoud is not null)
                 {
                     Overdracht.Geef(Memoriaaldoel(Administratie), bestand.Name, inhoud);
                 }
 
                 uitkomsten.Add(uitkomst);
+                Voortgang.Klaar(ronde, i, Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding, Adres(Administratie, uitkomst),
+                    uitkomst.Gelukt || uitkomst.Dubbel ? Plek(uitkomst.Soort) : null);
             }
         }
         finally
         {
+            Voortgang.Afronden(ronde);
             bezig = false;
         }
 
-        if (uitkomsten.Count == 0)
-        {
-            return;
-        }
-
-        Meldingen.Toon(Samenvatting(uitkomsten));
         var plekken = uitkomsten.Where(u => u.Gelukt).Select(u => u.Soort).Distinct().ToList();
         if (plekken.Count == 1)
         {
             Navigatie.NavigateTo($"/a/{Administratie}{Pad(plekken[0])}");
         }
-        else
+        else if (uitkomsten.Count > 0)
         {
             await Ingelezen.InvokeAsync();
         }

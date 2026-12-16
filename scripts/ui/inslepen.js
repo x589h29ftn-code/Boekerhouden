@@ -1,0 +1,96 @@
+// Browsercontrole van de voortgang bij het inlezen (rechtsonder), met verzonnen facturen (scripts/ui/maak-facturen.py,
+// vereist reportlab) en bestanden uit tests/Fictief. Gebruik: scripts/ui/herstart.sh && node scripts/ui/inslepen.js <map>
+// (THEMA=donker ervoor voor de donkere weergave). Sleept elf bestanden op Inkoop (waaronder een dubbele en een lege),
+// een verkoopfactuur op Verkoop en twee bestanden op het overzicht, controleert telkens de kaart en bewaart
+// schermafbeeldingen: <map>/inslepen-*.png.
+const { chromium } = require('playwright');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+function totp(sleutel) {
+  const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
+  for (const c of sleutel.replace(/\s/g, '').toUpperCase()) bits += a.indexOf(c).toString(2).padStart(5, '0');
+  const b = []; for (let i = 0; i + 8 <= bits.length; i += 8) b.push(parseInt(bits.slice(i, i + 8), 2));
+  const t = Buffer.alloc(8); t.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = crypto.createHmac('sha1', Buffer.from(b)).update(t).digest(); const o = h[h.length - 1] & 0xf;
+  return (((h[o] & 0x7f) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1000000).toString().padStart(6, '0');
+}
+
+(async () => {
+  const uit = path.resolve(process.argv[2] || '.');
+  const fictief = path.resolve(__dirname, '../../tests/Fictief/administratie');
+  const facturen = path.join(uit, 'inslepen-facturen'); fs.mkdirSync(facturen, { recursive: true });
+  require('child_process').execFileSync('python3', [path.join(__dirname, 'maak-facturen.py'), facturen]);
+  fs.writeFileSync(path.join(facturen, 'leeg.pdf'), '');
+  fs.copyFileSync(path.join(fictief, 'belnet-2026-0411.xml'), path.join(facturen, 'belnet-kopie.xml'));
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  if (process.env.THEMA) await page.addInitScript(t => localStorage.setItem('thema', t), process.env.THEMA);
+  const fouten = []; page.on('pageerror', e => fouten.push(e.message)); page.on('console', m => { if (m.type() === 'error') fouten.push(m.text()); });
+  const verwacht = (ok, wat) => { if (!ok) fouten.push(wat); };
+  const basis = 'http://localhost:5090';
+
+  await page.goto(basis + '/'); await page.waitForURL(/eerste-gebruiker/);
+  await page.fill('#naam', 'Bea Beheer'); await page.fill('#initialen', 'BB'); await page.fill('#email', 'beheer@kantoor.test');
+  await page.fill('#wachtwoord', 'Groene-Appel-Boom-42'); await page.fill('#herhaal', 'Groene-Appel-Boom-42');
+  await page.click('button[type=submit]'); await page.waitForURL(/account\/beveiliging/);
+  await page.fill('#code', totp(await page.textContent('code.fs-6'))); await page.click('button:has-text("Aanzetten")');
+  await page.waitForSelector('text=Je herstelcodes');
+  await page.goto(basis + '/'); await page.waitForTimeout(1500);
+  await page.click('text=Nieuwe administratie'); await page.waitForSelector('#naam'); await page.waitForTimeout(800);
+  await page.fill('#naam', 'Voorbeeld Handel B.V.'); await page.selectOption('#schema', 'Sifer'); await page.click('text=Aanmaken');
+  await page.waitForURL(/\/a\/[0-9a-f-]+\/instellingen$/); const id = page.url().split('/a/')[1].split('/')[0];
+  const kaart = page.locator('section.inleesvoortgang');
+  const titel = () => kaart.locator('.iv-titel strong').textContent();
+
+  // Inkoop: zeven facturen, een e-factuur en dezelfde nog eens, een scan en een leeg bestand.
+  const inkoop = [...fs.readdirSync(facturen).filter(f => f.startsWith('factuur-')).map(f => path.join(facturen, f)),
+    path.join(fictief, 'belnet-2026-0411.xml'), path.join(facturen, 'belnet-kopie.xml'), path.join(fictief, 'scan-kantoorvakhandel.png'), path.join(facturen, 'leeg.pdf')];
+  await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#bestanden', inkoop);
+  await kaart.waitFor({ timeout: 10000 });
+  verwacht(/^Inlezen: \d+ van 11$/.test(await titel()), `titel tijdens het inlezen: ${await titel()}`);
+  await page.screenshot({ path: `${uit}/inslepen-inkoop-tijdens.png` });
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 120000 });
+  await page.waitForTimeout(500);
+  verwacht(await titel() === '11 inkoopfacturen binnen', `titel na het inlezen: ${await titel()}`);
+  const legenda = (await kaart.locator('.iv-legenda').textContent()).replace(/\s+/g, ' ').trim();
+  verwacht(/1 al ingelezen/.test(legenda) && /1 niet ingelezen/.test(legenda), `legenda: ${legenda}`);
+  verwacht(await kaart.locator('.iv-bestanden li').count() === 11, 'niet elf bestanden in de kaart');
+  verwacht((await kaart.locator('li', { hasText: 'leeg.pdf' }).textContent()).includes('niet ingelezen'), 'leeg.pdf niet als niet ingelezen');
+  verwacht((await kaart.locator('li', { hasText: 'belnet-kopie.xml' }).textContent()).includes('al ingelezen'), 'de kopie niet als al ingelezen');
+  verwacht(await kaart.locator('.iv-segment').count() >= 2, 'de ring heeft geen segmenten');
+  await page.screenshot({ path: `${uit}/inslepen-inkoop-na.png` });
+
+  // Een bestand aanklikken opent het; de kaart blijft staan (er is iets om naar te kijken), sluiten met het kruisje.
+  await kaart.locator('li', { hasText: 'factuur-KS-4410.pdf' }).locator('a').click();
+  await page.waitForURL(/\/inkoop\/[0-9a-f-]+$/); await page.waitForTimeout(800);
+  verwacht(await kaart.count() === 1, 'de kaart verdween bij het openen van een bestand');
+  await kaart.locator('button[aria-label=Sluiten]').click(); await page.waitForTimeout(400);
+  verwacht(await kaart.count() === 0, 'de kaart sluit niet');
+
+  // Verkoop: alles goed, dus de kaart sluit vanzelf.
+  await page.goto(`${basis}/a/${id}/verkoop`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#verkoopbestanden', [path.join(fictief, 'verkoop-ander-pakket.xml')]);
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 60000 });
+  verwacht(await titel() === '1 verkoopfactuur binnen', `titel verkoop: ${await titel()}`);
+  await page.screenshot({ path: `${uit}/inslepen-verkoop.png` });
+  await page.waitForTimeout(9500);
+  verwacht(await kaart.count() === 0, 'de kaart sluit niet vanzelf als alles goed ging');
+
+  // Overal inlezen (overzicht): per bestand ook waar het heen ging.
+  await page.goto(`${basis}/a/${id}`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#overal-inlezen', [path.join(fictief, 'ing-2026-03.mt940'), path.join(fictief, 'jansen-2026-114.txt')]);
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  const regels = (await kaart.locator('.iv-bestanden').textContent()).replace(/\s+/g, ' ');
+  verwacht(/bank ·/.test(regels), `afschrift niet naar de bank: ${regels}`);
+  await page.screenshot({ path: `${uit}/inslepen-overal.png` });
+
+  for (const f of fouten) console.log('FOUT', f);
+  console.log(fouten.length === 0 ? 'Alles in orde.' : `${fouten.length} fout(en).`);
+  await browser.close();
+  process.exit(fouten.length === 0 ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

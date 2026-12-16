@@ -45,16 +45,30 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
     }
 
     [Fact]
-    public void Samenvatting_en_bestemming()
+    public void Bestemming_en_adres_in_de_voortgang()
     {
-        IReadOnlyList<Overalingelezen> uitkomsten =
-        [
-            new("a.pdf", Inleessoort.Inkoop, true, ""), new("b.pdf", Inleessoort.Inkoop, true, ""),
-            new("c.mt940", Inleessoort.Bank, true, ""), new("d.pdf", Inleessoort.Inkoop, false, "te groot"),
-        ];
-        Assert.Equal("2 inkoopfacturen naar inkoop, 1 afschrift naar de bank, 1 niet ingelezen (d.pdf: te groot)", Overalinlezen.Samenvatting(uitkomsten));
+        var a = Guid.NewGuid();
+        var d = Guid.NewGuid();
         Assert.Equal("/memoriaal", Overalinlezen.Pad(Inleessoort.Loonjournaal));
         Assert.Equal("/verkoop", Overalinlezen.Pad(Inleessoort.Verkoop));
+        Assert.Equal("bank", Overalinlezen.Plek(Inleessoort.Bank));
+        Assert.Equal($"/a/{a}/inkoop/{d}", Overalinlezen.Adres(a, new("a.pdf", Inleessoort.Inkoop, true, "", Document: d)));
+        Assert.Equal($"/a/{a}/verkoop/{d}", Overalinlezen.Adres(a, new("b.xml", Inleessoort.Verkoop, false, "", Dubbel: true, Document: d)));
+        Assert.Equal($"/a/{a}/bank", Overalinlezen.Adres(a, new("c.mt940", Inleessoort.Bank, true, "")));
+        Assert.Null(Overalinlezen.Adres(a, new("d.pdf", Inleessoort.Inkoop, false, "te groot")));
+
+        IReadOnlyList<Overalingelezen> uitkomsten =
+        [
+            new("a.pdf", Inleessoort.Inkoop, true, "", Geboekt: true), new("b.pdf", Inleessoort.Inkoop, true, "", Nakijken: true),
+            new("c.mt940", Inleessoort.Bank, true, ""), new("d.pdf", Inleessoort.Inkoop, false, "te groot"),
+            new("e.pdf", Inleessoort.Inkoop, false, "al ingelezen", Dubbel: true),
+        ];
+        Assert.Equal(
+            [Inleestoestand.Geboekt, Inleestoestand.Nakijken, Inleestoestand.TeVerwerken, Inleestoestand.Mislukt, Inleestoestand.Dubbel],
+            uitkomsten.Select(Inleesvoortgang.Toestand));
+        Assert.Equal("eh.mt940: 3 mutaties ingelezen, 2 automatisch verwerkt, 1 al eerder ingelezen.",
+            InleesDienst.Afschriftmelding("eh.mt940", new Bankinlezing(1, 3, 1, 2, [])));
+        Assert.Equal("x.sta: 1 mutatie ingelezen.", InleesDienst.Afschriftmelding("x.sta", new Bankinlezing(1, 1, 0, 0, [])));
     }
 
     [Fact]
@@ -73,6 +87,19 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
         Assert.Equal((Inleessoort.Verkoop, true), (verkoop.Soort, verkoop.Gelukt));
         var bank = await inlezen.Lees(wie, id, Fictief("ing-2026-03.mt940"), "ing-2026-03.mt940", null);
         Assert.Equal((Inleessoort.Bank, true), (bank.Soort, bank.Gelukt));
+
+        Assert.NotNull(inkoop.Document);
+        Assert.NotNull(verkoop.Document);
+        Assert.Contains("mutaties ingelezen", bank.Melding, StringComparison.Ordinal);
+
+        // Nog eens: al ingelezen, met het eerdere document om te openen (de voortgang toont "al ingelezen").
+        var nogEens = await inlezen.Lees(wie, id, Fictief("belnet-2026-0411.xml"), "belnet-kopie.xml", "application/xml");
+        Assert.Equal((false, true, inkoop.Document), (nogEens.Gelukt, nogEens.Dubbel, nogEens.Document));
+        Assert.Equal(Inleestoestand.Dubbel, Inleesvoortgang.Toestand(nogEens));
+        var verkoopNogEens = await inlezen.Lees(wie, id, Fictief("verkoop-ander-pakket.xml"), "verkoop-kopie.xml", "application/xml");
+        Assert.Equal((true, verkoop.Document), (verkoopNogEens.Dubbel, verkoopNogEens.Document));
+        var bankNogEens = await inlezen.Lees(wie, id, Fictief("ing-2026-03.mt940"), "ing-kopie.mt940", null);
+        Assert.Equal((false, true), (bankNogEens.Gelukt, bankNogEens.Dubbel));
 
         var aantallen = await app.Dienst<KantooroverzichtDienst>().Aantallen(wie, id);
         Assert.True(aantallen.Bank > 0);

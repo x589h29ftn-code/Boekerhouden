@@ -3,6 +3,7 @@
 @inject InkoopDienst Inkoop
 @inject Meldingen Meldingen
 @inject ConceptDienst Concepten
+@inject Inleesvoortgang Voortgang
 
 <AdministratieKader Id="Id" Titel="Inkoop" Actief="/inkoop" BijOpenen="Open">
     <Kenmerken>
@@ -41,10 +42,6 @@
         {
             <div class="inlezen">
                 <Sleepvlak Id="bestanden" Pagina="true" Tekst="Facturen inlezen" Accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="LeesIn" Bezig="bezig" />
-                @foreach (var u in uitkomsten.Where(u => u.Status == Documentstatus.Quarantaine || u.DocumentId is null))
-                {
-                    <div class="small mb-1 status let-op">@u.Melding</div>
-                }
             </div>
         }
         <Foutmeldingen Fouten="bulkfouten" />
@@ -127,7 +124,6 @@
         new("Bedrag", d => d.Totaal, EerstOplopend: false),
         new("Waarom", d => d.Melding),
         new("Ingelezen", d => d.IngelezenOp, EerstOplopend: false));
-    private List<Inleesuitkomst> uitkomsten = [];
     private bool bezig;
     private Herverwerking? opnieuw;
     private (int Gedaan, int Totaal)? stand;
@@ -209,40 +205,48 @@
     internal static string Samenvatting(Herverwerking h) =>
         $"{h.Bekeken} bekeken, {(h.Geboekt == 0 ? "niets" : h.Geboekt.ToString(System.Globalization.CultureInfo.InvariantCulture))} automatisch geboekt";
 
+    /// <summary>
+    /// Inlezen met de voortgang rechtsonder (<see cref="Inleesvoortgang"/>): per bestand wat er gebeurde, ook een dubbele
+    /// factuur, een bestand in quarantaine of een te groot bestand.
+    /// </summary>
     private async Task LeesIn(InputFileChangeEventArgs e)
     {
         bezig = true;
-        uitkomsten = [];
-        foreach (var bestand in e.GetMultipleFiles(MaximumBestanden))
+        var bestanden = Inleesvoortgang.Alle(e);
+        var ronde = Voortgang.Begin("inkoopfacturen", bestanden.Select(b => b.Name));
+        try
         {
-            try
+            for (var i = 0; i < bestanden.Count; i++)
             {
-                await using var stream = bestand.OpenReadStream(PdfTekst.MaximumBytes);
-                uitkomsten.Add(await Inkoop.Lees(geopend!.Wie, Id, stream, bestand.Name, bestand.ContentType));
-            }
-            catch (IOException)
-            {
-                uitkomsten.Add(new Inleesuitkomst(null, null, $"{bestand.Name} is groter dan {PdfTekst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen."));
-            }
+                if (i >= MaximumBestanden)
+                {
+                    Voortgang.Klaar(ronde, i, Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(MaximumBestanden));
+                    continue;
+                }
 
-            StateHasChanged();
+                Voortgang.Bezig(ronde, i);
+                var bestand = bestanden[i];
+                Inleesuitkomst uitkomst;
+                try
+                {
+                    await using var stream = bestand.OpenReadStream(PdfTekst.MaximumBytes);
+                    uitkomst = await Inkoop.Lees(geopend!.Wie, Id, stream, bestand.Name, bestand.ContentType);
+                }
+                catch (IOException)
+                {
+                    uitkomst = new Inleesuitkomst(null, null, $"{bestand.Name} is groter dan {PdfTekst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.");
+                }
+
+                Voortgang.Klaar(ronde, i, Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding,
+                    uitkomst.DocumentId is { } document && uitkomst.Status != Documentstatus.Quarantaine ? $"/a/{Id}/inkoop/{document}" : null);
+            }
+        }
+        finally
+        {
+            Voortgang.Afronden(ronde);
+            bezig = false;
         }
 
-        bezig = false;
-        MeldDubbel([.. uitkomsten.Where(u => u.Dubbel).Select(u => u.Melding)]);
         await Laad();
-    }
-
-    /// <summary>Dubbel ingelezen facturen kort melden (linksonder), ook als de rest goed ging.</summary>
-    private void MeldDubbel(IReadOnlyList<string> meldingen)
-    {
-        if (meldingen.Count == 1)
-        {
-            Meldingen.Toon(meldingen[0]);
-        }
-        else if (meldingen.Count > 1)
-        {
-            Meldingen.Toon($"{meldingen.Count} dubbele facturen niet opnieuw ingelezen.");
-        }
     }
 }

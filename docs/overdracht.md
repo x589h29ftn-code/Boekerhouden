@@ -285,6 +285,16 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     Openstaande posten toont hoogstens 200 regels (zoeken vindt de rest); `scripts/ui/openposten-volume.js` meet het met
     1500 posten. Een CSS-regel met `:has(+ ...)` (stapel splitsen) maakte het weghalen van rijen overal traag (750 posten
     dichtklappen 0,75 s); nu een klasse `eind`, en een test verbiedt `:has(+`/`:has(~` in de stylesheets.
+37. **Voortgang bij het inlezen** (16 december): slepen of kiezen bij Inkoop, Verkoop of overal (ook *Openen met* in
+    Windows) toont rechtsonder een kaart (`Inleesvoortganghouder` in de layout, `Inleesvoortgang` scoped): een ring met
+    per uitkomst een segment (automatisch geboekt, te verwerken, niet herkend, al ingelezen, niet ingelezen), de
+    aantallen en per bestand de uitkomst met een link. Ging alles goed, dan sluit hij na 8 s (een balkje telt af, wacht
+    bij aanwijzen); anders blijft hij staan. Animaties (CSS, `iv-*`, uit bij `prefers-reduced-motion`): glans op het
+    bestand dat bezig is, pulserend stukje in de ring, bolletje ploept, uitkomst schuift in, getallen tellen op (via
+    `@key`), golf en vinkje bij klaar, wegschuiven bij sluiten.
+    Vervangt de losse meldingen (dubbel linksonder, quarantaine en te groot boven de lijst). Meer dan 250 bestanden
+    tegelijk gaf een fout (`GetMultipleFiles`); nu worden de eerste 250 ingelezen en de rest gemeld.
+    `Overalingelezen` heeft `Geboekt`, `Dubbel` en `Document`. Browsercontrole: `scripts/ui/inslepen.js`.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

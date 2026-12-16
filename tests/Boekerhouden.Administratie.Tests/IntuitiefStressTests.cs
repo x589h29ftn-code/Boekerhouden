@@ -128,7 +128,14 @@ public sealed class IntuitiefStressTests(AdministratieFixture app, ITestOutputHe
 
         var duur = klok.ElapsedMilliseconds;
         uitvoer.WriteLine($"{bestanden.Count} bestanden in {duur} ms ({duur / bestanden.Count} ms per bestand)");
-        uitvoer.WriteLine(Overalinlezen.Samenvatting(uitkomsten));
+        var ronde = new Inleesvoortgang();
+        var r = ronde.Begin("documenten", uitkomsten.Select(u => u.Bestand));
+        for (var i = 0; i < uitkomsten.Count; i++)
+        {
+            ronde.Klaar(r, i, Inleesvoortgang.Toestand(uitkomsten[i]), uitkomsten[i].Melding);
+        }
+
+        uitvoer.WriteLine(r.Samenvatting);
         foreach (var soort in Enum.GetValues<Inleessoort>())
         {
             uitvoer.WriteLine($"{soort}: {uitkomsten.Count(u => u.Soort == soort)} ({uitkomsten.Count(u => u.Soort == soort && u.Gelukt)} ingelezen)");

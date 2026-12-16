@@ -1725,6 +1725,416 @@ a.kerngetal:hover { color: var(--bh-accent); }
     opacity: .75;
 }
 
+/* De voortgang van het inlezen rechtsonder (Inleesvoortganghouder): een ring met per uitkomst een segment, de aantallen
+   en per bestand wat er gebeurde. Inktblauw is goed gegaan (vol: automatisch geboekt, licht: te verwerken), oker is
+   nakijken, grijs al ingelezen; alleen niet ingelezen krijgt de kleur van een fout. */
+.inleesvoortgang {
+    --iv-geboekt: var(--bh-accent);
+    --iv-te-verwerken: color-mix(in srgb, var(--bh-accent) 58%, var(--bh-oppervlak, #fff));
+    --iv-nakijken: #b98a2e;
+    --iv-dubbel: #c3c9ce;
+    --iv-mislukt: #a33a3a;
+    position: fixed;
+    right: 1rem;
+    bottom: 4.5rem;
+    z-index: 1031;
+    width: min(23rem, calc(100vw - 2rem));
+    border: 1px solid var(--bh-lijn);
+    border-radius: 10px;
+    background: var(--bh-oppervlak, #fff);
+    color: var(--bh-tekst);
+    box-shadow: var(--bh-schaduw-hoog, 0 8px 22px rgba(20, 30, 50, .12));
+    font-size: .8125rem;
+    animation: iv-binnen 220ms var(--bh-curve) both;
+}
+
+[data-bs-theme="dark"] .inleesvoortgang {
+    --iv-mislukt: #e08a80;
+    --iv-dubbel: #59626c;
+    --iv-nakijken: #d6a94e;
+}
+
+@keyframes iv-binnen {
+    from { opacity: 0; transform: translateY(10px) scale(.98); }
+    to { opacity: 1; transform: none; }
+}
+
+.iv-kop {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem .75rem .6rem .85rem;
+    position: relative;
+}
+
+.iv-ring {
+    flex: none;
+    width: 3.25rem;
+    height: 3.25rem;
+    transform: rotate(-90deg);
+}
+
+    .iv-ring circle {
+        fill: none;
+        stroke-width: 6;
+    }
+
+.iv-baan {
+    stroke: var(--bh-lijn);
+}
+
+.iv-segment {
+    transition: stroke-dasharray 300ms var(--bh-curve), stroke-dashoffset 300ms var(--bh-curve);
+}
+
+    .iv-segment.geboekt { stroke: var(--iv-geboekt); }
+    .iv-segment.te-verwerken { stroke: var(--iv-te-verwerken); }
+    .iv-segment.nakijken { stroke: var(--iv-nakijken); }
+    .iv-segment.dubbel { stroke: var(--iv-dubbel); }
+    .iv-segment.mislukt { stroke: var(--iv-mislukt); }
+
+/* Het getal (of het vinkje) in het midden van de ring. */
+.iv-midden {
+    position: absolute;
+    top: .75rem;
+    left: .85rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+    .iv-midden strong {
+        font-size: .95rem;
+        font-weight: 600;
+    }
+
+.iv-vinkje {
+    display: inline-flex;
+    color: var(--iv-geboekt);
+}
+
+    .iv-vinkje .icoon {
+        width: 1.25rem;
+        height: 1.25rem;
+        stroke-width: 2.5;
+    }
+
+.iv-titel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.3;
+}
+
+    .iv-titel strong {
+        font-size: .9375rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .iv-titel span {
+        color: var(--bh-zacht);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+.iv-knop {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: .2rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--bh-zacht);
+}
+
+    .iv-knop:hover {
+        color: var(--bh-tekst);
+        background: var(--bh-aanwijs, rgba(0, 0, 0, .04));
+    }
+
+    .iv-wissel .icoon {
+        transition: transform var(--bh-gewoon) var(--bh-curve);
+    }
+
+.inleesvoortgang.dicht .iv-wissel .icoon {
+    transform: rotate(-90deg);
+}
+
+.iv-legenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .9rem;
+    margin: 0;
+    padding: 0 .85rem .65rem;
+    list-style: none;
+    color: var(--bh-zacht);
+}
+
+    .iv-legenda strong {
+        color: var(--bh-tekst);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+.iv-stip {
+    display: inline-block;
+    flex: none;
+    width: .5rem;
+    height: .5rem;
+    margin-right: .35rem;
+    border-radius: 50%;
+    background: var(--bh-lijn-sterk);
+    vertical-align: .05rem;
+}
+
+    .iv-stip.geboekt { background: var(--iv-geboekt); }
+    .iv-stip.te-verwerken { background: var(--iv-te-verwerken); }
+    .iv-stip.nakijken { background: var(--iv-nakijken); }
+    .iv-stip.dubbel { background: var(--iv-dubbel); }
+    .iv-stip.mislukt { background: var(--iv-mislukt); }
+    .iv-stip.wacht { background: transparent; box-shadow: inset 0 0 0 1px var(--bh-lijn-sterk); }
+
+.iv-bestanden {
+    max-height: 14.5rem;
+    margin: 0;
+    padding: .3rem 0;
+    overflow-y: auto;
+    border-top: 1px solid var(--bh-lijn);
+    list-style: none;
+}
+
+    .iv-bestanden li {
+        display: flex;
+        align-items: baseline;
+        gap: .1rem;
+        padding: .2rem .85rem;
+    }
+
+    .iv-bestanden li.wacht {
+        color: var(--bh-zacht);
+    }
+
+.iv-naam {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+    .iv-naam a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+        .iv-naam a:hover {
+            color: var(--bh-accent);
+            text-decoration: underline;
+        }
+
+    .iv-naam small {
+        display: block;
+        color: var(--iv-mislukt);
+        white-space: normal;
+    }
+
+.iv-uitkomst {
+    flex: none;
+    margin-left: .5rem;
+    color: var(--bh-zacht);
+}
+
+/* Even breed als een bolletje, zodat de naam niet verspringt als het bestand aan de beurt is. */
+.iv-bezig {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    width: .5rem;
+    margin-right: .35rem;
+    overflow: visible;
+    color: var(--bh-accent);
+}
+
+    .iv-bezig .icoon {
+        flex: none;
+        width: .75rem;
+        height: .75rem;
+        animation: bh-draai .9s linear infinite;
+    }
+
+/* ---- Beweging: wat klaar is, licht op; getallen tellen op; de kaart schuift binnen en weer weg. ---- */
+
+/* Het stukje van het bestand dat nu aan de beurt is, pulseert zacht in de ring. */
+.iv-segment.bezig {
+    stroke: var(--iv-te-verwerken);
+    animation: iv-ademen 1.1s ease-in-out infinite;
+}
+
+@keyframes iv-ademen {
+    0%, 100% { opacity: .25; }
+    50% { opacity: .9; }
+}
+
+/* Een nieuw getal schuift van onder in beeld (in de ring en in de legenda). */
+.iv-getal {
+    display: inline-block;
+    animation: iv-tel 260ms var(--bh-curve) both;
+}
+
+@keyframes iv-tel {
+    from { opacity: 0; transform: translateY(45%); }
+    to { opacity: 1; transform: none; }
+}
+
+/* De naam onder de titel wisselt met het bestand dat aan de beurt is. */
+.iv-nu {
+    animation: iv-inschuiven 220ms var(--bh-curve) both;
+}
+
+/* Het bestand dat aan de beurt is: een glans die over de regel loopt. */
+.iv-bestanden li.bezig {
+    background: linear-gradient(90deg, transparent 0%, var(--bh-accent-zacht) 50%, transparent 100%) no-repeat;
+    background-size: 50% 100%;
+    animation: iv-glans 1.2s ease-in-out infinite;
+}
+
+@keyframes iv-glans {
+    from { background-position: -100% 0; }
+    to { background-position: 200% 0; }
+}
+
+/* Klaar: de regel licht even op (automatisch geboekt in de accentkleur, de rest zachter), het bolletje ploept en de
+   uitkomst schuift in. */
+.iv-bestanden li:is(.geboekt, .te-verwerken, .nakijken, .dubbel, .mislukt) {
+    animation: iv-klaar 900ms ease-out both;
+}
+
+.iv-bestanden li.geboekt {
+    animation-name: iv-klaar-geboekt;
+}
+
+@keyframes iv-klaar {
+    from { background-color: var(--bh-vlak); }
+    to { background-color: transparent; }
+}
+
+@keyframes iv-klaar-geboekt {
+    from { background-color: var(--bh-accent-zacht); }
+    to { background-color: transparent; }
+}
+
+.iv-bestanden li:not(.wacht) .iv-stip, .iv-legenda .iv-stip {
+    animation: iv-ploep 360ms var(--bh-curve) both;
+}
+
+@keyframes iv-ploep {
+    0% { transform: scale(0); }
+    60% { transform: scale(1.6); }
+    100% { transform: scale(1); }
+}
+
+.iv-uitkomst {
+    animation: iv-inschuiven 240ms var(--bh-curve) both;
+}
+
+@keyframes iv-inschuiven {
+    from { opacity: 0; transform: translateX(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Alles binnen: een zachte golf uit de ring (inktblauw, of oker als er iets na te kijken is) en het vinkje tekent zich. */
+.iv-puls {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--iv-geboekt);
+    opacity: 0;
+    animation: iv-golf 900ms ease-out 120ms both;
+    pointer-events: none;
+}
+
+    .iv-puls.aandacht {
+        box-shadow: 0 0 0 3px var(--iv-nakijken);
+    }
+
+@keyframes iv-golf {
+    0% { opacity: .45; transform: scale(.85); }
+    100% { opacity: 0; transform: scale(1.45); }
+}
+
+.inleesvoortgang.afgerond .iv-ring {
+    animation: iv-klaar-ring 420ms var(--bh-curve) both;
+}
+
+@keyframes iv-klaar-ring {
+    0% { transform: rotate(-90deg) scale(1); }
+    40% { transform: rotate(-90deg) scale(1.08); }
+    100% { transform: rotate(-90deg) scale(1); }
+}
+
+/* uitstraling.css (als laatste geladen) zet de animatie van .vinkje-in; hier alleen later, na het oplichten van de ring. */
+.inleesvoortgang .iv-vinkje .icoon {
+    animation-delay: 140ms;
+}
+
+/* Ging alles goed: een dun balkje onderaan telt af tot de kaart vanzelf sluit (Zichtbaar in de component: 8 s), en
+   wacht zolang de muis erop staat. */
+.iv-aftellen {
+    height: 2px;
+    margin-top: -2px;
+    border-radius: 0 0 10px 10px;
+    background: var(--iv-geboekt);
+    opacity: .55;
+    transform-origin: left center;
+    animation: iv-aftellen 8s linear both;
+}
+
+.inleesvoortgang:hover .iv-aftellen {
+    animation-play-state: paused;
+}
+
+@keyframes iv-aftellen {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+/* Sluiten: wegschuiven naar onder (de component wacht 200 ms en haalt hem dan weg). */
+.inleesvoortgang.weg {
+    animation: iv-weg 200ms ease-in forwards;
+    pointer-events: none;
+}
+
+@keyframes iv-weg {
+    to { opacity: 0; transform: translateY(12px) scale(.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inleesvoortgang, .inleesvoortgang.weg, .iv-bestanden li, .iv-bezig .icoon, .iv-segment.bezig, .iv-getal, .iv-nu,
+    .iv-bestanden li .iv-stip, .iv-legenda .iv-stip, .iv-uitkomst, .iv-puls, .inleesvoortgang.afgerond .iv-ring, .inleesvoortgang .iv-vinkje .icoon {
+        animation: none;
+    }
+
+    .iv-segment.bezig {
+        opacity: .6;
+    }
+
+    .iv-segment, .iv-wissel .icoon {
+        transition: none;
+    }
+}
+
+@media print {
+    .inleesvoortgang {
+        display: none;
+    }
+}
+
 /* Vaste kolomkoppen: bij het scrollen door een lange lijst blijft de kop bovenaan het venster (of bovenaan het paneel
    waarin de lijst scrolt). De lijn onder de kop als schaduw, want een rand scrolt mee weg. */
 :is(.overzichtstabel, .card > .table, .overzichtskaart > .table) > thead > tr > th {

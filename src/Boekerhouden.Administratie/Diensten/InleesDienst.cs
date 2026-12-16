@@ -19,7 +19,10 @@ public enum Inleessoort
 
 /// <summary>Wat er met één bestand is gebeurd: de soort, of het gelukt is, en de melding van het inlezen.</summary>
 /// <param name="Nakijken">Wel ingelezen, maar niet als factuur herkend: staat bij inkoop om met de hand na te kijken.</param>
-public sealed record Overalingelezen(string Bestand, Inleessoort Soort, bool Gelukt, string Melding, bool Nakijken = false);
+/// <param name="Geboekt">Meteen automatisch geboekt (een factuur), of bij een afschrift: alle nieuwe mutaties verwerkt.</param>
+/// <param name="Dubbel">Al eerder ingelezen (niet gelukt, maar ook niets mis).</param>
+/// <param name="Document">Het inkoop- of verkoopdocument (bij dubbel: het eerdere), om het te openen.</param>
+public sealed record Overalingelezen(string Bestand, Inleessoort Soort, bool Gelukt, string Melding, bool Nakijken = false, bool Geboekt = false, bool Dubbel = false, Guid? Document = null);
 
 /// <summary>De eigen gegevens van de administratie waarmee een verkoopfactuur te herkennen is.</summary>
 public sealed record Eigengegevens(string Naam, string? KvkNummer, string? BtwNummer, IReadOnlyList<string> Ibans);
@@ -65,16 +68,43 @@ public sealed class InleesDienst(
         {
             case Inleessoort.Bank:
                 var b = await bank.Lees(wie, administratie, new MemoryStream(inhoud), naam, annulering);
-                return new(naam, soort, b.IsGelukt, b.IsGelukt ? "afschrift ingelezen" : string.Join(" ", b.Fouten));
+                if (!b.IsGelukt)
+                {
+                    return new(naam, soort, false, string.Join(" ", b.Fouten));
+                }
+
+                var l = b.Waarde!;
+                return l.Nieuw == 0 && l.Dubbel > 0
+                    ? new(naam, soort, false, $"{naam}: de mutaties zijn al eerder ingelezen.", Dubbel: true)
+                    : new(naam, soort, true, Afschriftmelding(naam, l), Geboekt: l.Nieuw > 0 && l.Automatisch == l.Nieuw);
             case Inleessoort.Verkoop:
                 var v = await verkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, annulering);
-                return new(naam, soort, v.Id is not null && !v.Dubbel, v.Melding);
+                return new(naam, soort, v.Id is not null && !v.Dubbel, v.Melding, Geboekt: v.Geboekt, Dubbel: v.Dubbel, Document: v.Id);
             case Inleessoort.Loonjournaal:
                 return new(naam, soort, true, "loonjournaal: de rekeningen koppelen in het memoriaal");
             default:
                 var i = await inkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, annulering: annulering);
-                return new(naam, Inleessoort.Inkoop, i.DocumentId is not null && i.Status != Documentstatus.Quarantaine && !i.Dubbel, i.Melding, i.NietHerkend);
+                return new(naam, Inleessoort.Inkoop, i.DocumentId is not null && i.Status != Documentstatus.Quarantaine && !i.Dubbel, i.Melding, i.NietHerkend,
+                    i.IsGeboekt && !i.Dubbel, i.Dubbel, i.DocumentId);
         }
+    }
+
+    /// <summary>Bijv. "ing-2026-03.mt940: 24 mutaties ingelezen, 20 automatisch verwerkt".</summary>
+    internal static string Afschriftmelding(string naam, Bankinlezing inlezing)
+    {
+        ArgumentNullException.ThrowIfNull(inlezing);
+        var melding = $"{naam}: {inlezing.Nieuw} {(inlezing.Nieuw == 1 ? "mutatie" : "mutaties")} ingelezen";
+        if (inlezing.Automatisch > 0)
+        {
+            melding += $", {inlezing.Automatisch} automatisch verwerkt";
+        }
+
+        if (inlezing.Dubbel > 0)
+        {
+            melding += $", {inlezing.Dubbel} al eerder ingelezen";
+        }
+
+        return melding + ".";
     }
 
     /// <summary>Of een PDF geopend mag worden om te herkennen: alleen na een schone virusscan (zonder scanner: lokaal, mag).</summary>

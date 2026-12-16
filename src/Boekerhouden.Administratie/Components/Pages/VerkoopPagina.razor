@@ -6,6 +6,7 @@
 @inject VerkoopimportDienst Import
 @inject NavigationManager Navigatie
 @inject Meldingen Meldingen
+@inject Inleesvoortgang Voortgang
 
 <AdministratieKader Id="Id" Titel="@(Maken ? "Facturen maken" : "Verkoop")" Actief="@Pad" BijOpenen="Open">
     <Kenmerken>
@@ -38,10 +39,6 @@
         @if (!Maken && geopend?.Kop.Mag(Recht.Invoeren) == true)
         {
             <Sleepvlak Id="verkoopbestanden" Pagina="true" Tekst="Verkoopfacturen inlezen" Accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="LeesIn" Bezig="bezig" />
-        }
-        @foreach (var u in ingelezen)
-        {
-            <div class="small mb-1 @(u.Geboekt ? "bericht" : "status let-op d-block")">@u.Melding</div>
         }
         <Foutmeldingen Fouten="bulkfouten" />
         @if (Bericht is { Length: > 0 })
@@ -169,7 +166,6 @@
     private IReadOnlyList<Verkooplijstregel>? regels;
     private int teMaken;
     private bool bezig;
-    private List<Verkoopinleesuitkomst> ingelezen = [];
 
     private readonly Sortering<Verkooplijstregel> sortering = new(
         new("Nummer", r => r.Nummer ?? "", EerstOplopend: false),
@@ -312,41 +308,46 @@
 
     private bool Vervallen(Verkooplijstregel r) => r.Openstaand is > 0 && r.Vervaldatum < vandaag;
 
+    /// <summary>Inlezen met de voortgang rechtsonder (<see cref="Inleesvoortgang"/>): per bestand wat er gebeurde.</summary>
     private async Task LeesIn(InputFileChangeEventArgs e)
     {
+        const int maximum = 250;
         bezig = true;
-        ingelezen = [];
-        foreach (var bestand in e.GetMultipleFiles(250))
+        var bestanden = Inleesvoortgang.Alle(e);
+        var ronde = Voortgang.Begin("verkoopfacturen", bestanden.Select(b => b.Name));
+        try
         {
-            try
+            for (var i = 0; i < bestanden.Count; i++)
             {
-                await using var stream = bestand.OpenReadStream(Documenten.PdfTekst.MaximumBytes);
-                ingelezen.Add(await Import.Lees(geopend!.Wie, Id, stream, bestand.Name, bestand.ContentType));
-            }
-            catch (IOException)
-            {
-                ingelezen.Add(new Verkoopinleesuitkomst(null, false, $"{bestand.Name} is groter dan {Documenten.PdfTekst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen."));
-            }
+                if (i >= maximum)
+                {
+                    Voortgang.Klaar(ronde, i, Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(maximum));
+                    continue;
+                }
 
-            StateHasChanged();
+                Voortgang.Bezig(ronde, i);
+                var bestand = bestanden[i];
+                Verkoopinleesuitkomst uitkomst;
+                try
+                {
+                    await using var stream = bestand.OpenReadStream(Documenten.PdfTekst.MaximumBytes);
+                    uitkomst = await Import.Lees(geopend!.Wie, Id, stream, bestand.Name, bestand.ContentType);
+                }
+                catch (IOException)
+                {
+                    uitkomst = new Verkoopinleesuitkomst(null, false, $"{bestand.Name} is groter dan {Documenten.PdfTekst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.");
+                }
+
+                Voortgang.Klaar(ronde, i, Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding, uitkomst.Id is { } f ? $"/a/{Id}/verkoop/{f}" : null);
+            }
+        }
+        finally
+        {
+            Voortgang.Afronden(ronde);
+            bezig = false;
         }
 
-        bezig = false;
-        MeldDubbel([.. ingelezen.Where(u => u.Dubbel).Select(u => u.Melding)]);
         await Laad();
-    }
-
-    /// <summary>Dubbel ingelezen facturen kort melden (linksonder), ook als de rest goed ging.</summary>
-    private void MeldDubbel(IReadOnlyList<string> meldingen)
-    {
-        if (meldingen.Count == 1)
-        {
-            Meldingen.Toon(meldingen[0]);
-        }
-        else if (meldingen.Count > 1)
-        {
-            Meldingen.Toon($"{meldingen.Count} dubbele facturen niet opnieuw ingelezen.");
-        }
     }
 
     private static string Aantal(int n) => n == 1 ? "1 factuur" : $"{n} facturen";

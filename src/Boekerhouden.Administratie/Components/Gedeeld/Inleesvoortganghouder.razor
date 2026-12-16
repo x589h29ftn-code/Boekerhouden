@@ -1,0 +1,214 @@
+@* De voortgang van het inlezen rechtsonder: een ring met per uitkomst een segment (automatisch geboekt, te verwerken,
+   niet herkend, al ingelezen, niet ingelezen), de aantallen en per bestand wat er gebeurde. Staat in de layout zodat
+   hij een navigatie overleeft (overal inlezen gaat na afloop naar de werklijst). Ging alles goed, dan sluit hij na een
+   paar seconden vanzelf (een dun balkje telt af; het wacht zolang de muis erop staat); anders blijft hij staan tot je
+   hem sluit. Elementen die van toestand wisselen hebben een @key, zodat ze opnieuw ontstaan en hun animatie (in
+   administratie.css: oplichten, ploep, optellen, inschuiven) elke keer speelt. *@
+@using System.Globalization
+@implements IDisposable
+@inject Inleesvoortgang Voortgang
+
+@if (Voortgang.Huidig is { } r)
+{
+    var klaar = r.IsAfgerond;
+    <section class="inleesvoortgang @(klaar ? "afgerond" : null) @(open ? null : "dicht") @(weg == r.Nummer ? "weg" : null)" role="status" aria-live="polite" aria-label="Voortgang van het inlezen"
+             @key="r.Nummer" @onmouseenter="() => muisErop = true" @onmouseleave="() => muisErop = false">
+        <div class="iv-kop">
+            <svg class="iv-ring" viewBox="0 0 48 48" aria-hidden="true">
+                <circle class="iv-baan" cx="24" cy="24" r="@Straal" />
+                @foreach (var (toestand, lengte, begin) in Segmenten(r))
+                {
+                    <circle class="iv-segment @Inleesronde.Klasse(toestand)" cx="24" cy="24" r="@Straal"
+                            stroke-dasharray="@Getal(lengte) @Getal(Omtrek)" stroke-dashoffset="@Getal(-begin)" />
+                }
+            </svg>
+            <span class="iv-midden" aria-hidden="true">
+                @if (klaar)
+                {
+                    <span class="iv-puls @(r.HeeftAandacht ? "aandacht" : null)"></span>
+                }
+                @if (klaar && !r.HeeftAandacht)
+                {
+                    <span class="iv-vinkje vinkje-in"><Icoon Naam="check" /></span>
+                }
+                else
+                {
+                    var getal = klaar ? r.Totaal : r.Klaar;
+                    <strong class="iv-getal" @key="getal">@getal</strong>
+                }
+            </span>
+            <div class="iv-titel" title="@(klaar ? r.Samenvatting : null)">
+                <strong>@r.Titel</strong>
+                @if (!klaar)
+                {
+                    var nu = r.Bestanden.FirstOrDefault(b => b.Toestand == Inleestoestand.Bezig)?.Naam ?? r.Wat;
+                    <span class="iv-nu" @key="nu">@nu</span>
+                }
+            </div>
+            <button type="button" class="iv-knop iv-wissel" aria-expanded="@(open ? "true" : "false")" title="@(open ? "Bestanden verbergen" : "Bestanden tonen")"
+                    aria-label="@(open ? "Bestanden verbergen" : "Bestanden tonen")" @onclick="() => open = !open"><Icoon Naam="caret-down" /></button>
+            <button type="button" class="iv-knop" title="Sluiten" aria-label="Sluiten" @onclick="() => Vertrek(r.Nummer)"><Icoon Naam="x" /></button>
+        </div>
+        @if (Inleesronde.Toestanden.Where(t => r.Aantal(t) > 0).ToList() is { Count: > 0 } legenda)
+        {
+            <ul class="iv-legenda">
+                @foreach (var t in legenda)
+                {
+                    var aantal = r.Aantal(t);
+                    <li @key="t"><span class="iv-stip @Inleesronde.Klasse(t)"></span><strong class="iv-getal" @key="aantal">@aantal</strong> @Inleesronde.Label(t)</li>
+                }
+            </ul>
+        }
+        @if (open)
+        {
+            <ol class="iv-bestanden">
+                @foreach (var b in r.Bestanden)
+                {
+                    <li class="@Inleesronde.Klasse(b.Toestand)" title="@b.Melding">
+                        @if (b.Toestand == Inleestoestand.Bezig)
+                        {
+                            <span class="iv-bezig"><Icoon Naam="loader-circle" /></span>
+                        }
+                        else
+                        {
+                            <span class="iv-stip @Inleesronde.Klasse(b.Toestand)"></span>
+                        }
+                        <span class="iv-naam">
+                            @if (b.Adres is { } adres)
+                            {
+                                <a href="@adres">@b.Naam</a>
+                            }
+                            else
+                            {
+                                @b.Naam
+                            }
+                            @if (b.Toestand == Inleestoestand.Mislukt && b.Reden is { Length: > 0 } waarom)
+                            {
+                                <small>@waarom</small>
+                            }
+                        </span>
+                        <span class="iv-uitkomst" @key="b.Toestand">@(b.Waar is { } waar ? $"{waar} · " : null)@Inleesronde.Label(b.Toestand)</span>
+                    </li>
+                }
+            </ol>
+        }
+        @if (klaar && !r.HeeftAandacht && weg != r.Nummer)
+        {
+            <div class="iv-aftellen" aria-hidden="true"></div>
+        }
+    </section>
+}
+
+@code {
+    private const double Straal = 20;
+    private static readonly double Omtrek = 2 * Math.PI * Straal;
+    private readonly CancellationTokenSource stoppen = new();
+    private bool open = true;
+    private bool muisErop;
+    private int gepland;
+    private int getoond;
+    private int weg;
+
+    /// <summary>Hoe lang de kaart blijft staan als alles goed ging (zo lang loopt ook het balkje in administratie.css).</summary>
+    internal static readonly TimeSpan Zichtbaar = TimeSpan.FromSeconds(8);
+
+    /// <summary>Hoe lang de kaart wegschuift (de animatie iv-weg).</summary>
+    private static readonly TimeSpan Wegschuiven = TimeSpan.FromMilliseconds(200);
+
+    private static readonly TimeSpan Tik = TimeSpan.FromMilliseconds(250);
+
+    protected override void OnInitialized() => Voortgang.Gewijzigd += Bijwerken;
+
+    /// <summary>Per toestand met bestanden: de lengte van het segment en waar het begint, in eenheden van de omtrek.</summary>
+    internal static IEnumerable<(Inleestoestand Toestand, double Lengte, double Begin)> Segmenten(Inleesronde ronde)
+    {
+        ArgumentNullException.ThrowIfNull(ronde);
+        if (ronde.Totaal == 0)
+        {
+            yield break;
+        }
+
+        var begin = 0d;
+        foreach (var t in Inleesronde.Toestanden)
+        {
+            var lengte = Omtrek * ronde.Aantal(t) / ronde.Totaal;
+            if (lengte > 0)
+            {
+                yield return (t, lengte, begin);
+                begin += lengte;
+            }
+        }
+
+        // Het bestand dat nu aan de beurt is: een stukje dat zacht pulseert, achter wat al klaar is.
+        if (ronde.Aantal(Inleestoestand.Bezig) is var bezig and > 0)
+        {
+            yield return (Inleestoestand.Bezig, Omtrek * bezig / ronde.Totaal, begin);
+        }
+    }
+
+    private static string Getal(double waarde) => waarde.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private void Bijwerken()
+    {
+        if (Voortgang.Huidig is { IsAfgerond: true, HeeftAandacht: false } r && gepland != r.Nummer)
+        {
+            gepland = r.Nummer;
+            _ = SluitStraks(r.Nummer);
+        }
+
+        // Een nieuwe ronde begint met de bestanden open (ook als je de vorige had dichtgeklapt).
+        if (Voortgang.Huidig is { } h && h.Nummer != getoond)
+        {
+            (getoond, open) = (h.Nummer, true);
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Na <see cref="Zichtbaar"/> wegschuiven; de tijd dat de muis erop staat telt niet mee (net als het balkje).</summary>
+    private async Task SluitStraks(int ronde)
+    {
+        try
+        {
+            var verstreken = TimeSpan.Zero;
+            while (verstreken < Zichtbaar)
+            {
+                await Task.Delay(Tik, stoppen.Token);
+                if (!muisErop)
+                {
+                    verstreken += Tik;
+                }
+            }
+
+            await InvokeAsync(() => Vertrek(ronde));
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // De pagina is weg.
+        }
+    }
+
+    /// <summary>De kaart schuift weg en sluit daarna (een nieuwe ronde in de tussentijd blijft staan).</summary>
+    private async Task Vertrek(int ronde)
+    {
+        weg = ronde;
+        StateHasChanged();
+        try
+        {
+            await Task.Delay(Wegschuiven, stoppen.Token);
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+
+        Voortgang.Sluit(ronde);
+    }
+
+    public void Dispose()
+    {
+        Voortgang.Gewijzigd -= Bijwerken;
+        stoppen.Cancel();
+        stoppen.Dispose();
+    }
+}

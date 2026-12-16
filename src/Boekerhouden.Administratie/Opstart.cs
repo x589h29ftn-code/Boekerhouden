@@ -147,6 +147,7 @@ public static class Opstart
         services.AddSingleton<ZoekDienst>();
         services.AddSingleton<KantooroverzichtDienst>();
         services.AddScoped<Meldingen>();
+        services.AddScoped<Inleesvoortgang>();
         services.AddScoped<Bestandoverdracht>();
         services.AddScoped<Zijbalkstand>();
         services.Configure<Export.PdfOpties>(configuratie.GetSection("Pdf"));
