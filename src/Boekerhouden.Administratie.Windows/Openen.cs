@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -27,60 +26,10 @@ internal static partial class Openen
         [.. args.Where(a => !a.StartsWith("--", StringComparison.Ordinal) && File.Exists(a)).Select(Path.GetFullPath)];
 
     /// <summary>
-    /// Draait Sifer al (voor deze gebruiker en deze gegevensmap), dan krijgt die de bestanden en is het antwoord waar:
-    /// deze start stopt dan. Anders houdt deze start het slot vast zolang hij draait.
+    /// Deze start mag het venster van de Sifer die al draait naar voren halen. Windows staat dat alleen toe aan wie nu
+    /// de voorgrond heeft (deze start, net aangeklikt); zonder dit knippert het venster alleen in de taakbalk.
     /// </summary>
-    public static bool AlGestart(string map, IReadOnlyList<string> bestanden, out Mutex? slot)
-    {
-        var naam = Naam(map);
-        slot = new Mutex(true, $@"Local\{naam}", out var eerste);
-        if (eerste)
-        {
-            return false;
-        }
-
-        slot.Dispose();
-        slot = null;
-        try
-        {
-            using var pijp = new NamedPipeClientStream(".", naam, PipeDirection.Out);
-            pijp.Connect(3000);
-            using var schrijver = new StreamWriter(pijp, Encoding.UTF8);
-            schrijver.Write(JsonSerializer.Serialize(bestanden));
-        }
-        catch (Exception fout) when (fout is TimeoutException or IOException)
-        {
-            // De andere Sifer reageert niet: toch melden dat hij al draait, niet een tweede op dezelfde gegevens.
-        }
-
-        return true;
-    }
-
-    /// <summary>Luistert naar een volgende start; <paramref name="ontvangen"/> krijgt de bestanden (op een andere draad).</summary>
-    public static void Luister(string map, Action<IReadOnlyList<string>> ontvangen)
-    {
-        var naam = Naam(map);
-        var draad = new Thread(() =>
-        {
-            while (true)
-            {
-                try
-                {
-                    using var pijp = new NamedPipeServerStream(naam, PipeDirection.In, 1, PipeTransmissionMode.Byte);
-                    pijp.WaitForConnection();
-                    using var lezer = new StreamReader(pijp, Encoding.UTF8);
-                    var bestanden = JsonSerializer.Deserialize<string[]>(lezer.ReadToEnd()) ?? [];
-                    ontvangen([.. bestanden.Where(File.Exists)]);
-                }
-                catch (Exception fout) when (fout is IOException or JsonException)
-                {
-                    // Een afgebroken start: gewoon weer luisteren.
-                }
-            }
-        })
-        { IsBackground = true, Name = "Sifer openen" };
-        draad.Start();
-    }
+    public static void MagNaarVoren() => _ = AllowSetForegroundWindow(-1); // ASFW_ANY
 
     /// <summary>
     /// De bestanden aan de pagina geven (<c>window.siferOpen</c> uit het script in <see cref="Vensterstijl"/>). Te groot of onleesbaar: een melding
@@ -149,10 +98,10 @@ internal static partial class Openen
         }
     }
 
-    /// <summary>Per gebruiker en gegevensmap (een proef in een eigen map stoort de gewone app niet).</summary>
-    private static string Naam(string map) =>
-        $"Sifer-{Environment.UserName}-{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(map).ToUpperInvariant())))[..16]}";
-
     [LibraryImport("shell32.dll")]
     private static partial void SHChangeNotify(int gebeurtenis, int vlaggen, IntPtr eerste, IntPtr tweede);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(int proces);
 }

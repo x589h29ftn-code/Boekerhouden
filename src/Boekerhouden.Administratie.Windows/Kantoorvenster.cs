@@ -240,7 +240,7 @@ internal sealed class Kantoorvenster : Proefvenster
     {
         nieuw.Bewaar(map);
         opnieuw.Stop();
-        Application.Restart();
+        Herstarter.Nu();
     }
 
     private void Sluiten(object? sender, FormClosingEventArgs e)

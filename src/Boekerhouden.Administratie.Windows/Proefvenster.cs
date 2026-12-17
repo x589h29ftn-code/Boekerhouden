@@ -67,24 +67,27 @@ internal abstract class Proefvenster : Form
         BackColor = Vensterstijl.Achtergrond(isDonker);
     }
 
-    /// <summary>Bestanden openen (vanuit Windows): zodra de pagina er is, krijgt die ze; het venster komt naar voren.</summary>
+    /// <summary>
+    /// Bestanden openen (vanuit Windows): zodra de pagina er is, krijgt die ze. Het venster komt naar voren, ook bij een
+    /// tweede start zonder bestanden (nog eens op Sifer klikken).
+    /// </summary>
     public void Open(IReadOnlyList<string> bestanden)
     {
-        if (bestanden.Count == 0)
-        {
-            return;
-        }
-
         if (InvokeRequired)
         {
             BeginInvoke(() => Open(bestanden));
             return;
         }
 
-        teOpenen.AddRange(bestanden);
+        lock (teOpenen)
+        {
+            // Vóór het opstarten (de opdrachtregel, of een volgende start terwijl deze nog opstart) komt dit van een
+            // andere draad: de pagina krijgt ze als hij geladen is.
+            teOpenen.AddRange(bestanden);
+        }
+
         if (!IsHandleCreated)
         {
-            // Vóór het opstarten (de opdrachtregel): de pagina krijgt ze als hij geladen is.
             return;
         }
 
@@ -113,13 +116,18 @@ internal abstract class Proefvenster : Form
 
     private async Task LeverWachtend()
     {
-        if (kern is null || !geladen || teOpenen.Count == 0)
+        List<string> lijst;
+        lock (teOpenen)
         {
-            return;
+            if (kern is null || !geladen || teOpenen.Count == 0)
+            {
+                return;
+            }
+
+            lijst = [.. teOpenen];
+            teOpenen.Clear();
         }
 
-        var lijst = teOpenen.ToList();
-        teOpenen.Clear();
         await Openen.Lever(kern, lijst);
     }
 

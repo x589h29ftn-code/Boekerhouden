@@ -14,6 +14,9 @@ namespace Boekerhouden.Administratie.Windows;
 /// </summary>
 internal static class Program
 {
+    /// <summary>Het slot van deze Sifer (niet bij de proef): luistert naar een volgende start.</summary>
+    private static Eenmalig? eenmalig;
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -24,12 +27,34 @@ internal static class Program
         Foutlog.Map = map;
 
         // Eén Sifer tegelijk: een tweede start (bijv. dubbelklikken op een afschrift) geeft zijn bestanden aan de eerste.
+        // De eerste luistert meteen (ook tijdens het opstarten); bij opnieuw starten wacht deze start op de vorige.
         var bestanden = proef is null ? Openen.Bestanden(args) : [];
-        Mutex? slot = null;
-        if (proef is null && Openen.AlGestart(map, bestanden, out slot))
+        if (proef is null)
         {
-            return 0;
+            var herstart = Eenmalig.IsHerstart(args);
+            Openen.MagNaarVoren();
+            try
+            {
+                eenmalig = Eenmalig.Begin(map, bestanden, herstart, TimeSpan.FromSeconds(herstart ? 60 : 30));
+            }
+            catch (TimeoutException)
+            {
+                MessageBox.Show(
+                    herstart ? "Sifer kon niet opnieuw starten: de vorige sluit nog af. Start Sifer zo nog eens."
+                        : bestanden.Count > 0 ? "Sifer draait al, maar reageert niet: de bestanden zijn niet doorgegeven. Probeer het zo nog eens."
+                        : "Sifer draait al, maar reageert niet. Probeer het zo nog eens.",
+                    "Sifer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return 1;
+            }
+
+            if (eenmalig is null)
+            {
+                return 0;
+            }
+
+            eenmalig.Luister();
         }
+
         Application.ThreadException += (_, e) => Foutlog.Toon(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Foutlog.Schrijf(e.ExceptionObject as Exception);
 
@@ -87,7 +112,7 @@ internal static class Program
         }
         finally
         {
-            slot?.Dispose();
+            eenmalig?.Dispose();
         }
     }
 
@@ -199,7 +224,11 @@ internal static class Program
         }
 
         venster.Open(bestanden);
-        Openen.Luister(map, venster.Open);
+        if (eenmalig is { } e)
+        {
+            e.Koppel(venster.Open);
+            venster.FormClosed += (_, _) => e.Stop();
+        }
     }
 
     private static void Meld(IReadOnlyList<string> meldingen, string? proef)

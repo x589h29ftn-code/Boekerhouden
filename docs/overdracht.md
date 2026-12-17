@@ -295,6 +295,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     Vervangt de losse meldingen (dubbel linksonder, quarantaine en te groot boven de lijst). Meer dan 250 bestanden
     tegelijk gaf een fout (`GetMultipleFiles`); nu worden de eerste 250 ingelezen en de rest gemeld.
     `Overalingelezen` heeft `Geboekt`, `Dubbel` en `Document`. Browsercontrole: `scripts/ui/inslepen.js`.
+38. **Windows-app doorgelicht** (17 december): vijf zoekers (venster, lokaal, SQLite, inlezen, prestaties) met per groep
+    een tegenlezer. Opgelost: *opnieuw starten* (reservekopie terugzetten, delen, ander adres) liet Sifer verdwijnen,
+    want `Application.Restart` start de nieuwe terwijl de oude het slot nog heeft; nu start `Herstarter.Nu` hem met
+    `--herstart` en wacht die op het slot (`Lokaal/Eenmalig`, getest op Linux: slot en pijp werken daar ook). De eerste
+    Sifer luistert meteen na het slot (niet pas als het venster er is): bestanden van *Openen met* tijdens het
+    opstarten wachten in een rij. Sluit de vorige net af, dan wordt een volgende start zelf de eerste; reageert hij
+    niet, dan een melding in plaats van stil stoppen. Nog eens op Sifer klikken haalt het venster naar voren
+    (`AllowSetForegroundWindow`). De bank las bij meer dan 20 afschriften niets in (`GetMultipleFiles` gooide).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
