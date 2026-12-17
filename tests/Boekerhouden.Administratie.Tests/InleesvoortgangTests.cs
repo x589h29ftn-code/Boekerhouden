@@ -1,6 +1,7 @@
 using Boekerhouden.Administratie.Components.Gedeeld;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
+using Microsoft.AspNetCore.Components.Forms;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -133,5 +134,38 @@ public sealed class InleesvoortgangTests
     public void Te_veel_bestanden_tegelijk_worden_gemeld_niet_weggegooid()
     {
         Assert.Equal("Niet ingelezen: hoogstens 250 bestanden tegelijk; lees de rest daarna in.", Inleesvoortgang.TeVeel(250));
+
+        // GetMultipleFiles(20) gooit bij 21 bestanden (de bankpagina bleef dan op "bezig" staan); Alle geeft ze allemaal.
+        var bestanden = Enumerable.Range(1, 21).Select(i => (IBrowserFile)new Bestand($"afschrift-{i}.sta")).ToList();
+        var e = new InputFileChangeEventArgs(bestanden);
+        Assert.Throws<InvalidOperationException>(() => e.GetMultipleFiles(20));
+        Assert.Equal(21, Inleesvoortgang.Alle(e).Count);
+    }
+
+    [Fact]
+    public void Geen_pagina_vraagt_een_begrensd_aantal_bestanden_op()
+    {
+        var map = new DirectoryInfo(AppContext.BaseDirectory);
+        while (map is not null && !File.Exists(Path.Combine(map.FullName, "Boekerhouden.slnx")))
+        {
+            map = map.Parent;
+        }
+
+        var bron = Path.Combine(map!.FullName, "src", "Boekerhouden.Administratie", "Components");
+        foreach (var bestand in Directory.EnumerateFiles(bron, "*.razor", SearchOption.AllDirectories))
+        {
+            Assert.DoesNotContain("GetMultipleFiles(", File.ReadAllText(bestand), StringComparison.Ordinal);
+        }
+    }
+
+    private sealed record Bestand(string Name) : IBrowserFile
+    {
+        public DateTimeOffset LastModified => DateTimeOffset.MinValue;
+
+        public long Size => 0;
+
+        public string ContentType => "text/plain";
+
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new MemoryStream();
     }
 }

@@ -156,10 +156,11 @@
             _ = SluitStraks(r.Nummer);
         }
 
-        // Een nieuwe ronde begint met de bestanden open (ook als je de vorige had dichtgeklapt).
+        // Een nieuwe ronde begint met de bestanden open (ook als je de vorige had dichtgeklapt), en zonder muis erop: wie
+        // de vorige met het kruisje sloot, kreeg geen mouseleave meer (de kaart verdween onder de muis).
         if (Voortgang.Huidig is { } h && h.Nummer != getoond)
         {
-            (getoond, open) = (h.Nummer, true);
+            (getoond, open, muisErop) = (h.Nummer, true, false);
         }
 
         _ = InvokeAsync(StateHasChanged);
@@ -191,7 +192,7 @@
     /// <summary>De kaart schuift weg en sluit daarna (een nieuwe ronde in de tussentijd blijft staan).</summary>
     private async Task Vertrek(int ronde)
     {
-        weg = ronde;
+        (weg, muisErop) = (ronde, false);
         StateHasChanged();
         try
         {

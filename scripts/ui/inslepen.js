@@ -71,8 +71,11 @@ function totp(sleutel) {
   await kaart.locator('button[aria-label=Sluiten]').click(); await page.waitForTimeout(400);
   verwacht(await kaart.count() === 0, 'de kaart sluit niet');
 
-  // Verkoop: alles goed, dus de kaart sluit vanzelf.
-  await page.goto(`${basis}/a/${id}/verkoop`); await page.waitForTimeout(1500);
+  // Verkoop: alles goed, dus de kaart sluit vanzelf. Binnen de app verder (dezelfde kaart), met de muis ergens anders:
+  // de kaart verdween onder de muis bij het kruisje, en dat mag het vanzelf sluiten niet tegenhouden.
+  await page.mouse.move(300, 200);
+  await page.evaluate(u => Blazor.navigateTo(u), `/a/${id}/verkoop`);
+  await page.waitForURL(/\/verkoop$/); await page.waitForTimeout(1500);
   await page.setInputFiles('#verkoopbestanden', [path.join(fictief, 'verkoop-ander-pakket.xml')]);
   await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 60000 });
   verwacht(await titel() === '1 verkoopfactuur binnen', `titel verkoop: ${await titel()}`);
@@ -88,6 +91,14 @@ function totp(sleutel) {
   const regels = (await kaart.locator('.iv-bestanden').textContent()).replace(/\s+/g, ' ');
   verwacht(/bank ·/.test(regels), `afschrift niet naar de bank: ${regels}`);
   await page.screenshot({ path: `${uit}/inslepen-overal.png` });
+
+  // Bank: meer afschriften dan er tegelijk in mogen. De rest wordt gemeld, de pagina blijft bruikbaar (gooide eerst).
+  await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
+  const afschrift = fs.readFileSync(path.join(fictief, 'ing-2026-03.mt940'));
+  await page.setInputFiles('#afschriften', Array.from({ length: 21 }, (_, i) => ({ name: `afschrift-${i + 1}.mt940`, mimeType: 'text/plain', buffer: afschrift })));
+  await page.waitForSelector('text=hoogstens 20 bestanden tegelijk', { timeout: 60000 });
+  verwacht(await page.locator('#afschriften').isEnabled(), 'de bankpagina blijft op bezig staan');
+  await page.screenshot({ path: `${uit}/inslepen-bank-te-veel.png` });
 
   for (const f of fouten) console.log('FOUT', f);
   console.log(fouten.length === 0 ? 'Alles in orde.' : `${fouten.length} fout(en).`);

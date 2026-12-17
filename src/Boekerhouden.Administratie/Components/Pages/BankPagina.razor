@@ -1801,22 +1801,35 @@
         bezig = true;
         uitkomsten = [];
         gekozen = null;
-        foreach (var bestand in e.GetMultipleFiles(MaximumBestanden))
+        try
         {
-            try
+            // Alle bestanden: met een maximum gooide GetMultipleFiles bij meer, en dan bleef de pagina op "bezig" staan.
+            foreach (var bestand in Inleesvoortgang.Alle(e))
             {
-                await using var stream = bestand.OpenReadStream(BankDienst.MaximumBytes);
-                uitkomsten.Add((bestand.Name, await Bank.Lees(geopend!.Wie, Id, stream, bestand.Name)));
-            }
-            catch (IOException)
-            {
-                uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name} is groter dan {BankDienst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.")));
-            }
+                if (uitkomsten.Count >= MaximumBestanden)
+                {
+                    uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name}: {Inleesvoortgang.TeVeel(MaximumBestanden)}")));
+                    continue;
+                }
 
-            StateHasChanged();
+                try
+                {
+                    await using var stream = bestand.OpenReadStream(BankDienst.MaximumBytes);
+                    uitkomsten.Add((bestand.Name, await Bank.Lees(geopend!.Wie, Id, stream, bestand.Name)));
+                }
+                catch (IOException)
+                {
+                    uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name} is groter dan {BankDienst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.")));
+                }
+
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            bezig = false;
         }
 
-        bezig = false;
         await Laad();
     }
 
