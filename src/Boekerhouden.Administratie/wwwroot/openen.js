@@ -50,6 +50,8 @@ window.siferDeel = (sleutel, inhoud) => {
 window.siferOpen = (lijst) => {
     for (const b of lijst || []) {
         if (b.reden) {
+            // Halverwege onleesbaar of te groot geworden: de stukken die al kwamen, weg.
+            delen.delete(b.sleutel);
             nietIngelezen.push(b.reden);
             continue;
         }

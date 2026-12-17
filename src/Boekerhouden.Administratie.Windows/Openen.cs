@@ -1,7 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
-using Boekerhouden.Administratie.Diensten;
+using Boekerhouden.Administratie.Lokaal;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
@@ -10,9 +8,9 @@ namespace Boekerhouden.Administratie.Windows;
 /// <summary>
 /// Bestanden openen vanuit Windows: dubbelklikken op een auditfile of afschrift, <i>Openen met → Sifer</i> bij een
 /// factuur, of bestanden op het pictogram slepen. Er draait één Sifer: een tweede start geeft zijn bestanden aan de
-/// eerste en stopt. Het venster geeft de bestanden aan de pagina alsof ze erin gesleept worden (het script in
-/// <see cref="Vensterstijl"/>), zodat ze dezelfde weg gaan als slepen: virusscan, herkennen, de juiste werklijst; een
-/// auditfile wordt een nieuwe administratie.
+/// eerste en stopt. Het venster geeft de bestanden aan de pagina (openen.js in de app), die ze inleest alsof ze erin
+/// gesleept zijn, zonder weg te navigeren: virusscan, herkennen, de juiste werklijst; voor een auditfile een melding met
+/// de knop Nieuwe administratie.
 /// </summary>
 internal static partial class Openen
 {
@@ -32,34 +30,11 @@ internal static partial class Openen
     public static void MagNaarVoren() => _ = AllowSetForegroundWindow(-1); // ASFW_ANY
 
     /// <summary>
-    /// De bestanden aan de pagina geven (<c>window.siferOpen</c> uit het script in <see cref="Vensterstijl"/>). Te groot of onleesbaar: een melding
-    /// in de foutlog, de rest gaat door.
+    /// De bestanden aan de pagina geven (<see cref="Bestandslevering"/>: in stukken, en wat te groot of onleesbaar is met
+    /// de reden, zodat de pagina het meldt). Geeft terug wat niet is afgeleverd (de pagina was er nog niet klaar voor).
     /// </summary>
-    public static async Task Lever(CoreWebView2 kern, IReadOnlyList<string> bestanden)
-    {
-        var lijst = new List<object>();
-        foreach (var pad in bestanden)
-        {
-            try
-            {
-                if (new FileInfo(pad).Length > InleesDienst.MaximumBytes)
-                {
-                    continue;
-                }
-
-                lijst.Add(new { naam = Path.GetFileName(pad), inhoud = Convert.ToBase64String(await File.ReadAllBytesAsync(pad)) });
-            }
-            catch (Exception fout) when (fout is IOException or UnauthorizedAccessException)
-            {
-                Foutlog.Schrijf(fout);
-            }
-        }
-
-        if (lijst.Count > 0)
-        {
-            await kern.ExecuteScriptAsync($"window.siferOpen && window.siferOpen({JsonSerializer.Serialize(lijst)});");
-        }
-    }
+    public static Task<IReadOnlyList<string>> Lever(CoreWebView2 kern, IReadOnlyList<string> bestanden) =>
+        Bestandslevering.Lever(kern.ExecuteScriptAsync, bestanden, Foutlog.Schrijf);
 
     /// <summary>
     /// Sifer in <i>Openen met</i> voor deze gebruiker (geen beheerdersrechten nodig, geen standaardprogramma

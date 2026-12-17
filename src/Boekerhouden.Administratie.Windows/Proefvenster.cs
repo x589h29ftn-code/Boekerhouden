@@ -13,10 +13,31 @@ internal abstract class Proefvenster : Form
     private static readonly Size Standaard = new(1440, 960);
     private static readonly Size Minimum = new(1024, 700);
     private readonly List<string> teOpenen = [];
+    private readonly System.Windows.Forms.Timer leveren = new() { Interval = Bundelen };
     private string? map;
     private bool donker;
     private CoreWebView2? kern;
     private bool geladen;
+    private bool levert;
+    private int pogingen;
+
+    /// <summary>
+    /// Zo lang wachten op meer bestanden: kiest de gebruiker in Windows meer bestanden tegelijk, dan start Windows Sifer
+    /// per bestand, en die komen kort na elkaar binnen; zo worden ze één keer inlezen.
+    /// </summary>
+    private const int Bundelen = 350;
+
+    /// <summary>Hoe vaak nog eens proberen als de pagina de bestanden nog niet kon aannemen (elke halve seconde).</summary>
+    private const int HoogstensPogingen = 40;
+
+    protected Proefvenster()
+    {
+        leveren.Tick += async (_, _) =>
+        {
+            leveren.Stop();
+            await LeverWachtend();
+        };
+    }
 
     /// <summary>De afsluitcode: 0, of 1 als de proef mislukte.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -68,8 +89,8 @@ internal abstract class Proefvenster : Form
     }
 
     /// <summary>
-    /// Bestanden openen (vanuit Windows): zodra de pagina er is, krijgt die ze. Het venster komt naar voren, ook bij een
-    /// tweede start zonder bestanden (nog eens op Sifer klikken).
+    /// Bestanden openen (vanuit Windows): zodra de pagina er is, krijgt die ze, met wat kort daarna nog binnenkomt in één
+    /// keer. Het venster komt naar voren, ook bij een tweede start zonder bestanden (nog eens op Sifer klikken).
     /// </summary>
     public void Open(IReadOnlyList<string> bestanden)
     {
@@ -97,7 +118,8 @@ internal abstract class Proefvenster : Form
         }
 
         Activate();
-        _ = LeverWachtend();
+        pogingen = 0;
+        Straks(Bundelen);
     }
 
     /// <summary>De webweergave van dit venster, voor het openen van bestanden.</summary>
@@ -109,17 +131,35 @@ internal abstract class Proefvenster : Form
             if (e.IsSuccess)
             {
                 geladen = true;
-                _ = LeverWachtend();
+                pogingen = 0;
+                Straks(Bundelen);
             }
         };
     }
 
+    /// <summary>Over <paramref name="ms"/> leveren; komt er eerder nog iets bij, dan begint het wachten opnieuw.</summary>
+    private void Straks(int ms)
+    {
+        leveren.Stop();
+        leveren.Interval = ms;
+        leveren.Start();
+    }
+
+    /// <summary>
+    /// Wat wacht aan de pagina geven, één levering tegelijk. Wat de pagina (nog) niet aannam, gaat terug in de rij: nog
+    /// eens over een halve seconde, of bij de volgende pagina of het volgende bestand. Een fout komt in het log.
+    /// </summary>
     private async Task LeverWachtend()
     {
+        if (levert || kern is null || !geladen || IsDisposed)
+        {
+            return;
+        }
+
         List<string> lijst;
         lock (teOpenen)
         {
-            if (kern is null || !geladen || teOpenen.Count == 0)
+            if (teOpenen.Count == 0)
             {
                 return;
             }
@@ -128,7 +168,41 @@ internal abstract class Proefvenster : Form
             teOpenen.Clear();
         }
 
-        await Openen.Lever(kern, lijst);
+        IReadOnlyList<string> over;
+        levert = true;
+        try
+        {
+            over = await Openen.Lever(kern, lijst);
+        }
+        catch (Exception fout) when (fout is not OutOfMemoryException)
+        {
+            Foutlog.Schrijf(fout);
+            over = lijst;
+        }
+        finally
+        {
+            levert = false;
+        }
+
+        bool meer;
+        lock (teOpenen)
+        {
+            teOpenen.InsertRange(0, over);
+            meer = teOpenen.Count > over.Count;
+        }
+
+        if (over.Count > 0 && ++pogingen <= HoogstensPogingen)
+        {
+            Straks(500);
+        }
+        else if (over.Count == 0)
+        {
+            pogingen = 0;
+            if (meer)
+            {
+                Straks(Bundelen);
+            }
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -146,5 +220,15 @@ internal abstract class Proefvenster : Form
         }
 
         base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            leveren.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }
