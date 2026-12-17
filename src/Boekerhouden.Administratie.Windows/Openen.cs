@@ -14,11 +14,6 @@ namespace Boekerhouden.Administratie.Windows;
 /// </summary>
 internal static partial class Openen
 {
-    /// <summary>De soorten die Sifer in <i>Openen met</i> aanbiedt (nooit als standaardprogramma: dat kiest de gebruiker).</summary>
-    public static readonly string[] Extensies = [".xaf", ".mt940", ".940", ".sta", ".pdf", ".xml", ".jpg", ".jpeg", ".png"];
-
-    private const string Programmanaam = "Sifer.Bestand";
-
     /// <summary>De bestanden op de opdrachtregel (geen opties zoals <c>--proef</c>).</summary>
     public static IReadOnlyList<string> Bestanden(string[] args) =>
         [.. args.Where(a => !a.StartsWith("--", StringComparison.Ordinal) && File.Exists(a)).Select(Path.GetFullPath)];
@@ -37,32 +32,30 @@ internal static partial class Openen
         Bestandslevering.Lever(kern.ExecuteScriptAsync, bestanden, Foutlog.Schrijf);
 
     /// <summary>
-    /// Sifer in <i>Openen met</i> voor deze gebruiker (geen beheerdersrechten nodig, geen standaardprogramma
-    /// overgenomen). Bij elke start, zodat het pad klopt als de map van de app verplaatst is.
+    /// Sifer in <i>Openen met</i> voor deze gebruiker (<see cref="Bestandskoppeling"/>). Bij elke start nagekeken, zodat
+    /// het pad klopt als de map van de app verplaatst is; alleen geschreven (en Verkenner ververst) als er iets anders staat.
     /// </summary>
     public static void Registreer()
     {
         try
         {
             var exe = Environment.ProcessPath;
-            if (exe is null)
+            if (exe is null || !Bestandskoppeling.MoetSchrijven(exe, Lees))
             {
                 return;
             }
 
-            using (var programma = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{Programmanaam}"))
+            foreach (var waarde in Bestandskoppeling.Gewenst(exe))
             {
-                programma.SetValue("", "Document voor Sifer");
-                using var icoon = programma.CreateSubKey("DefaultIcon");
-                icoon.SetValue("", $"\"{exe}\",0");
-                using var opdracht = programma.CreateSubKey(@"shell\open\command");
-                opdracht.SetValue("", $"\"{exe}\" \"%1\"");
-            }
-
-            foreach (var extensie in Extensies)
-            {
-                using var met = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{extensie}\OpenWithProgids");
-                met.SetValue(Programmanaam, Array.Empty<byte>(), RegistryValueKind.None);
+                using var sleutel = Registry.CurrentUser.CreateSubKey(waarde.Sleutel);
+                if (waarde.Tekst is null)
+                {
+                    sleutel.SetValue(waarde.Naam, Array.Empty<byte>(), RegistryValueKind.None);
+                }
+                else
+                {
+                    sleutel.SetValue(waarde.Naam, waarde.Tekst);
+                }
             }
 
             SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED
@@ -71,6 +64,12 @@ internal static partial class Openen
         {
             Foutlog.Schrijf(fout);
         }
+    }
+
+    private static object? Lees(string sleutel, string naam)
+    {
+        using var bestaand = Registry.CurrentUser.OpenSubKey(sleutel);
+        return bestaand?.GetValue(naam);
     }
 
     [LibraryImport("shell32.dll")]
