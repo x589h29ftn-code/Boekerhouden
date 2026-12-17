@@ -133,7 +133,14 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         await using var db = await dbFactory.CreateDbContextAsync();
-        if (await db.Apparaten.FirstOrDefaultAsync(a => a.Vingerafdruk == bekend.Vingerafdruk) is not { GebruikerId: { } gebruikerId } apparaat)
+        // De werkplek en zijn gebruiker in één opvraging: wordt de werkplek op dit moment ontkoppeld of aan een ander
+        // gekoppeld, dan hoort het stempel van de gebruiker bij de koppeling die hier gelezen is, en vervalt de sessie
+        // daarmee (zie VernieuwStempel).
+        var gekoppeld = await (from a in db.Apparaten
+                               join g in db.Users on a.GebruikerId equals (Guid?)g.Id
+                               where a.Vingerafdruk == bekend.Vingerafdruk
+                               select new { Apparaat = a, Gebruiker = g }).FirstOrDefaultAsync();
+        if (gekoppeld is not { Apparaat: var apparaat, Gebruiker: var gebruiker })
         {
             return null;
         }
@@ -152,7 +159,7 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
             return null;
         }
 
-        if (await db.Users.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gebruikerId && g.Actief) is not { } gebruiker)
+        if (!gebruiker.Actief)
         {
             return null;
         }
