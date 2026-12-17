@@ -36,9 +36,13 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         if (!string.IsNullOrWhiteSpace(zoek))
         {
             var patroon = $"%{zoek.Trim()}%";
+            // SQLite: LIKE is alleen voor A-Z ongevoelig voor hoofdletters; lower() is daar die van .NET (ook 'É').
+            var klein = zoek.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862
             query = db.Database.IsNpgsql()
                 ? query.Where(x => EF.Functions.ILike(x.a.Naam, patroon) || (x.a.Klantnummer != null && EF.Functions.ILike(x.a.Klantnummer, patroon)))
-                : query.Where(x => EF.Functions.Like(x.a.Naam, patroon) || (x.a.Klantnummer != null && EF.Functions.Like(x.a.Klantnummer, patroon)));
+                : query.Where(x => x.a.Naam.ToLower().Contains(klein) || (x.a.Klantnummer != null && x.a.Klantnummer.ToLower().Contains(klein)));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         var lijst = await query.OrderBy(x => x.a.Naam).ToListAsync();

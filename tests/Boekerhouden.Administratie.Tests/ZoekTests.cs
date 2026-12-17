@@ -81,6 +81,39 @@ public sealed class ZoekTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.Empty(await Zoek(wie, "l", id));
     }
 
+    /// <summary>
+    /// Een hoofdletter met een accent (vaak uit bankgegevens of een e-factuur): in SQLite maakte lower() alleen A-Z klein,
+    /// dus 'Öztürk Bouw' of 'CAFÉ DE KROON' was in de Windows-app met geen enkele zoektekst met een accent te vinden.
+    /// </summary>
+    [Fact]
+    public async Task Vindt_namen_met_een_hoofdletter_met_een_accent()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Één Zoekvoorbeeld B.V.");
+        await using (var db = await app.Dienst<Toegang>().Open(wie, id, Recht.Boekhouden))
+        {
+            db.Relaties.Add(new Handelsrelatie { Id = Guid.NewGuid(), AdministratieId = id, Code = "OZTU", Naam = "Öztürk Bouw" });
+            db.Relaties.Add(new Handelsrelatie { Id = Guid.NewGuid(), AdministratieId = id, Code = "KROON", Naam = "CAFÉ DE KROON" });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True((await app.Dienst<GrootboekDienst>().Boek(wie, id, new Journaalpost("MEM", "2026-0001", new(2026, 3, 10), "ÉÉN JAAR ONDERHOUD",
+            [new Journaalregel("4100", 100m), new Journaalregel("1800", -100m)]))).IsGelukt);
+
+        foreach (var tekst in new[] { "öztürk", "Öztürk", "ÖZTÜRK" })
+        {
+            Assert.Contains(await Zoek(wie, tekst, id), r => r.Soort == Zoeksoort.Relatie && r.Titel == "Öztürk Bouw");
+        }
+
+        foreach (var tekst in new[] { "café", "CAFÉ", "Café de" })
+        {
+            Assert.Contains(await Zoek(wie, tekst, id), r => r.Soort == Zoeksoort.Relatie && r.Titel == "CAFÉ DE KROON");
+        }
+
+        Assert.Contains(await Zoek(wie, "één jaar", id), r => r.Soort == Zoeksoort.Boeking && r.Titel == "MEM 2026-0001 ÉÉN JAAR ONDERHOUD");
+        Assert.Contains(await Zoek(wie, "één zoek", id), r => r.Soort == Zoeksoort.Administratie && r.Url == $"/a/{id}");
+    }
+
     [Fact]
     public async Task Zonder_lidmaatschap_vindt_niemand_iets_in_de_administratie()
     {

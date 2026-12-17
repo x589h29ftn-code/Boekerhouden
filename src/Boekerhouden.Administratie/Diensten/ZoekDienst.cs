@@ -104,7 +104,8 @@ public sealed class ZoekDienst(Toegang toegang, AdministratieDienst administrati
             .Select(x => new Zoekresultaat(Zoeksoort.Pagina, x.Item.Naam, x.Groep, $"/a/{kop.Id}{x.Item.Pad}"))
             .Take(PerSoort);
 
-    // ToLower().Contains() wordt in SQL lower(..) LIKE '%..%' (met de juiste escapes), op PostgreSQL en SQLite.
+    // ToLower().Contains() wordt in SQL lower(..) met LIKE of instr, op PostgreSQL en SQLite. In SQLite is lower() die
+    // van .NET (SqliteAdministratieDbContext): de ingebouwde maakt alleen A-Z klein, niet 'Ö' of 'É'.
 #pragma warning disable CA1304, CA1311, CA1862
     private static async Task<IEnumerable<Zoekresultaat>> InAdministratie(AdministratieDbContext db, Guid id, string zoek)
     {
