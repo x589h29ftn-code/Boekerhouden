@@ -107,6 +107,33 @@ public static class Databaseupdate
         return new Updateverslag(toegepast[^1], naar, open.Count, kopie, voor.Boekingen, voor.Administraties);
     }
 
+    /// <summary>
+    /// Haalt een achtergebleven slot van een update weg. Een update (migratie) zet een regel in
+    /// <c>__EFMigrationsLock</c> en haalt die er na afloop weer uit; werd de app tijdens een update afgesloten
+    /// (Taakbeheer, stroomuitval), dan blijft hij staan en wacht elke volgende start er eindeloos op, zonder venster of
+    /// melding. In de Windows-app draait er per gegevensmap maar één Sifer (<see cref="Eenmalig"/>), dus een slot dat er
+    /// bij het starten staat, is van een afgebroken update. Geeft of er een slot stond.
+    /// </summary>
+    public static bool HaalSlotWeg(string database)
+    {
+        if (!File.Exists(database))
+        {
+            return false;
+        }
+
+        using var verbinding = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=False");
+        verbinding.Open();
+        using var opdracht = verbinding.CreateCommand();
+        opdracht.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsLock'";
+        if (Convert.ToInt64(opdracht.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) == 0)
+        {
+            return false;
+        }
+
+        opdracht.CommandText = "DELETE FROM \"__EFMigrationsLock\"";
+        return opdracht.ExecuteNonQuery() > 0;
+    }
+
     private static async Task Migreer(IServiceProvider diensten)
     {
         await using var scope = diensten.CreateAsyncScope();

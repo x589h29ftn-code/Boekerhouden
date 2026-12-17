@@ -282,7 +282,8 @@ public sealed class KopieEnUpdateStressTests(ITestOutputHelper uitvoer) : IDispo
         Schrijf("--- 4. onderbroken");
         var kopiemap = Path.Combine(map, "reservekopieen");
 
-        // Een half geschreven kopie (de pc viel uit tijdens het kopiëren): geen gegevens erbij, dus hij telt niet mee.
+        // Een half geschreven kopie (de pc viel uit tijdens het kopiëren): geen gegevens erbij, dus hij telt niet mee en
+        // de volgende kopie ruimt hem op.
         File.WriteAllBytes(Path.Combine(kopiemap, "administratie-20260101-000000-handmatig.db"), RandomNumberGenerator.GetBytes(4096));
 
         // Een kopie die na het maken is afgekapt (een volle schijf, een afgebroken kopie naar de cloud): wel in de lijst, niet terug te zetten.
@@ -292,6 +293,7 @@ public sealed class KopieEnUpdateStressTests(ITestOutputHelper uitvoer) : IDispo
             var kopieen = diensten.GetRequiredService<Reservekopieen>();
             Assert.DoesNotContain(kopieen.Lijst(), k => k.Bestand == "administratie-20260101-000000-handmatig.db");
             var heel = kopieen.Maak(Reservekopiesoort.Handmatig);
+            Assert.False(File.Exists(Path.Combine(kopiemap, "administratie-20260101-000000-handmatig.db")));
             var pad = Path.Combine(kopiemap, heel.Bestand);
             using (var bestand = new FileStream(pad, FileMode.Open, FileAccess.Write))
             {
@@ -305,8 +307,7 @@ public sealed class KopieEnUpdateStressTests(ITestOutputHelper uitvoer) : IDispo
         }
 
         SqliteConnection.ClearAllPools();
-        File.Delete(Path.Combine(kopiemap, "administratie-20260101-000000-handmatig.db"));
-        Schrijf("   een half geschreven kopie telt niet mee; een afgekapte kopie wordt herkend en niet teruggezet");
+        Schrijf("   een half geschreven kopie telt niet mee en wordt opgeruimd; een afgekapte kopie wordt herkend en niet teruggezet");
 
         // Halverwege een update blijven steken (de pc viel uit): de database staat op een tussenversie; de volgende start maakt hem af.
         await NaarVersie(OudeVersie);

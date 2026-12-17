@@ -139,9 +139,29 @@ internal static class Program
         // De proef vult vooraf een administratie met twee jaar gegevens, zodat de schermen iets te tonen hebben.
         var proefgegevens = proef is null ? null : Proef.Voorbereiden(diensten).GetAwaiter().GetResult();
         using var venster = new HoofdVenster(diensten, map, proef, proefgegevens);
+        using var stoppen = new CancellationTokenSource();
+        var wie = Identiteit.AdministratieClaims.AlsUitvoerder(diensten.GetRequiredService<LokaleSessie>().Gebruiker);
+        HoudKopie(venster, diensten, wie, proef, stoppen.Token);
         Begin(venster, map, proef, bestanden);
         Application.Run(venster);
+        stoppen.Cancel();
         return venster.Uitslag;
+    }
+
+    /// <summary>
+    /// De dagelijkse reservekopie: zodra het venster er is op de achtergrond, en daarna elk uur kijken (de app staat
+    /// vaak dagen open). Lukt hij niet, dan een melding (één keer, tot hij weer lukt).
+    /// </summary>
+    private static void HoudKopie(Form venster, IServiceProvider diensten, Uitvoerder wie, string? proef, CancellationToken stop)
+    {
+        var kopie = diensten.GetRequiredService<Dagelijksekopie>();
+        venster.Shown += (_, _) => _ = kopie.Houd(wie, melding =>
+        {
+            if (proef is null && !venster.IsDisposed)
+            {
+                venster.BeginInvoke(() => MessageBox.Show(venster, melding, "Sifer", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            }
+        }, stop);
     }
 
     /// <summary>
@@ -177,15 +197,18 @@ internal static class Program
             return 1;
         }
 
+        using var stoppen = new CancellationTokenSource();
         try
         {
             using var venster = new Kantoorvenster(new Uri($"https://localhost:{werkwijze.Poort}/"), sleutel, Kantoorserver.Certificaatvingerafdruk, map, werkwijze, server: true, proef, proefgegevens);
+            HoudKopie(venster, server.Services, Uitvoerder.Systeem, proef, stoppen.Token);
             Begin(venster, map, proef, bestanden);
             Application.Run(venster);
             return venster.Uitslag;
         }
         finally
         {
+            stoppen.Cancel();
             Task.Run(() => server.StopAsync()).Wait(TimeSpan.FromSeconds(5));
         }
     }

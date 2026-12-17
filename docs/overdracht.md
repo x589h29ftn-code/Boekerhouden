@@ -303,6 +303,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     opstarten wachten in een rij. Sluit de vorige net af, dan wordt een volgende start zelf de eerste; reageert hij
     niet, dan een melding in plaats van stil stoppen. Nog eens op Sifer klikken haalt het venster naar voren
     (`AllowSetForegroundWindow`). De bank las bij meer dan 20 afschriften niets in (`GetMultipleFiles` gooide).
+    Reservekopieën: de klaargezette kopie wordt bij het terugzetten nooit opgeruimd (`beschermd`); zijn de huidige
+    gegevens beschadigd, dan gaan ze als ruwe kopie opzij en wordt toch teruggezet (lukt dat niet, dan terug zoals
+    het was); een kopie heet `.bezig` tot hij gecontroleerd is, en resten van een afgebroken kopie ruimt de volgende
+    op; weggooien en het bewaarschema gelden ook in de tweede map (alleen bij hetzelfde controlegetal; de
+    noodopruiming bij een volle schijf niet); één kopie tegelijk (slot). De dagelijkse kopie hoort niet meer bij het
+    starten maar bij `Dagelijksekopie`: na het openen op de achtergrond en daarna elk uur kijken (ook de
+    kantoorserver). Een achtergebleven slot van een afgebroken update (`__EFMigrationsLock`) haalt het starten weg
+    (`Databaseupdate.HaalSlotWeg`); anders wachtte elke start eindeloos.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

@@ -522,4 +522,202 @@ public sealed class UpdateEnReservekopieTests : IDisposable
         Assert.Null(krap.GeplandTerugzetten);
         Assert.Equal(boekingen, Reservekopieen.Onderzoek(Database).Boekingen);
     }
+
+    [Fact]
+    public async Task De_gekozen_kopie_wordt_bij_het_terugzetten_niet_opgeruimd()
+    {
+        await GevuldeApp();
+        var klok = new Klok(new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero));
+        var kopieen = new Reservekopieen(map, klok);
+
+        // Drie keer teruggezet: de oudste kopie "vóór terugzetten" is de stand van vóór de eerste keer. Die terug: bij
+        // het terugzetten komt er een vierde bij, en het bewaarschema (de laatste 3) gooide juist de gekozen weg.
+        var voor = Enumerable.Range(0, 3).Select(_ =>
+        {
+            klok.Nu = klok.Nu.AddMinutes(1);
+            return kopieen.Maak(Reservekopiesoort.VoorTerugzetten);
+        }).ToList();
+        Assert.Null(kopieen.PlanTerugzetten(voor[0]));
+        klok.Nu = klok.Nu.AddMinutes(1);
+        Assert.Contains("is teruggezet", kopieen.VoerGeplandTerugzettenUit(), StringComparison.Ordinal);
+        Assert.Contains(kopieen.Lijst(), k => k.Bestand == voor[0].Bestand);
+
+        // Krappe schijf: oude dagelijkse kopieën gaan weg om ruimte te maken, maar niet de gekozen.
+        var dagelijks = Enumerable.Range(0, 4).Select(_ =>
+        {
+            klok.Nu = klok.Nu.AddDays(1);
+            return kopieen.Maak(Reservekopiesoort.Dagelijks);
+        }).ToList();
+        Assert.Null(kopieen.PlanTerugzetten(dagelijks[0]));
+        kopieen.VrijeRuimte = _ => 0;
+        Assert.StartsWith("Niet teruggezet: Er is te weinig vrije schijfruimte", kopieen.VoerGeplandTerugzettenUit(), StringComparison.Ordinal);
+        Assert.Contains(kopieen.Lijst(), k => k.Bestand == dagelijks[0].Bestand);
+        Assert.Null(kopieen.Controleer(dagelijks[0]));
+    }
+
+    [Fact]
+    public async Task Terugzetten_lukt_ook_als_de_huidige_gegevens_beschadigd_zijn()
+    {
+        var (_, boekingen) = await GevuldeApp();
+        var kopieen = new Reservekopieen(map, TimeProvider.System);
+        Assert.Null(kopieen.PlanTerugzetten(kopieen.Maak(Reservekopiesoort.Handmatig)));
+
+        // Een stroomstoring beschadigt de database: een paar pagina's midden in het bestand zijn onzin.
+        Sql("PRAGMA wal_checkpoint(TRUNCATE)");
+        SqliteConnection.ClearAllPools();
+        await using (var bestand = new FileStream(Database, FileMode.Open, FileAccess.Write))
+        {
+            bestand.Position = bestand.Length / 2 / 4096 * 4096;
+            await bestand.WriteAsync(Enumerable.Repeat((byte)0xA5, 4 * 4096).ToArray());
+        }
+
+        Assert.Throws<InvalidOperationException>(() => kopieen.Maak(Reservekopiesoort.Handmatig));
+        Assert.Empty(Directory.GetFiles(kopieen.Map, "*.bezig*"));
+
+        // Juist dan moet terugzetten lukken: de beschadigde gegevens gaan opzij, de kopie komt terug.
+        var melding = kopieen.VoerGeplandTerugzettenUit();
+        Assert.Contains("is teruggezet", melding, StringComparison.Ordinal);
+        Assert.Contains("beschadigde gegevens", melding, StringComparison.Ordinal);
+        var (integer, _, terug, _) = Reservekopieen.Onderzoek(Database);
+        Assert.True(integer);
+        Assert.Equal(boekingen, terug);
+        var opzij = Assert.Single(kopieen.Lijst(), k => k.Soort == Reservekopiesoort.VoorTerugzetten);
+        Assert.StartsWith("Beschadigd", opzij.Opmerking, StringComparison.Ordinal);
+        Assert.NotNull(kopieen.Controleer(opzij));
+
+        // En de app start er gewoon op.
+        await using var diensten = Bouw();
+        await LokaleApp.Start(diensten, "Piet Proef");
+        Assert.Null(await Databaseupdate.ControleerKetens(diensten));
+    }
+
+    [Fact]
+    public async Task Een_afgebroken_update_houdt_de_volgende_start_niet_tegen()
+    {
+        var (_, boekingen) = await GevuldeApp();
+        await NaarVersie(OudeVersie);
+
+        // De app werd tijdens de update afgesloten: het slot van de update staat er nog.
+        Sql("""
+            CREATE TABLE IF NOT EXISTS "__EFMigrationsLock" ("Id" INTEGER NOT NULL CONSTRAINT "PK___EFMigrationsLock" PRIMARY KEY, "Timestamp" TEXT NOT NULL);
+            INSERT INTO "__EFMigrationsLock" ("Id", "Timestamp") VALUES (1, '2026-12-01 10:00:00+00:00');
+            """);
+
+        await using var diensten = Bouw();
+        var start = LokaleApp.Start(diensten, "Piet Proef");
+        Assert.Same(start, await Task.WhenAny(start, Task.Delay(TimeSpan.FromSeconds(60))));
+        await start;
+        Assert.Equal(boekingen, Reservekopieen.Onderzoek(Database).Boekingen);
+        await using var scope = diensten.CreateAsyncScope();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<AdministratieDbContext>().AuditRegels.AnyAsync(a => a.Onderwerp == "afgebroken update"));
+        Assert.False(Databaseupdate.HaalSlotWeg(Database));
+    }
+
+    [Fact]
+    public async Task De_tweede_map_volgt_het_bewaarschema_maar_niet_de_noodopruiming()
+    {
+        await GevuldeApp();
+        var klok = new Klok(new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero));
+        var kopieen = new Reservekopieen(map, klok);
+        var tweede = Path.Combine(map, "nas");
+        kopieen.TweedeMap = tweede;
+        int Daar() => Directory.GetFiles(tweede, "*.db").Length;
+
+        for (var i = 0; i < 5; i++)
+        {
+            klok.Nu = klok.Nu.AddMinutes(1);
+            kopieen.Maak(Reservekopiesoort.VoorTerugzetten);
+        }
+
+        Assert.Equal(3, kopieen.Lijst().Count);
+        Assert.Equal(3, Daar());
+
+        // Weggooien gooit hem ook daar weg; maar niet als daar een ander bestand met die naam staat (een andere pc).
+        var lijst = kopieen.Lijst();
+        kopieen.Verwijder(lijst[0]);
+        Assert.Equal(2, Daar());
+        var json = Path.Combine(tweede, Path.ChangeExtension(lijst[1].Bestand, ".json"));
+        await File.WriteAllTextAsync(json, System.Text.Json.JsonSerializer.Serialize(lijst[1] with { Sha256 = "00" }));
+        kopieen.Verwijder(lijst[1]);
+        Assert.Equal(2, Daar());
+
+        // Weinig ruimte op deze schijf: hier gaan kopieën weg, de kopie buiten de pc blijft juist staan.
+        var vooraf = Daar();
+        kopieen.VrijeRuimte = _ => 0;
+        Assert.Throws<OnvoldoendeSchijfruimteException>(() => kopieen.Maak(Reservekopiesoort.Handmatig));
+        Assert.Equal(vooraf, Daar());
+    }
+
+    [Fact]
+    public async Task Wat_een_afgebroken_kopie_achterliet_wordt_opgeruimd()
+    {
+        await GevuldeApp();
+        var kopieen = new Reservekopieen(map, TimeProvider.System);
+        kopieen.Maak(Reservekopiesoort.Handmatig);
+
+        // De app werd tijdens een kopie afgesloten: een kopie in wording, en een oude kopie zonder gegevens.
+        var bezig = Path.Combine(kopieen.Map, "administratie-20260101-000000-dagelijks.db.bezig");
+        var zonder = Path.Combine(kopieen.Map, "administratie-20260102-000000-dagelijks.db");
+        await File.WriteAllBytesAsync(bezig, new byte[4096]);
+        await File.WriteAllBytesAsync(bezig + "-journal", new byte[16]);
+        await File.WriteAllBytesAsync(zonder, new byte[4096]);
+
+        var nieuw = kopieen.Maak(Reservekopiesoort.Handmatig);
+        Assert.False(File.Exists(bezig));
+        Assert.False(File.Exists(bezig + "-journal"));
+        Assert.False(File.Exists(zonder));
+        Assert.Null(kopieen.Controleer(nieuw));
+        Assert.Equal(kopieen.Lijst().Count * 2, Directory.GetFiles(kopieen.Map).Length);
+    }
+
+    [Fact]
+    public async Task De_dagelijkse_kopie_komt_ook_als_de_app_dagen_open_staat()
+    {
+        await GevuldeApp();
+        await using var diensten = Bouw();
+        await LokaleApp.Start(diensten, "Piet Proef");
+        var kopieen = diensten.GetRequiredService<Reservekopieen>();
+        var wie = diensten.GetRequiredService<LokaleSessie>().Gebruiker.AlsUitvoerder();
+
+        // Het starten zelf maakt geen kopie meer (dat hield het venster tegen); de app doet het daarna.
+        Assert.True(kopieen.DagelijkseNodig());
+        var dagelijks = new Dagelijksekopie(kopieen, diensten.GetRequiredService<AuditDienst>(), TimeProvider.System) { Wachttijd = TimeSpan.FromMilliseconds(50) };
+        Assert.Null(await dagelijks.MaakAlsNodig(wie));
+        Assert.Single(kopieen.Lijst(), k => k.Soort == Reservekopiesoort.Dagelijks);
+        Assert.Null(await dagelijks.MaakAlsNodig(wie));
+        Assert.Single(kopieen.Lijst(), k => k.Soort == Reservekopiesoort.Dagelijks);
+
+        // Een dag later, terwijl de app openstaat: weer een. Lukt het niet, dan één melding (niet elk uur dezelfde).
+        foreach (var k in kopieen.Lijst())
+        {
+            kopieen.Verwijder(k);
+        }
+
+        var meldingen = new List<string>();
+        kopieen.VrijeRuimte = _ => 0;
+        using var stoppen = new CancellationTokenSource();
+        var houden = dagelijks.Houd(wie, m =>
+        {
+            lock (meldingen)
+            {
+                meldingen.Add(m);
+            }
+        }, stoppen.Token);
+        await Task.Delay(400);
+        lock (meldingen)
+        {
+            Assert.Single(meldingen);
+            Assert.StartsWith("De dagelijkse reservekopie is niet gelukt", meldingen[0], StringComparison.Ordinal);
+        }
+
+        kopieen.VrijeRuimte = _ => long.MaxValue;
+        for (var i = 0; i < 100 && !kopieen.Lijst().Any(); i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Single(kopieen.Lijst(), k => k.Soort == Reservekopiesoort.Dagelijks);
+        await stoppen.CancelAsync();
+        await houden;
+    }
 }

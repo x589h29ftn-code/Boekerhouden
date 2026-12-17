@@ -157,13 +157,16 @@ else
             await Audit.Log(await Wie(), AuditActies.ReservekopieGemaakt, kopie.Bestand, "handmatig" + (kopie.Opmerking is { } o ? $"; {o}" : null));
             (bericht, fouten) = ($"Reservekopie gemaakt: {kopie.Administraties} administraties, {kopie.Boekingen} boekingen.{(kopie.Opmerking is { } opm ? " " + opm : null)}", []);
         }
-        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         {
             (bericht, fouten) = (null, [$"De reservekopie is niet gelukt: {fout.Message}"]);
         }
+        finally
+        {
+            bezig = false;
+        }
 
         Laad();
-        bezig = false;
     }
 
     private async Task Controleer(Reservekopie kopie)
@@ -195,7 +198,16 @@ else
 
     private async Task Verwijder(Reservekopie kopie)
     {
-        kopieen!.Verwijder(kopie);
+        try
+        {
+            kopieen!.Verwijder(kopie);
+        }
+        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException)
+        {
+            (bericht, fouten) = (null, [$"De reservekopie is niet weggegooid: {fout.Message}"]);
+            return;
+        }
+
         await Audit.Log(await Wie(), AuditActies.ReservekopieVerwijderd, kopie.Bestand);
         Laad();
     }

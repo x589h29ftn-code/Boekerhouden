@@ -46,7 +46,15 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
     private const string Instellingenbestand = "reservekopieen.json";
     private const string Terugzetbestand = "terugzetten.json";
 
+    /// <summary>Een kopie in wording; pas als hij gecontroleerd is, krijgt hij zijn naam (zo blijft er nooit een halve staan).</summary>
+    private const string Bezig = ".bezig";
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    /// <summary>
+    /// Eén tegelijk: de dagelijkse kopie loopt op de achtergrond, terwijl de gebruiker er een maakt of er een weggooit.
+    /// </summary>
+    private static readonly Lock Slot = new();
 
     public string Gegevensmap { get; } = gegevensmap;
 
@@ -92,8 +100,17 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
     /// de oudste eerst. Wat altijd blijft: elke handmatige kopie, de nieuwste kopie van vóór een update, de nieuwste
     /// van vóór een terugzetting en de twee nieuwste dagelijkse. Geeft hoeveel er zijn opgeruimd.
     /// </summary>
+    /// <param name="beschermd">Een kopie die hoe dan ook blijft (de kopie die wordt teruggezet).</param>
     /// <exception cref="OnvoldoendeSchijfruimteException">Ook daarna is er te weinig ruimte.</exception>
-    public int MaakRuimte(long nodig, string waarvoor)
+    public int MaakRuimte(long nodig, string waarvoor, string? beschermd = null)
+    {
+        lock (Slot)
+        {
+            return MaakRuimteZonderSlot(nodig, waarvoor, beschermd);
+        }
+    }
+
+    private int MaakRuimteZonderSlot(long nodig, string waarvoor, string? beschermd)
     {
         var opgeruimd = 0;
         if (Vrij >= nodig)
@@ -105,6 +122,7 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
         var misbaar = lijst.Where(k => k.Soort == Reservekopiesoort.Dagelijks).Skip(2)
             .Concat(lijst.Where(k => k.Soort == Reservekopiesoort.VoorUpdate).Skip(1))
             .Concat(lijst.Where(k => k.Soort == Reservekopiesoort.VoorTerugzetten).Skip(1))
+            .Where(k => !Beschermd(k, beschermd))
             .OrderBy(k => k.Gemaakt)
             .ToList();
         foreach (var kopie in misbaar)
@@ -114,7 +132,8 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
                 break;
             }
 
-            Verwijder(kopie);
+            // Alleen hier: de kopie in de tweede map blijft staan (die staat buiten deze schijf, en is er juist voor).
+            VerwijderZonderSlot(kopie, ookTweedeMap: false);
             opgeruimd++;
         }
 
@@ -148,9 +167,19 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
     /// <summary>
     /// Maakt een reservekopie van de database met de backup van SQLite (een consistent beeld, ook als er een verbinding
     /// open is), controleert hem (integriteit, aantallen) en legt het controlegetal vast. Daarna ook naar de tweede map
-    /// (lukt dat niet, dan staat het in de opmerking) en ruimt oude kopieën op.
+    /// (lukt dat niet, dan staat het in de opmerking) en ruimt oude kopieën op. De kopie krijgt pas zijn naam als hij in
+    /// orde is: gaat er iets mis (of wordt de app halverwege afgesloten), dan staat er geen halve kopie.
     /// </summary>
-    public Reservekopie Maak(Reservekopiesoort soort, string? opmerking = null)
+    /// <param name="beschermd">Een kopie die niet mag worden opgeruimd (de kopie die wordt teruggezet).</param>
+    public Reservekopie Maak(Reservekopiesoort soort, string? opmerking = null, string? beschermd = null)
+    {
+        lock (Slot)
+        {
+            return MaakZonderSlot(soort, opmerking, beschermd);
+        }
+    }
+
+    private Reservekopie MaakZonderSlot(Reservekopiesoort soort, string? opmerking, string? beschermd)
     {
         if (!File.Exists(Database))
         {
@@ -158,59 +187,111 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
         }
 
         Directory.CreateDirectory(Map);
+        RuimRestenOp();
 
         // Eerst ruimte: past de kopie niet, dan gaan oude vanzelf gemaakte kopieën weg; past hij dan nog niet, dan niets doen.
-        var opgeruimd = MaakRuimte(NodigVoorKopie, "een reservekopie");
+        var opgeruimd = MaakRuimteZonderSlot(NodigVoorKopie, "een reservekopie", beschermd);
         if (opgeruimd > 0)
         {
             opmerking = $"{opmerking} {opgeruimd} oude {(opgeruimd == 1 ? "kopie" : "kopieën")} opgeruimd om ruimte te maken.".Trim();
         }
 
-        var moment = tijd.GetLocalNow();
-        var naam = $"administratie-{moment:yyyyMMdd-HHmmss}-{Soortnaam(soort)}.db";
-        for (var i = 2; File.Exists(Path.Combine(Map, naam)); i++)
-        {
-            naam = $"administratie-{moment:yyyyMMdd-HHmmss}-{Soortnaam(soort)}-{i}.db";
-        }
-
+        var naam = Nieuwenaam(Soortnaam(soort));
         var doel = Path.Combine(Map, naam);
+        var wording = doel + Bezig;
         try
         {
-            using var bron = new SqliteConnection($"Data Source={Database};Mode=ReadOnly;Pooling=False");
-            using var kopie = new SqliteConnection($"Data Source={doel};Pooling=False");
-            bron.Open();
-            kopie.Open();
-            Kopieer(bron, kopie);
+            try
+            {
+                using var bron = new SqliteConnection($"Data Source={Database};Mode=ReadOnly;Pooling=False");
+                using var kopie = new SqliteConnection($"Data Source={wording};Pooling=False");
+                bron.Open();
+                kopie.Open();
+                Kopieer(bron, kopie);
 
-            // De database draait in WAL-modus en de kopie erft dat: dan kan een deel nog in een los -wal-bestand staan.
-            // Terug naar een gewoon journaal schrijft alles in het ene bestand, zodat de kopie op zichzelf staat.
-            using var opdracht = kopie.CreateCommand();
-            opdracht.CommandText = "PRAGMA journal_mode = DELETE";
-            opdracht.ExecuteNonQuery();
+                // De database draait in WAL-modus en de kopie erft dat: dan kan een deel nog in een los -wal-bestand staan.
+                // Terug naar een gewoon journaal schrijft alles in het ene bestand, zodat de kopie op zichzelf staat.
+                using var opdracht = kopie.CreateCommand();
+                opdracht.CommandText = "PRAGMA journal_mode = DELETE";
+                opdracht.ExecuteNonQuery();
+            }
+            catch (Exception fout) when (fout is IOException || fout is SqliteException { SqliteErrorCode: 13 or 10 })
+            {
+                // De schijf liep vol (of gaf een schrijffout) tijdens het kopiëren.
+                throw new OnvoldoendeSchijfruimteException(
+                    $"De reservekopie is niet gelukt: de schijf is vol of niet te beschrijven ({fout.Message}). Er is geen kopie gemaakt; maak ruimte vrij en probeer het opnieuw.", fout);
+            }
+
+            VerwijderBijbestanden(wording);
+            var (integer, migratie, boekingen, administraties) = Onderzoek(wording);
+            if (!integer)
+            {
+                throw new InvalidOperationException("De reservekopie is niet in orde (integriteitscontrole); er is niets bewaard.");
+            }
+
+            var reservekopie = new Reservekopie(naam, soort, tijd.GetUtcNow(), new FileInfo(wording).Length, migratie, boekingen, administraties, Controlegetal(wording), opmerking);
+            File.WriteAllText(Path.ChangeExtension(doel, ".json"), JsonSerializer.Serialize(reservekopie, Json));
+            File.Move(wording, doel);
+            reservekopie = NaarTweedeMap(reservekopie);
+            RuimOpZonderSlot(beschermd);
+            return reservekopie;
         }
-        catch (Exception fout) when (fout is IOException || fout is SqliteException { SqliteErrorCode: 13 or 10 })
+        catch
         {
-            // De schijf liep vol (of gaf een schrijffout) tijdens het kopiëren: geen halve kopie laten staan.
+            // Geen halve kopie laten staan, wat er ook misging.
             SqliteConnection.ClearAllPools();
-            File.Delete(doel);
-            VerwijderBijbestanden(doel);
-            throw new OnvoldoendeSchijfruimteException(
-                $"De reservekopie is niet gelukt: de schijf is vol of niet te beschrijven ({fout.Message}). Er is geen kopie gemaakt; maak ruimte vrij en probeer het opnieuw.", fout);
-        }
+            if (!File.Exists(doel))
+            {
+                File.Delete(Path.ChangeExtension(doel, ".json"));
+            }
 
-        VerwijderBijbestanden(doel);
-        var (integer, migratie, boekingen, administraties) = Onderzoek(doel);
-        if (!integer)
+            File.Delete(wording);
+            VerwijderBijbestanden(wording);
+            throw;
+        }
+    }
+
+    /// <summary>Een nieuwe bestandsnaam in de map, met het moment en de soort.</summary>
+    private string Nieuwenaam(string soortnaam)
+    {
+        var moment = tijd.GetLocalNow();
+        var naam = $"administratie-{moment:yyyyMMdd-HHmmss}-{soortnaam}.db";
+        for (var i = 2; File.Exists(Path.Combine(Map, naam)) || File.Exists(Path.Combine(Map, Path.ChangeExtension(naam, ".json"))); i++)
         {
-            File.Delete(doel);
-            throw new InvalidOperationException("De reservekopie is niet in orde (integriteitscontrole); er is niets bewaard.");
+            naam = $"administratie-{moment:yyyyMMdd-HHmmss}-{soortnaam}-{i}.db";
         }
 
-        var reservekopie = new Reservekopie(naam, soort, tijd.GetUtcNow(), new FileInfo(doel).Length, migratie, boekingen, administraties, Controlegetal(doel), opmerking);
-        File.WriteAllText(Path.ChangeExtension(doel, ".json"), JsonSerializer.Serialize(reservekopie, Json));
-        reservekopie = NaarTweedeMap(reservekopie);
-        RuimOp();
-        return reservekopie;
+        return naam;
+    }
+
+    /// <summary>
+    /// Wat een afgebroken kopie achterliet (de app halverwege afgesloten): een kopie in wording, of een kopie zonder
+    /// gegevens (.json). Die tellen nergens mee, maar nemen wel ruimte in.
+    /// </summary>
+    private void RuimRestenOp()
+    {
+        if (!Directory.Exists(Map))
+        {
+            return;
+        }
+
+        foreach (var pad in Directory.EnumerateFiles(Map, "administratie-*"))
+        {
+            var rest = pad.Contains(Bezig, StringComparison.Ordinal)
+                || (pad.EndsWith(".db", StringComparison.Ordinal) && !File.Exists(Path.ChangeExtension(pad, ".json")));
+            if (rest)
+            {
+                try
+                {
+                    File.Delete(pad);
+                    VerwijderBijbestanden(pad);
+                }
+                catch (Exception fout) when (fout is IOException or UnauthorizedAccessException)
+                {
+                    // Nog open (bijv. door een virusscanner): de volgende keer.
+                }
+            }
+        }
     }
 
     private Reservekopie NaarTweedeMap(Reservekopie kopie)
@@ -277,17 +358,61 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
             return $"Reservekopie {kopie.Bestand} is na het maken veranderd of beschadigd (het controlegetal klopt niet).";
         }
 
-        return Onderzoek(pad).Integer ? null : $"Reservekopie {kopie.Bestand} is beschadigd (integriteitscontrole).";
+        try
+        {
+            return Onderzoek(pad).Integer ? null : $"Reservekopie {kopie.Bestand} is beschadigd (integriteitscontrole).";
+        }
+        catch (SqliteException fout)
+        {
+            return $"Reservekopie {kopie.Bestand} is beschadigd ({fout.Message}).";
+        }
     }
 
-    /// <summary>Gooit een reservekopie weg (alleen handmatige; de rest ruimt het pakket zelf op).</summary>
+    /// <summary>
+    /// Gooit een reservekopie weg (alleen handmatige; de rest ruimt het pakket zelf op), ook die in de tweede map: die
+    /// alleen als hij daar hetzelfde controlegetal heeft (een andere pc kan dezelfde map gebruiken).
+    /// </summary>
     public void Verwijder(Reservekopie kopie)
+    {
+        lock (Slot)
+        {
+            VerwijderZonderSlot(kopie, ookTweedeMap: true);
+        }
+    }
+
+    private void VerwijderZonderSlot(Reservekopie kopie, bool ookTweedeMap)
     {
         ArgumentNullException.ThrowIfNull(kopie);
         var pad = Path.Combine(Map, Path.GetFileName(kopie.Bestand));
         File.Delete(pad);
         File.Delete(Path.ChangeExtension(pad, ".json"));
         VerwijderBijbestanden(pad);
+        if (ookTweedeMap && TweedeMap is { } tweede)
+        {
+            VerwijderUitTweedeMap(tweede, kopie);
+        }
+    }
+
+    private static void VerwijderUitTweedeMap(string tweede, Reservekopie kopie)
+    {
+        try
+        {
+            var pad = Path.Combine(tweede, Path.GetFileName(kopie.Bestand));
+            var json = Path.ChangeExtension(pad, ".json");
+            if (!File.Exists(json)
+                || JsonSerializer.Deserialize<Reservekopie>(File.ReadAllText(json)) is not { } daar
+                || !string.Equals(daar.Sha256, kopie.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            File.Delete(pad);
+            File.Delete(json);
+        }
+        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or JsonException)
+        {
+            // Niet bereikbaar (bijv. een netwerkschijf die er nu niet is): dan blijft hij daar staan.
+        }
     }
 
     /// <summary>Losse -wal-, -shm- en -journal-bestanden naast een kopie (van een kopie die nog in WAL-modus stond).</summary>
@@ -305,7 +430,16 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
     /// </summary>
     public void RuimOp()
     {
-        var lijst = Lijst();
+        lock (Slot)
+        {
+            RuimOpZonderSlot(null);
+        }
+    }
+
+    private void RuimOpZonderSlot(string? beschermd)
+    {
+        RuimRestenOp();
+        var lijst = Lijst().Where(k => !Beschermd(k, beschermd)).ToList();
         var weg = new List<Reservekopie>();
         weg.AddRange(lijst.Where(k => k.Soort == Reservekopiesoort.VoorUpdate).Skip(5));
         weg.AddRange(lijst.Where(k => k.Soort == Reservekopiesoort.VoorTerugzetten).Skip(3));
@@ -314,9 +448,12 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
         weg.AddRange(dagelijks.Skip(14).Where(k => !maandelijks.Contains(k)));
         foreach (var kopie in weg)
         {
-            Verwijder(kopie);
+            VerwijderZonderSlot(kopie, ookTweedeMap: true);
         }
     }
+
+    private static bool Beschermd(Reservekopie kopie, string? beschermd) =>
+        beschermd is not null && string.Equals(Path.GetFileName(kopie.Bestand), Path.GetFileName(beschermd), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Is er de afgelopen 20 uur al een dagelijkse (of andere) kopie gemaakt?</summary>
     public bool DagelijkseNodig() =>
@@ -342,37 +479,121 @@ public sealed class Reservekopieen(string gegevensmap, TimeProvider tijd)
 
     /// <summary>
     /// Bij het starten, vóór de database opengaat: staat er een reservekopie klaar, dan eerst een kopie van de huidige
-    /// gegevens (<see cref="Reservekopiesoort.VoorTerugzetten"/>), daarna de reservekopie terug. Klopt de reservekopie niet
-    /// meer, dan blijft alles zoals het was. Geeft wat er gebeurde, of leeg als er niets klaarstond.
+    /// gegevens (<see cref="Reservekopiesoort.VoorTerugzetten"/>), daarna de reservekopie terug. De klaargezette kopie
+    /// wordt daarbij nooit opgeruimd. Zijn de huidige gegevens beschadigd (dan lukt een gewone kopie niet), dan gaan ze
+    /// als ruwe kopie opzij en wordt toch teruggezet: juist dan is terugzetten nodig. Klopt de reservekopie niet meer,
+    /// of lukt het terugzetten niet, dan blijft alles zoals het was. Geeft wat er gebeurde, of leeg als er niets klaarstond.
     /// </summary>
     public string? VoerGeplandTerugzettenUit()
     {
-        if (GeplandTerugzetten is not { } kopie)
+        Reservekopie? kopie;
+        try
+        {
+            kopie = GeplandTerugzetten;
+        }
+        catch (JsonException)
+        {
+            AnnuleerTerugzetten();
+            return "Niet teruggezet: de klaargezette reservekopie is niet te lezen.";
+        }
+
+        if (kopie is null)
         {
             return null;
         }
 
+        // Eerst weg: wat er ook gebeurt, bij de volgende start niet nog eens (geen lus van mislukte starts).
         AnnuleerTerugzetten();
-        if (Controleer(kopie) is { } fout)
+        lock (Slot)
         {
-            return $"Niet teruggezet: {fout}";
-        }
+            if (Controleer(kopie) is { } fout)
+            {
+                return $"Niet teruggezet: {fout}";
+            }
 
-        if (File.Exists(Database))
-        {
+            Ruwekopie? ruw = null;
+            if (File.Exists(Database))
+            {
+                try
+                {
+                    MaakZonderSlot(Reservekopiesoort.VoorTerugzetten, $"vóór het terugzetten van {kopie.Bestand}", beschermd: kopie.Bestand);
+                }
+                catch (OnvoldoendeSchijfruimteException ruimte)
+                {
+                    // Zonder kopie van de huidige gegevens zetten we niets terug.
+                    return $"Niet teruggezet: {ruimte.Message}";
+                }
+                catch (Exception beschadigd) when (beschadigd is SqliteException or InvalidOperationException)
+                {
+                    ruw = ZetOpzij(kopie.Bestand, beschadigd);
+                }
+            }
+
+            var pad = Path.Combine(Map, kopie.Bestand);
             try
             {
-                Maak(Reservekopiesoort.VoorTerugzetten, $"vóór het terugzetten van {kopie.Bestand}");
+                if (!File.Exists(pad))
+                {
+                    throw new FileNotFoundException($"Reservekopie {kopie.Bestand} bestaat niet meer.");
+                }
+
+                ZetBestandTerug(pad);
             }
-            catch (OnvoldoendeSchijfruimteException ruimte)
+            catch (Exception mislukt) when (mislukt is SqliteException or IOException or UnauthorizedAccessException)
             {
-                // Zonder kopie van de huidige gegevens zetten we niets terug.
-                return $"Niet teruggezet: {ruimte.Message}";
+                ruw?.ZetTerug();
+                return $"Niet teruggezet: {mislukt.Message}";
+            }
+
+            return $"Reservekopie van {kopie.Gemaakt.ToLocalTime():dd-MM-yyyy HH:mm} ({kopie.Bestand}) is teruggezet."
+                + (ruw is null ? null : $" De beschadigde gegevens van daarvoor staan apart als {ruw.Bestand}.");
+        }
+    }
+
+    /// <summary>De gegevens zoals ze op schijf stonden, opzij gezet (verplaatst, dus zonder extra ruimte).</summary>
+    private sealed record Ruwekopie(string Database, string Bestand, string Pad)
+    {
+        /// <summary>Terug waar ze stonden (het terugzetten lukte niet).</summary>
+        public void ZetTerug()
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(Database);
+            foreach (var achtervoegsel in new[] { "", "-wal", "-shm" })
+            {
+                if (File.Exists(Pad + achtervoegsel))
+                {
+                    File.Move(Pad + achtervoegsel, Database + achtervoegsel, overwrite: true);
+                }
+            }
+
+            File.Delete(Path.ChangeExtension(Pad, ".json"));
+        }
+    }
+
+    /// <summary>
+    /// De huidige gegevens zijn zo beschadigd dat er geen gewone kopie van te maken is: verplaats het bestand (met het
+    /// logbestand ernaast) naar de reservekopieën, als <see cref="Reservekopiesoort.VoorTerugzetten"/> met een opmerking.
+    /// </summary>
+    private Ruwekopie ZetOpzij(string terugTeZetten, Exception oorzaak)
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.CreateDirectory(Map);
+        var naam = Nieuwenaam("voor-terugzetten-beschadigd");
+        var pad = Path.Combine(Map, naam);
+        var grootte = new FileInfo(Database).Length;
+        var controlegetal = Controlegetal(Database);
+        foreach (var achtervoegsel in new[] { "", "-wal", "-shm" })
+        {
+            if (File.Exists(Database + achtervoegsel))
+            {
+                File.Move(Database + achtervoegsel, pad + achtervoegsel);
             }
         }
 
-        ZetBestandTerug(Path.Combine(Map, kopie.Bestand));
-        return $"Reservekopie van {kopie.Gemaakt.ToLocalTime():dd-MM-yyyy HH:mm} ({kopie.Bestand}) is teruggezet.";
+        var gegevens = new Reservekopie(naam, Reservekopiesoort.VoorTerugzetten, tijd.GetUtcNow(), grootte, null, 0, 0, controlegetal,
+            $"Beschadigd, ruwe kopie vóór het terugzetten van {terugTeZetten} ({oorzaak.Message}).");
+        File.WriteAllText(Path.ChangeExtension(pad, ".json"), JsonSerializer.Serialize(gegevens, Json));
+        return new Ruwekopie(Database, naam, pad);
     }
 
     /// <summary>Zet een kopie over de database (met de SQLite-backup, dus ook de -wal en -shm kloppen daarna).</summary>

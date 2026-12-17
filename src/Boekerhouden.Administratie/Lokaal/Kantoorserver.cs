@@ -70,6 +70,7 @@ public static class Kantoorserver
 
             // Reservekopieën en de werkwijze van deze pc, zoals in de Windows-app alleen.
             builder.Services.AddSingleton(sp => new Reservekopieen(map, sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton<Dagelijksekopie>();
             builder.Services.AddSingleton(sp => new Werkwijzebeheer(map, sp.GetService<IHerstart>()));
         }
 
