@@ -13,6 +13,9 @@ public static class AdministratieClaims
     public const string MoetWachtwoordWijzigen = "moet_wachtwoord_wijzigen";
     public const string TweestapAan = "tweestap_aan";
 
+    /// <summary>Op de kantoorserver: de vingerafdruk van de werkplek waarmee deze sessie inlogde (<see cref="ApparaatDienst.HoortBijWerkplek"/>).</summary>
+    public const string Werkplek = "werkplek";
+
     public static string WeergaveNaam(this ClaimsPrincipal gebruiker)
     {
         ArgumentNullException.ThrowIfNull(gebruiker);

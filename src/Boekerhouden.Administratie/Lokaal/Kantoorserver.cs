@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Boekerhouden.Administratie.Data;
@@ -181,12 +182,14 @@ public static class Kantoorserver
                 // Geen geldige handtekening: geweigerd, hieronder.
             }
 
-            if (await apparaten.Verifieer(uitdaging, bytes) is not { } gebruiker)
+            if (await apparaten.Verifieer(uitdaging, bytes) is not { } binnen)
             {
                 return Results.LocalRedirect(GeenWerkplek);
             }
 
-            await signIn.SignInAsync(gebruiker, isPersistent: false, authenticationMethod: "werkplek");
+            // De sessie draagt de werkplek mee: ontkoppelen of aan een ander koppelen beëindigt hem (ApparaatDienst.HoortBijWerkplek).
+            await signIn.SignInWithClaimsAsync(binnen.Gebruiker, isPersistent: false,
+                [new Claim(ClaimTypes.AuthenticationMethod, "werkplek"), new Claim(Identiteit.AdministratieClaims.Werkplek, binnen.Werkplek)]);
             return Results.LocalRedirect("/");
         }).AllowAnonymous();
     }

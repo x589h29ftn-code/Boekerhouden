@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Boekerhouden.Administratie.Data;
+using Boekerhouden.Administratie.Identiteit;
 using Microsoft.EntityFrameworkCore;
 
 namespace Boekerhouden.Administratie.Diensten;
@@ -21,6 +23,9 @@ public enum Werkplekstand
 
 /// <summary>Het antwoord op een aanmelding: de stand, de controlecode en (als de werkplek gekoppeld is) een uitdaging om te ondertekenen.</summary>
 public sealed record Werkplekantwoord(Werkplekstand Stand, string Code, string? Uitdaging = null);
+
+/// <summary>Wie er binnenkomt met een ondertekende uitdaging, en met welke werkplek (de vingerafdruk van zijn sleutel).</summary>
+public sealed record Werkplekinlog(Gebruiker Gebruiker, string Werkplek);
 
 /// <summary>Een werkplek in de lijst van de beheerder; <paramref name="KantoorPc"/> = de werkplek van de kantoor-pc zelf.</summary>
 public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer, string Code, DateTimeOffset AangevraagdOp, Guid? GebruikerId, string? Gebruiker, DateTimeOffset? LaatstGezien, bool KantoorPc);
@@ -125,9 +130,10 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
     /// <summary>
     /// Controleert de ondertekende uitdaging en geeft de gebruiker van de werkplek; leeg als de uitdaging niet (meer)
-    /// geldt, de handtekening niet klopt of de gebruiker niet actief is. Een uitdaging werkt één keer.
+    /// geldt, de handtekening niet klopt of de gebruiker niet actief is. Een uitdaging werkt één keer. De sessie die
+    /// hiermee begint, draagt de werkplek mee (<see cref="HoortBijWerkplek"/>).
     /// </summary>
-    public async Task<Gebruiker?> Verifieer(string? uitdaging, byte[]? handtekening)
+    public async Task<Werkplekinlog?> Verifieer(string? uitdaging, byte[]? handtekening)
     {
         if (uitdaging is null || handtekening is null || !uitdagingen.TryRemove(uitdaging, out var bekend) || bekend.Tot < tijd.GetUtcNow())
         {
@@ -135,9 +141,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         await using var db = await dbFactory.CreateDbContextAsync();
-        // De werkplek en zijn gebruiker in één opvraging: wordt de werkplek op dit moment ontkoppeld of aan een ander
-        // gekoppeld, dan hoort het stempel van de gebruiker bij de koppeling die hier gelezen is, en vervalt de sessie
-        // daarmee (zie VernieuwStempel).
+        // De werkplek en zijn gebruiker in één opvraging. Wordt de werkplek intussen ontkoppeld of aan een ander
+        // gekoppeld, dan vervalt de sessie bij de eerste controle (HoortBijWerkplek).
         var gekoppeld = await (from a in db.Apparaten
                                join g in db.Users on a.GebruikerId equals (Guid?)g.Id
                                where a.Vingerafdruk == bekend.Vingerafdruk
@@ -169,7 +174,27 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         apparaat.LaatstGezien = tijd.GetUtcNow();
         await db.SaveChangesAsync();
         await audit.Log(new Uitvoerder(gebruiker.Id, gebruiker.Naam), AuditActies.IngelogdMetWerkplek, $"{apparaat.WindowsNaam} op {apparaat.Computer}");
-        return gebruiker;
+        return new(gebruiker, apparaat.Vingerafdruk);
+    }
+
+    /// <summary>
+    /// Hoort deze sessie nog bij een gekoppelde werkplek? Op de kantoorserver logt elke sessie in met een werkplek en
+    /// draagt hij die mee (<see cref="AdministratieClaims.Werkplek"/>); hij blijft geldig zolang die werkplek aan
+    /// dezelfde gebruiker gekoppeld is. Ontkoppelen of aan een ander koppelen beëindigt zo de sessie van die werkplek,
+    /// ook een open venster, bij de controle van elke minuut (het cookie en het scherm); de andere werkplekken van de
+    /// gebruiker werken gewoon door. Een sessie zonder werkplek hoort niet op de kantoorserver; elders (de webapp met
+    /// wachtwoorden) zijn er geen werkplekken.
+    /// </summary>
+    public async Task<bool> HoortBijWerkplek(ClaimsPrincipal sessie, Guid gebruiker)
+    {
+        ArgumentNullException.ThrowIfNull(sessie);
+        if (sessie.FindFirstValue(AdministratieClaims.Werkplek) is not { } werkplek)
+        {
+            return !omgeving.Kantoorserver;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.Apparaten.AnyAsync(a => a.Vingerafdruk == werkplek && a.GebruikerId == gebruiker);
     }
 
     /// <summary>Alle werkplekken: eerst die wachten, dan de gekoppelde.</summary>
@@ -185,8 +210,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
     /// <summary>
     /// De beheerder koppelt een werkplek aan een gebruiker (of aan een andere gebruiker). Was hij al aan een ander
-    /// gekoppeld, dan vervalt de lopende sessie van die ander (<see cref="VernieuwStempel"/>). De werkplek van de
-    /// kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
+    /// gekoppeld, dan vervalt de lopende sessie van die ander op deze werkplek (<see cref="HoortBijWerkplek"/>). De
+    /// werkplek van de kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
     /// </summary>
     public async Task<Uitkomst> Koppel(Uitvoerder wie, Guid apparaat, Guid gebruiker)
     {
@@ -212,11 +237,6 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
             return Uitkomst.Mislukt("Kies een actieve gebruiker.");
         }
 
-        if (rij.GebruikerId is { } vorige && vorige != gebruiker)
-        {
-            await VernieuwStempel(db, vorige);
-        }
-
         (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor) = (gebruiker, tijd.GetUtcNow(), wie.Naam);
         await db.SaveChangesAsync();
         await audit.Log(wie, AuditActies.WerkplekGekoppeld, $"{rij.WindowsNaam} op {rij.Computer}", $"aan {persoon.Naam}; code {Code(rij.Sleutel)}");
@@ -225,7 +245,7 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
     /// <summary>
     /// Een werkplek weghalen: een aanmelding afwijzen, of een gekoppelde werkplek de toegang ontnemen. Dat laatste
-    /// beëindigt ook de lopende sessie (<see cref="VernieuwStempel"/>): een open venster op die werkplek werkt niet door.
+    /// beëindigt ook de lopende sessie (<see cref="HoortBijWerkplek"/>): een open venster op die werkplek werkt niet door.
     /// De werkplek van de kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
     /// </summary>
     public async Task<Uitkomst> Verwijder(Uitvoerder wie, Guid apparaat)
@@ -248,11 +268,6 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         db.Apparaten.Remove(rij);
-        if (rij.GebruikerId is { } gebruiker)
-        {
-            await VernieuwStempel(db, gebruiker);
-        }
-
         await db.SaveChangesAsync();
         await audit.Log(wie, AuditActies.WerkplekVerwijderd, $"{rij.WindowsNaam} op {rij.Computer}");
         return Uitkomst.Gelukt;
@@ -276,33 +291,11 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
         if (rij.GebruikerId != gebruiker)
         {
-            if (rij.GebruikerId is { } vorige)
-            {
-                await VernieuwStempel(db, vorige);
-            }
-
             (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor) = (gebruiker, tijd.GetUtcNow(), "deze pc");
         }
 
         (rij.WindowsNaam, rij.Computer) = (Kort(windowsNaam, 100), Kort(computer, 100));
         await db.SaveChangesAsync();
-    }
-
-    /// <summary>
-    /// Een nieuw beveiligingsstempel voor de vorige gebruiker van een werkplek. Een sessie draagt het stempel van het
-    /// moment van inloggen; de controle van elke minuut (het cookie en een open venster) keurt hem daarna af, zodat de
-    /// werkplek niet onder die naam doorwerkt. Zijn andere werkplekken loggen vanzelf opnieuw in met hun sleutel. Het
-    /// stempel wordt in één keer met de wijziging van de werkplek opgeslagen: het een gebeurt niet zonder het ander.
-    /// </summary>
-    private static async Task VernieuwStempel(AdministratieDbContext db, Guid gebruiker)
-    {
-        if (await db.Users.FirstOrDefaultAsync(g => g.Id == gebruiker) is { } persoon)
-        {
-            // Zoals UserManager.UpdateSecurityStampAsync: ook een nieuw ConcurrencyStamp, zodat een gelijktijdige
-            // wijziging van de gebruiker (met het oude) dit stempel niet ongemerkt overschrijft.
-            persoon.SecurityStamp = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
-            persoon.ConcurrencyStamp = Guid.NewGuid().ToString();
-        }
     }
 
     /// <summary>

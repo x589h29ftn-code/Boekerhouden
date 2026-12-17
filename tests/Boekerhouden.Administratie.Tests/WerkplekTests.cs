@@ -37,7 +37,8 @@ public sealed class KantoorserverFixture : AdministratieFixture
     protected override void Diensten(IServiceCollection diensten)
     {
         base.Diensten(diensten);
-        // Het stempel bij elk verzoek controleren (in de app: elke minuut), zodat een test meteen ziet of een sessie vervalt.
+        // Het cookie (stempel en werkplek) bij elk verzoek controleren en verversen (in de app: elke minuut), zodat een
+        // test meteen ziet of een sessie vervalt.
         diensten.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
     }
 }
@@ -91,12 +92,21 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         return false;
     }
 
-    /// <summary>De sessie van een gebruiker zoals een open venster hem na het inloggen heeft (met het stempel van dat moment).</summary>
-    private async Task<ClaimsPrincipal> Sessie(Guid gebruiker)
+    /// <summary>
+    /// De sessie van een gebruiker zoals een open venster hem na het inloggen met deze werkplek heeft (met het stempel
+    /// van dat moment); zonder werkplek zoals na inloggen met een wachtwoord.
+    /// </summary>
+    private async Task<ClaimsPrincipal> Sessie(Guid gebruiker, Werkpleksleutel? werkplek)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var persoon = await scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>().FindByIdAsync(gebruiker.ToString());
-        return await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<Gebruiker>>().CreateAsync(persoon!);
+        var sessie = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<Gebruiker>>().CreateAsync(persoon!);
+        if (werkplek is not null)
+        {
+            ((ClaimsIdentity)sessie.Identity!).AddClaim(new Claim(AdministratieClaims.Werkplek, ApparaatDienst.Vingerafdruk(werkplek.Publiek)));
+        }
+
+        return sessie;
     }
 
     /// <summary>Houdt een open venster met deze sessie stand bij de controle van elke minuut?</summary>
@@ -139,6 +149,10 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         var start = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, start.StatusCode);
         Assert.Contains("Piet Jansen", await start.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // Het cookie wordt bij de controle ververst en houdt daarbij de werkplek: de sessie blijft binnen.
+        Assert.True(await KomtBinnen(client));
+        Assert.True(await KomtBinnen(client));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/a/{administratie}")).StatusCode);
 
         // Geen beheerder: het beheer van gebruikers blijft dicht; pagina's rond wachtwoorden bestaan niet.
@@ -165,7 +179,8 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
 
         // De eigen sleutel: goed, maar maar één keer.
         uitdaging = (await apparaten.Meld(sleutel.Publiek, "kees", "PC-03")).Uitdaging!;
-        Assert.Equal("Kees de Boer", (await apparaten.Verifieer(uitdaging, sleutel.Teken(uitdaging)))!.Naam);
+        var binnen = await apparaten.Verifieer(uitdaging, sleutel.Teken(uitdaging));
+        Assert.Equal(("Kees de Boer", ApparaatDienst.Vingerafdruk(sleutel.Publiek)), (binnen!.Gebruiker.Naam, binnen.Werkplek));
         Assert.Null(await apparaten.Verifieer(uitdaging, sleutel.Teken(uitdaging)));
 
         // Verzonnen uitdaging, lege handtekening, een sleutel die geen sleutel is.
@@ -208,7 +223,7 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
     }
 
     [Fact]
-    public async Task Ontkoppelen_beeindigt_de_lopende_sessie_van_de_werkplek()
+    public async Task Ontkoppelen_beeindigt_de_lopende_sessie_van_de_werkplek_en_niet_die_van_een_andere()
     {
         var beheerder = await app.Beheerder();
         var apparaten = app.Dienst<ApparaatDienst>();
@@ -223,10 +238,11 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
             Assert.True((await apparaten.Koppel(beheerder, (await apparaten.Lijst()).Single(a => a.Computer == computer).Id, lisa)).IsGelukt);
         }
 
-        // Lisa werkt op twee werkplekken; het venster op de pc staat open.
+        // Lisa werkt op twee werkplekken; op beide staat een venster open.
         await LogIn(client, sleutel, "lisa", "PC-05");
         await LogIn(tweede, laptop, "lisa", "LAPTOP-05");
-        var venster = await Sessie(lisa);
+        var venster = await Sessie(lisa, sleutel);
+        var opLaptop = await Sessie(lisa, laptop);
         Assert.True(await KomtBinnen(client));
         Assert.True(await Geldig(venster));
 
@@ -243,40 +259,52 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         Assert.Equal("Wacht", (await Meld(client, sleutel, "lisa", "PC-05")).Stand);
         Assert.False(await KomtBinnen(client));
 
-        // De laptop is ook uitgelogd (hetzelfde stempel), maar komt met zijn eigen sleutel meteen weer binnen.
-        Assert.False(await KomtBinnen(tweede));
-        await LogIn(tweede, laptop, "lisa", "LAPTOP-05");
+        // De laptop werkt gewoon door, zonder opnieuw in te loggen: wat Lisa daar invult, blijft staan.
         Assert.True(await KomtBinnen(tweede));
-        Assert.True(await Geldig(await Sessie(lisa)));
+        Assert.True(await Geldig(opLaptop));
+
+        // Een sessie zonder werkplek (zoals na inloggen met een wachtwoord) hoort niet op de kantoorserver.
+        Assert.False(await Geldig(await Sessie(lisa, null)));
     }
 
     [Fact]
-    public async Task Een_werkplek_aan_een_ander_koppelen_logt_de_vorige_gebruiker_uit()
+    public async Task Een_werkplek_aan_een_ander_koppelen_logt_de_vorige_gebruiker_daar_uit()
     {
         var beheerder = await app.Beheerder();
         var apparaten = app.Dienst<ApparaatDienst>();
         using var client = NieuweClient();
+        using var opPc08 = NieuweClient();
         using var sleutel = Werkpleksleutel.Nieuw();
-        await apparaten.Meld(sleutel.Publiek, "balie", "PC-06");
-        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-06");
+        using var pc08 = Werkpleksleutel.Nieuw();
         var mark = await Gebruiker("Mark Bos");
         var sanne = await Gebruiker("Sanne Bos");
-        Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, mark)).IsGelukt);
+        foreach (var (s, naam, computer) in new[] { (sleutel, "balie", "PC-06"), (pc08, "mark", "PC-08") })
+        {
+            await apparaten.Meld(s.Publiek, naam, computer);
+            Assert.True((await apparaten.Koppel(beheerder, (await apparaten.Lijst()).Single(a => a.Computer == computer).Id, mark)).IsGelukt);
+        }
+
+        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-06");
         await LogIn(client, sleutel, "balie", "PC-06");
-        var vanMark = await Sessie(mark);
+        await LogIn(opPc08, pc08, "mark", "PC-08");
+        var vanMark = await Sessie(mark, sleutel);
         Assert.True(await Geldig(vanMark));
 
-        // Aan Sanne gekoppeld: de pc werkt niet als Mark door; opnieuw inloggen opent hem als Sanne.
+        // Aan Sanne gekoppeld: de pc werkt niet als Mark door; opnieuw inloggen opent hem als Sanne. Mark werkt op zijn
+        // eigen pc gewoon door.
         Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, sanne)).IsGelukt);
         Assert.False(await Geldig(vanMark));
         Assert.False(await KomtBinnen(client));
+        Assert.True(await KomtBinnen(opPc08));
+        Assert.True(await Geldig(await Sessie(mark, pc08)));
         await LogIn(client, sleutel, "balie", "PC-06");
         var start = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, start.StatusCode);
         Assert.Contains("Sanne Bos", await start.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         // Zo ook als de Windows-app hem bij de start als eigen werkplek van de kantoor-pc aan zijn gebruiker koppelt.
-        var vanSanne = await Sessie(sanne);
+        var vanSanne = await Sessie(sanne, sleutel);
+        Assert.True(await Geldig(vanSanne));
         await apparaten.ZorgEigen(sleutel.Publiek, beheerder.Id!.Value, "balie", "PC-06");
         Assert.False(await Geldig(vanSanne));
         Assert.False(await KomtBinnen(client));

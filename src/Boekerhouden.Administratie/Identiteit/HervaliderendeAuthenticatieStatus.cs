@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Boekerhouden.Administratie.Data;
+using Boekerhouden.Administratie.Diensten;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Identity;
@@ -9,13 +10,14 @@ namespace Boekerhouden.Administratie.Identiteit;
 
 /// <summary>
 /// Controleert elke minuut of de ingelogde gebruiker nog geldig is (security stamp). Wordt een gebruiker
-/// gedeactiveerd, krijgt hij andere rollen of een nieuw wachtwoord, of wordt zijn werkplek ontkoppeld, dan wordt een
-/// open scherm uitgelogd.
+/// gedeactiveerd, krijgt hij andere rollen of een nieuw wachtwoord, dan wordt een open scherm uitgelogd. Op de
+/// kantoorserver ook als de werkplek van de sessie ontkoppeld of aan een ander gekoppeld is.
 /// </summary>
 public sealed class HervaliderendeAuthenticatieStatus(
         ILoggerFactory loggerFactory,
         IServiceScopeFactory scopeFactory,
-        IOptions<IdentityOptions> options)
+        IOptions<IdentityOptions> options,
+        ApparaatDienst apparaten)
     : RevalidatingServerAuthenticationStateProvider(loggerFactory)
 {
     protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
@@ -26,7 +28,10 @@ public sealed class HervaliderendeAuthenticatieStatus(
         return IsGeldig(authenticationState.User);
     }
 
-    /// <summary>Is de gebruiker van deze sessie nog actief, met hetzelfde stempel als bij het inloggen?</summary>
+    /// <summary>
+    /// Is de gebruiker van deze sessie nog actief, met hetzelfde stempel als bij het inloggen, en (op de kantoorserver)
+    /// nog gekoppeld aan de werkplek van de sessie (<see cref="ApparaatDienst.HoortBijWerkplek"/>)?
+    /// </summary>
     internal async Task<bool> IsGeldig(ClaimsPrincipal sessie)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -38,6 +43,6 @@ public sealed class HervaliderendeAuthenticatieStatus(
         }
 
         var stempel = sessie.FindFirstValue(options.Value.ClaimsIdentity.SecurityStampClaimType);
-        return stempel == await users.GetSecurityStampAsync(gebruiker);
+        return stempel == await users.GetSecurityStampAsync(gebruiker) && await apparaten.HoortBijWerkplek(sessie, gebruiker.Id);
     }
 }

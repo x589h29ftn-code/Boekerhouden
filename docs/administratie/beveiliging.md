@@ -393,22 +393,26 @@ het moment waarop een klant of accountant erom vraagt.
       na 14 dagen. Tweestap voor de beheerder (B1) geldt hier niet: de beheerder is de gebruiker van de kantoor-pc en
       komt alleen daar binnen, met de sleutel van die pc.
     - **Toegang.** Ongewijzigd: per administratie een lidmaatschap met een rol (`Toegang`); de beheerder zet dat per
-      gebruiker (*Gebruikers en toegang*). Een gebruiker uitzetten, of een werkplek ontkoppelen of aan een ander
-      koppelen, werkt direct voor nieuwe aanmeldingen en geeft de (vorige) gebruiker een nieuw beveiligingsstempel
-      (`ApparaatDienst.VernieuwStempel`, in één keer met de wijziging van de werkplek opgeslagen): lopende sessies,
-      ook een open venster, vervallen bij de eerstvolgende controle van het stempel (binnen een minuut). Zijn andere
-      werkplekken loggen daarna vanzelf opnieuw in met hun sleutel. De werkplek van de kantoor-pc zelf (het venster
-      van de server; de app geeft zijn vingerafdruk mee als `Kantoorserver:EigenWerkplek`) is niet te ontkoppelen of
-      aan een ander te koppelen: de app koppelt hem bij elke start aan de gebruiker van die pc, en anders sloot de
-      beheerder zichzelf buiten tot een herstart, die ook de andere pc's stopt. In de lijst staat hij als *kantoor-pc*.
+      gebruiker (*Gebruikers en toegang*). Een gebruiker uitzetten werkt direct voor nieuwe aanmeldingen; zijn lopende
+      sessies vervallen bij de eerstvolgende controle van het beveiligingsstempel (binnen een minuut). Een sessie op de
+      kantoorserver hoort bij de werkplek waarmee hij inlogde: het cookie draagt de vingerafdruk van die werkplek (claim
+      `werkplek`, ook als het cookie ververst wordt), en bij dezelfde controle (het cookie in `Stempelcontrole`, een
+      open scherm in `HervaliderendeAuthenticatieStatus`) moet die werkplek nog aan dezelfde gebruiker gekoppeld zijn
+      (`ApparaatDienst.HoortBijWerkplek`); een sessie zonder werkplek komt er niet binnen. Een werkplek ontkoppelen of
+      aan een ander koppelen beëindigt zo binnen een minuut de sessie op die werkplek, ook een open venster: dat meldt
+      zich opnieuw en wacht dan op de beheerder, of logt in als de nieuwe gebruiker. De andere werkplekken van de vorige
+      gebruiker werken gewoon door, zonder dat er invoer verloren gaat. De werkplek van de kantoor-pc zelf (het venster
+      van de server; de app geeft zijn vingerafdruk mee als `Kantoorserver:EigenWerkplek`) is niet te ontkoppelen of aan
+      een ander te koppelen: de app koppelt hem bij elke start aan de gebruiker van die pc, en anders sloot de beheerder
+      zichzelf buiten tot een herstart, die ook de andere pc's stopt. In de lijst staat hij als *kantoor-pc*.
     - **Wat blijft zoals in de Windows-app alleen**: geen virusscan door het pakket (bestanden van de eigen
       medewerkers; de virusscanner van Windows), updates en reservekopieën op de kantoor-pc (vóór de server start),
       documentmap, tekstherkenning en PDF op de kantoor-pc. De kantoor-pc moet aan staan met de app open.
     - **Niet hiervoor bedoeld**: toegang van buiten kantoor (thuis, klanten). Zet de poort niet open naar internet;
       daarvoor is de gehoste server met wachtwoord en tweestap (§4.11).
-    Getest: `WerkplekTests` (melden, koppelen, inloggen, ontkoppelen met een lopende sessie, en wat niet mag) en
-    `KantoorserverProcesTests` (de echte server als proces, met het vastgelegde certificaat); de CI start de
-    Windows-app ook als kantoorserver.
+    Getest: `WerkplekTests` (melden, koppelen, inloggen, ontkoppelen met een lopende sessie terwijl een andere werkplek
+    doorwerkt, de werkplek van de kantoor-pc, en wat niet mag) en `KantoorserverProcesTests` (de echte server als
+    proces, met het vastgelegde certificaat); de CI start de Windows-app ook als kantoorserver.
 
 Bekende beperking: de databaserol van de app is eigenaar van de tabellen en kan de triggers dus uitschakelen. De
 hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eigenaarschap) volgen vóór F2.
