@@ -33,6 +33,7 @@ public sealed record Eigengegevens(string Naam, string? KvkNummer, string? BtwNu
 /// loonjournaal naar het memoriaal (daar worden de rekeningen gekoppeld), een factuur waar het eigen IBAN of KvK-nummer
 /// op staat (of een e-factuur met de eigen onderneming als leverancier) naar verkoop, en de rest naar inkoop. Een PDF
 /// wordt pas geopend na de virusscan (besluit B3); zonder schone scan gaat hij naar inkoop, die hem in quarantaine zet.
+/// Een auditfile wordt niet ingelezen: die wordt een nieuwe administratie.
 /// </summary>
 public sealed class InleesDienst(
     Toegang toegang,
@@ -61,6 +62,13 @@ public sealed class InleesDienst(
             var a = await db.Administraties.AsNoTracking().SingleAsync(x => x.Id == administratie, annulering);
             var bankIbans = await db.Dagboeken.Where(d => d.Iban != null).Select(d => d.Iban!).ToListAsync(annulering);
             eigen = new Eigengegevens(a.Naam, a.KvkNummer, a.BtwNummer, [.. a.Ibans, .. bankIbans]);
+        }
+
+        // Een auditfile is een hele administratie (rekeningschema, relaties, boekingen), mogelijk van een andere
+        // onderneming: die hoort niet als document in inkoop, maar wordt een nieuwe administratie.
+        if (IsAuditfile(naam, inhoud))
+        {
+            return new(naam, Inleessoort.Inkoop, false, $"{naam}: {Auditfilemelding}");
         }
 
         var soort = Herken(naam, inhoud, eigen, await MagOpenen(inhoud, naam, annulering) ? PdfTekst.Woorden : null);
@@ -127,6 +135,35 @@ public sealed class InleesDienst(
 
     internal static bool IsPdf(byte[] inhoud) =>
         Encoding.Latin1.GetString(inhoud, 0, Math.Min(inhoud.Length, 4096)).StartsWith("%PDF-", StringComparison.Ordinal);
+
+    /// <summary>Waarom een auditfile hier niet wordt ingelezen (na de bestandsnaam).</summary>
+    internal const string Auditfilemelding = "een auditfile wordt een nieuwe administratie (Nieuwe administratie op de startpagina).";
+
+    /// <summary>Een auditfile (XAF): op de extensie, of een XML-bestand met <c>auditfile</c> als hoofdelement.</summary>
+    internal static bool IsAuditfile(string naam, byte[] inhoud)
+    {
+        ArgumentNullException.ThrowIfNull(inhoud);
+        if (Path.GetExtension(naam).Equals(".xaf", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!Encoding.UTF8.GetString(inhoud, 0, Math.Min(inhoud.Length, 4096)).TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith('<'))
+        {
+            return false;
+        }
+
+        try
+        {
+            var instellingen = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            using var lezer = XmlReader.Create(new MemoryStream(inhoud), instellingen);
+            return lezer.MoveToContent() == XmlNodeType.Element && lezer.LocalName.Equals("auditfile", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// De soort van een bestand, op naam en inhoud. <paramref name="pdfWoorden"/> leest de tekst van een PDF; leeg als

@@ -111,6 +111,39 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
     }
 
     [Fact]
+    public async Task Een_auditfile_komt_niet_als_document_in_inkoop()
+    {
+        var auditfile = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <auditfile xmlns="http://www.auditfiles.nl/XAF/3.2"><header><fiscalYear>2026</fiscalYear></header></auditfile>
+            """u8.ToArray();
+        Assert.True(InleesDienst.IsAuditfile("voorbeeld.xaf", "willekeurig"u8.ToArray()));
+        Assert.True(InleesDienst.IsAuditfile("export.xml", auditfile));
+        Assert.True(InleesDienst.IsAuditfile("export.XML", [0xEF, 0xBB, 0xBF, .. auditfile]));
+        Assert.False(InleesDienst.IsAuditfile("belnet-2026-0411.xml", Fictief("belnet-2026-0411.xml")));
+        Assert.False(InleesDienst.IsAuditfile("camt053-2026-04.xml", Fictief("camt053-2026-04.xml")));
+        Assert.False(InleesDienst.IsAuditfile("ing-2026-03.mt940", Fictief("ing-2026-03.mt940")));
+        Assert.False(InleesDienst.IsAuditfile("kapot.xml", "<auditfile"u8.ToArray()[..5]));
+        Assert.False(InleesDienst.IsAuditfile("leeg.xml", []));
+
+        // Losgelaten op een administratie: niet ingelezen, met de reden, en er staat niets in inkoop.
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Auditfile Slepen B.V.");
+        var inlezen = app.Dienst<InleesDienst>();
+        foreach (var (naam, inhoud) in new[] { ("voorbeeld.xaf", auditfile), ("export.xml", auditfile) })
+        {
+            var uitkomst = await inlezen.Lees(wie, id, inhoud, naam, null);
+            Assert.Equal((false, false, null), (uitkomst.Gelukt, uitkomst.Dubbel, uitkomst.Document));
+            Assert.Equal($"{naam}: {InleesDienst.Auditfilemelding}", uitkomst.Melding);
+            Assert.Equal(Inleestoestand.Mislukt, Inleesvoortgang.Toestand(uitkomst));
+        }
+
+        Assert.Empty(await app.Dienst<InkoopDienst>().Lijst(wie, id));
+        var buiten = await app.Gebruiker("Bert Buiten Auditfile");
+        await Assert.ThrowsAsync<GeenToegangException>(() => inlezen.Lees(buiten, id, auditfile, "voorbeeld.xaf", null));
+    }
+
+    [Fact]
     public void Een_pdf_wordt_ook_zonder_pdf_extensie_herkend_en_dus_gescand()
     {
         Assert.True(InleesDienst.IsPdf("%PDF-1.7\n%âãÏÓ"u8.ToArray()));
