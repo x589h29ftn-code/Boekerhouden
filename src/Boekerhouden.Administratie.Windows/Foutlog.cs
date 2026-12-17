@@ -20,11 +20,14 @@ internal static class Foutlog
             "Sifer", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
-    public static void Schrijf(Exception? fout)
+    public static void Schrijf(Exception? fout) => Schrijf(fout?.ToString());
+
+    /// <summary>Een melding zonder uitzondering (bijv. bestanden die de pagina niet aannam).</summary>
+    public static void Schrijf(string? melding)
     {
         try
         {
-            File.AppendAllText(Path.Combine(Map, "fouten.log"), $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {fout}{Environment.NewLine}{Environment.NewLine}");
+            File.AppendAllText(Path.Combine(Map, "fouten.log"), $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {melding}{Environment.NewLine}{Environment.NewLine}");
         }
         catch (IOException)
         {

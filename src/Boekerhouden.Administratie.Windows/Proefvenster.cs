@@ -12,23 +12,12 @@ internal abstract class Proefvenster : Form
 {
     private static readonly Size Standaard = new(1440, 960);
     private static readonly Size Minimum = new(1024, 700);
-    private readonly List<string> teOpenen = [];
-    private readonly System.Windows.Forms.Timer leveren = new() { Interval = Bundelen };
+    private readonly Bestandsrij teOpenen = new();
+    private readonly System.Windows.Forms.Timer leveren = new() { Interval = Bestandsrij.Bundelen };
     private string? map;
     private bool donker;
     private CoreWebView2? kern;
     private bool geladen;
-    private bool levert;
-    private int pogingen;
-
-    /// <summary>
-    /// Zo lang wachten op meer bestanden: kiest de gebruiker in Windows meer bestanden tegelijk, dan start Windows Sifer
-    /// per bestand, en die komen kort na elkaar binnen; zo worden ze één keer inlezen.
-    /// </summary>
-    private const int Bundelen = 350;
-
-    /// <summary>Hoe vaak nog eens proberen als de pagina de bestanden nog niet kon aannemen (elke halve seconde).</summary>
-    private const int HoogstensPogingen = 40;
 
     protected Proefvenster()
     {
@@ -100,12 +89,9 @@ internal abstract class Proefvenster : Form
             return;
         }
 
-        lock (teOpenen)
-        {
-            // Vóór het opstarten (de opdrachtregel, of een volgende start terwijl deze nog opstart) komt dit van een
-            // andere draad: de pagina krijgt ze als hij geladen is.
-            teOpenen.AddRange(bestanden);
-        }
+        // Vóór het opstarten (de opdrachtregel, of een volgende start terwijl deze nog opstart) komt dit van een andere
+        // draad: de pagina krijgt ze als hij geladen is.
+        teOpenen.Voeg(bestanden);
 
         if (!IsHandleCreated)
         {
@@ -118,8 +104,7 @@ internal abstract class Proefvenster : Form
         }
 
         Activate();
-        pogingen = 0;
-        Straks(Bundelen);
+        Straks(Bestandsrij.Bundelen);
     }
 
     /// <summary>De webweergave van dit venster, voor het openen van bestanden.</summary>
@@ -131,8 +116,8 @@ internal abstract class Proefvenster : Form
             if (e.IsSuccess)
             {
                 geladen = true;
-                pogingen = 0;
-                Straks(Bundelen);
+                teOpenen.Opnieuw();
+                Straks(Bestandsrij.Bundelen);
             }
         };
     }
@@ -146,61 +131,34 @@ internal abstract class Proefvenster : Form
     }
 
     /// <summary>
-    /// Wat wacht aan de pagina geven, één levering tegelijk. Wat de pagina (nog) niet aannam, gaat terug in de rij: nog
-    /// eens over een halve seconde, of bij de volgende pagina of het volgende bestand. Een fout komt in het log.
+    /// Wat wacht aan de pagina geven (<see cref="Bestandsrij"/>: één levering tegelijk, wat de pagina nog niet aannam
+    /// later nog eens). Geeft de rij het op, dan staat dat in het log en in beeld, met de namen: niet stil weg.
     /// </summary>
     private async Task LeverWachtend()
     {
-        if (levert || kern is null || !geladen || IsDisposed)
+        if (kern is not { } webweergave || !geladen || IsDisposed)
         {
             return;
         }
 
-        List<string> lijst;
-        lock (teOpenen)
+        var stap = await teOpenen.Lever(b => Openen.Lever(webweergave, b), Foutlog.Schrijf);
+        if (IsDisposed)
         {
-            if (teOpenen.Count == 0)
+            return;
+        }
+
+        if (stap.Straks is { } ms)
+        {
+            Straks(ms);
+        }
+
+        if (stap.Opgegeven.Count > 0)
+        {
+            var melding = Bestandsrij.Melding(stap.Opgegeven);
+            Foutlog.Schrijf(melding);
+            if (!Foutlog.Stil)
             {
-                return;
-            }
-
-            lijst = [.. teOpenen];
-            teOpenen.Clear();
-        }
-
-        IReadOnlyList<string> over;
-        levert = true;
-        try
-        {
-            over = await Openen.Lever(kern, lijst);
-        }
-        catch (Exception fout) when (fout is not OutOfMemoryException)
-        {
-            Foutlog.Schrijf(fout);
-            over = lijst;
-        }
-        finally
-        {
-            levert = false;
-        }
-
-        bool meer;
-        lock (teOpenen)
-        {
-            teOpenen.InsertRange(0, over);
-            meer = teOpenen.Count > over.Count;
-        }
-
-        if (over.Count > 0 && ++pogingen <= HoogstensPogingen)
-        {
-            Straks(500);
-        }
-        else if (over.Count == 0)
-        {
-            pogingen = 0;
-            if (meer)
-            {
-                Straks(Bundelen);
+                MessageBox.Show(this, melding, "Sifer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
     }
