@@ -143,9 +143,10 @@ public sealed class IntuitiefStressTests(AdministratieFixture app, ITestOutputHe
 
         Assert.Equal(bestanden.Count(b => b.Map == "bank"), uitkomsten.Count(u => u.Soort == Inleessoort.Bank));
 
-        // Tegelijk ingelezen afschriften die elkaar overlappen: geen fout, de overlap telt als dubbel. Het bankboek
+        // Tegelijk ingelezen afschriften die elkaar overlappen: geen fout, de overlap telt als dubbel (valt een afschrift
+        // helemaal binnen een ander dat net tegelijk binnenkwam, dan is het als geheel "al ingelezen"). Het bankboek
         // heeft precies de mutaties van de praktijkset (elk één keer).
-        Assert.All(uitkomsten.Where(u => u.Soort == Inleessoort.Bank), u => Assert.True(u.Gelukt, u.Melding));
+        Assert.All(uitkomsten.Where(u => u.Soort == Inleessoort.Bank), u => Assert.True(u.Gelukt || u.Dubbel, u.Melding));
         var bank = app.Dienst<BankDienst>();
         var naElkaar = await Inrichten(wie);
         foreach (var b in bestanden.Where(b => b.Map == "bank"))
