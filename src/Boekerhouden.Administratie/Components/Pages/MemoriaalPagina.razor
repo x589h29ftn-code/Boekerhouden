@@ -171,7 +171,7 @@
                         <input id="loonmaand" type="month" class="form-control form-control-sm w-auto" @bind="loonMaand" @bind:format="yyyy-MM" />
                         <input class="form-control form-control-sm" style="max-width:24rem" aria-label="Omschrijving" @bind="loonOmschrijving" />
                         <button class="btn btn-sm btn-primary" disabled="@(lj.Journaal.Debet != lj.Journaal.Credit || loonregels.Any(k => string.IsNullOrWhiteSpace(k.Rekening)))" @onclick="LoonNaarBoeking">Naar boeking</button>
-                        <button class="btn btn-sm btn-link text-secondary" @onclick="() => loon = null">Annuleren</button>
+                        <button class="btn btn-sm btn-link text-secondary" @onclick="AnnuleerLoonjournaal">Annuleren</button>
                         @if (lj.Journaal.Debet != lj.Journaal.Credit)
                         {
                             <span class="status let-op">Niet in balans</span>
@@ -185,7 +185,7 @@
             }
             <div class="card card-body mb-4 @(loon is not null || kopieBron is not null ? "d-none" : null)">
                 <BoekingBewerken @key="formulier" Kader="geopend" Schema="schema" Dagboek="@dagboek.Code" Memoriaal="true" Post="gekozen?.Post" Kostenplaats="@(gekozen is null ? KostenplaatsCode : null)" Voorbeeld="kopie" VoorbeeldOpDatum="kopieOpDatum" Datum="vandaag"
-                                 Opgeslagen="Opgeslagen" Geannuleerd="@(gekozen is null && kopie is null ? default : EventCallback.Factory.Create(this, NieuweBoeking))" />
+                                 Opgeslagen="Opgeslagen" Geannuleerd="@(gekozen is null && kopie is null ? default : EventCallback.Factory.Create(this, BoekingGeannuleerd))" />
             </div>
 
             @if (posten is { Count: > 0 })
@@ -350,14 +350,37 @@
 
     /// <summary>
     /// Een loonjournaal dat op een andere pagina is losgelaten (overal slepen), of hier vanuit Windows geopend: hier
-    /// verder met koppelen.
+    /// verder met koppelen. Is er nog een loonjournaal of boeking onderhanden, dan wacht het in de overdracht tot die
+    /// bewaard of geannuleerd is.
     /// </summary>
     private async Task NeemLoonjournaal()
     {
-        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
+        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null, kopie is not null)
+            && Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
         {
             await LeesLoonjournaal(new MemoryStream(loonbestand.Inhoud), loonbestand.Naam);
         }
+    }
+
+    /// <summary>
+    /// Of een loonjournaal uit de overdracht nu kan worden geopend: niet over een loonjournaal waarvan de rekeningen nog
+    /// worden gekoppeld, en niet over een boeking die van een loonjournaal of kopie komt en nog niet bewaard is (dan
+    /// zou dat werk zonder vragen weg zijn).
+    /// </summary>
+    internal static bool KanLoonjournaalOpenen(bool loonjournaalOpen, bool boekingOpen) => !loonjournaalOpen && !boekingOpen;
+
+    /// <summary>Het loonjournaal niet boeken: een loonjournaal dat intussen binnenkwam, komt nu aan de beurt.</summary>
+    private async Task AnnuleerLoonjournaal()
+    {
+        loon = null;
+        await NeemLoonjournaal();
+    }
+
+    /// <summary>De boeking in het formulier annuleren (een kopie of de boeking van een loonjournaal): idem.</summary>
+    private async Task BoekingGeannuleerd()
+    {
+        NieuweBoeking();
+        await NeemLoonjournaal();
     }
 
     /// <summary>Een ander memoriaal (tab): dezelfde pagina, andere query.</summary>
@@ -514,6 +537,7 @@
         await Laad();
         bericht = melding;
         teActiveren = await Activa.TeActiveren(geopend!.Wie, Id);
+        await NeemLoonjournaal();
     }
 
     /// <summary>Boekingen met een aanschaf op een activarekening die nog geen vast actief is.</summary>

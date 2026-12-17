@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Boekerhouden.Administratie.Components.Gedeeld;
+using Boekerhouden.Administratie.Components.Pages;
 using Boekerhouden.Administratie.Diensten;
 
 namespace Boekerhouden.Administratie.Tests;
@@ -40,6 +41,23 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
     {
         Assert.Equal("groot.pdf is groter dan 20 MB en is niet ingelezen.", Overalinlezen.Onleesbaar("groot.pdf", InleesDienst.MaximumBytes + 1L, InleesDienst.MaximumBytes));
         Assert.Equal("weg.pdf kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.", Overalinlezen.Onleesbaar("weg.pdf", 1234, InleesDienst.MaximumBytes));
+    }
+
+    [Fact]
+    public void Een_loonjournaal_uit_windows_wacht_tot_het_werk_op_het_memoriaal_klaar_is()
+    {
+        // Op het memoriaal halverwege het koppelen van een loonjournaal, of met de boeking ervan nog niet bewaard: het
+        // volgende loonjournaal (vanuit Windows geopend) wacht in de overdracht, en komt na bewaren of annuleren.
+        Assert.True(MemoriaalPagina.KanLoonjournaalOpenen(loonjournaalOpen: false, boekingOpen: false));
+        Assert.False(MemoriaalPagina.KanLoonjournaalOpenen(loonjournaalOpen: true, boekingOpen: false));
+        Assert.False(MemoriaalPagina.KanLoonjournaalOpenen(loonjournaalOpen: false, boekingOpen: true));
+
+        var overdracht = new Bestandoverdracht();
+        var doel = Overalinlezen.Memoriaaldoel(Guid.NewGuid());
+        overdracht.Geef(doel, "april.pdf", [1, 2, 3]);
+        Assert.Null(overdracht.Neem(Overalinlezen.Memoriaaldoel(Guid.NewGuid())));
+        Assert.Equal("april.pdf", overdracht.Neem(doel)?.Naam);
+        Assert.Null(overdracht.Neem(doel));
     }
 
     [Fact]
