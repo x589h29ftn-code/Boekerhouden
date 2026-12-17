@@ -8,7 +8,8 @@ namespace Boekerhouden.Administratie.Windows;
 /// Wat een venster van de app tot een Windows-app maakt in plaats van een browser in een kader: de titelbalk in de
 /// kleur van de kopbalk (één donkere balk bovenaan), de achtergrond van de app vóór de schermen er zijn (geen witte
 /// flits), en geen browsergedrag (geen menu met Terug/Opnieuw laden/Inspecteren, geen adres linksonder bij een link,
-/// geen ontwikkelhulpmiddelen; F5 en Ctrl+R in het script hieronder), en bestanden openen vanuit Windows (<see cref="Openen"/>).
+/// geen ontwikkelhulpmiddelen; F5 en Ctrl+R in het script hieronder). Bestanden openen vanuit Windows (<see cref="Openen"/>)
+/// doet de pagina zelf (<c>openen.js</c> in de app, ook bij een kantoorserver).
 /// </summary>
 internal static partial class Vensterstijl
 {
@@ -48,65 +49,9 @@ internal static partial class Vensterstijl
           }
           addEventListener('beforeprint', function () { afdrukken = true; });
           addEventListener('afterprint', function () { afdrukken = false; setTimeout(meld, 0); });
-          // Bestanden geopend vanuit Windows (Openen.cs): in het sleepvlak van de pagina, alsof ze erin gesleept zijn.
-          // Een auditfile wordt een nieuwe administratie; de rest gaat naar "overal inlezen" van de administratie.
-          var wachtend = [], melding = null;
-          function bestand(b) {
-            var bin = atob(b.inhoud), bytes = new Uint8Array(bin.length);
-            for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
-            return new File([bytes], b.naam);
-          }
-          function zet(veld, lijst) {
-            var dt = new DataTransfer();
-            lijst.forEach(function (f) { dt.items.add(f); });
-            veld.files = dt.files;
-            veld.dispatchEvent(new Event('change', { bubbles: true }));
-            wachtend = wachtend.filter(function (f) { return lijst.indexOf(f) < 0; });
-          }
-          function toon() {
-            if (!wachtend.length) { if (melding) { melding.remove(); melding = null; } return; }
-            if (!melding) {
-              melding = document.createElement('div');
-              melding.className = 'melding-kort';
-              melding.setAttribute('role', 'status');
-              melding.style.position = 'fixed'; melding.style.left = '1rem'; melding.style.bottom = '1rem'; melding.style.zIndex = '1080';
-              document.body.appendChild(melding);
-            }
-            var tekst = (wachtend.length === 1 ? wachtend[0].name : wachtend.length + ' bestanden') + ' klaar om in te lezen: open een administratie.';
-            if (melding.textContent !== tekst) { melding.textContent = tekst; }
-          }
-          // Het bestandsveld is pas klaar als Blazor het heeft gekoppeld (InputFile zet dan dit veld); eerder gaat het verloren.
-          function klaar(veld) { return veld && !veld.disabled && veld._blazorInputFileNextFileId !== undefined; }
-          var straks = null;
-          function later() { if (!straks) { straks = setTimeout(function () { straks = null; lever(); }, 200); } }
-          function lever() {
-            if (!wachtend.length || !document.body) { toon(); return; }
-            var naar = window.Blazor && window.Blazor.navigateTo;
-            var xaf = wachtend.filter(function (f) { return /\.xaf$/i.test(f.name); });
-            if (xaf.length) {
-              var a = document.getElementById('auditfile');
-              if (klaar(a)) { zet(a, [xaf[0]]); }
-              else if (a) { later(); }
-              else if (naar && !a && location.pathname !== '/administraties/nieuw') { naar('/administraties/nieuw'); return; }
-            }
-            var rest = wachtend.filter(function (f) { return !/\.xaf$/i.test(f.name); });
-            if (rest.length) {
-              var veld = document.getElementById('overal-inlezen');
-              var administratie = /^\/a\/([0-9a-f-]{36})/i.exec(location.pathname);
-              if (klaar(veld)) { zet(veld, rest); }
-              else if (veld) { later(); return; }
-              else if (!veld && administratie && naar && location.pathname !== '/a/' + administratie[1]) { naar('/a/' + administratie[1]); return; }
-            }
-            toon();
-          }
-          window.siferOpen = function (lijst) { lijst.forEach(function (b) { wachtend.push(bestand(b)); }); lever(); };
           addEventListener('DOMContentLoaded', function () {
             meld();
             new MutationObserver(meld).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
-            // Alleen wijzigingen van de pagina zelf (niet van de eigen melding, anders roept die zichzelf steeds op).
-            new MutationObserver(function (wijzigingen) {
-              if (wachtend.length && wijzigingen.some(function (w) { return !melding || !melding.contains(w.target); })) { later(); }
-            }).observe(document.body, { childList: true, subtree: true });
           });
         })();
         """;

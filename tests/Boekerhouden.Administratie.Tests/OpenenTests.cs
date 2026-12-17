@@ -78,6 +78,35 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
         Assert.Contains("data-inlezen-niet=", await client.GetStringAsync(new Uri($"/a/{Guid.NewGuid()}", UriKind.Relative)), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Bestanden_uit_windows_zet_de_pagina_zelf_neer_in_beide_apps()
+    {
+        // De webapp en de werkplek (Kantoorvenster) laden openen.js met de pagina; de Windows-app ook (index.html).
+        using var client = app.CreateClient();
+        var openen = await client.GetStringAsync(new Uri("/openen.js", UriKind.Relative));
+        Assert.Contains("window.siferOpen", openen, StringComparison.Ordinal);
+        Assert.Contains("window.siferDeel", openen, StringComparison.Ordinal);
+        Assert.Matches("<script type=\"module\" src=\"openen(\\.[a-z0-9]+)?\\.js\"", await client.GetStringAsync(new Uri("/", UriKind.Relative)));
+        Assert.Contains("src=\"openen.js\"", File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie.Windows", "wwwroot", "index.html")),
+            StringComparison.Ordinal);
+
+        // Het script van het venster zelf navigeert niet meer en zet geen bestanden meer in een veld.
+        var venster = File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie.Windows", "Vensterstijl.cs"));
+        Assert.DoesNotContain("siferOpen", venster, StringComparison.Ordinal);
+        Assert.DoesNotContain("navigateTo", venster, StringComparison.Ordinal);
+    }
+
+    private static string Repository()
+    {
+        var map = new DirectoryInfo(AppContext.BaseDirectory);
+        while (map is not null && !File.Exists(Path.Combine(map.FullName, "Boekerhouden.slnx")))
+        {
+            map = map.Parent;
+        }
+
+        return map?.FullName ?? throw new InvalidOperationException("De map van de repository is niet gevonden.");
+    }
+
     /// <summary>Het bestandsveld met dit id in de HTML.</summary>
     private static string Veld(string html, string id) =>
         Bestandsveld().Matches(html).Select(m => m.Value).Single(v => v.Contains($"id=\"{id}\"", StringComparison.Ordinal));

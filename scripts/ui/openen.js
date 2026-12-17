@@ -1,8 +1,10 @@
-// Bestanden openen vanuit Windows (dubbelklik, Openen met): de Windows-app geeft ze met window.siferOpen aan de pagina.
-// Hier hetzelfde script (uit Vensterstijl.cs) in de webapp: een auditfile op de startpagina wordt een nieuwe
-// administratie, een document op een pagina zonder eigen sleepvlak gaat via "overal inlezen", op een pagina met een
-// eigen sleepvlak eerst naar het overzicht, en zonder administratie wacht het met een melding. F5 en Ctrl+R laden niet opnieuw.
-// Gebruik: scripts/ui/herstart.sh && node scripts/ui/openen.js <auditfile.xaf>
+// Bestanden openen vanuit Windows (dubbelklik, Openen met): de Windows-app geeft ze met window.siferOpen aan de pagina
+// (openen.js in de app). Sifer navigeert nooit zelf weg: een auditfile wordt een nieuwe administratie via de knop in de
+// melding; een document gaat via "overal inlezen" op elke pagina, ook op een pagina met een eigen sleepvlak en op een
+// half ingevulde factuur (die blijft staan); zonder administratie of in een gearchiveerde administratie wacht het met een
+// melding die blijft staan (met Verwerpen); twee leveringen kort na elkaar gaan na elkaar; bestanden in stukken en te
+// grote bestanden; losgelaten waar geen sleepvlak is. F5 en Ctrl+R laden niet opnieuw (het script van de Windows-app).
+// Gebruik: scripts/ui/herstart.sh && node scripts/ui/openen.js <auditfile.xaf> [map voor schermafbeeldingen]
 const { chromium } = require('playwright');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -19,6 +21,8 @@ function totp(sleutel) {
 
 (async () => {
   const auditfile = process.argv[2];
+  const schermen = process.argv[3];
+  if (schermen) fs.mkdirSync(schermen, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await context.newPage();
@@ -29,14 +33,39 @@ function totp(sleutel) {
   await context.addInitScript(cs.split('private const string Script = """')[1].split('""";')[0]);
   const fictief = path.resolve(__dirname, '../../tests/Fictief/administratie');
   const open = (naam, pad) => page.evaluate(([n, i]) => window.siferOpen([{ naam: n, inhoud: i }]), [naam, fs.readFileSync(pad).toString('base64')]);
+  const foto = async naam => { if (schermen) await page.screenshot({ path: path.join(schermen, `openen-${naam}.png`) }); };
+  const kaart = page.locator('section.inleesvoortgang');
+  const pad = () => page.url().replace(basis, '');
   async function melding() {
-    // De melding linksonder (wachten zonder administratie) of de voortgang van het inlezen rechtsonder.
+    // De melding linksonder (wachten, niet ingelezen) of de voortgang van het inlezen rechtsonder.
     for (let t = 0; t < 20; t++) {
       await page.waitForTimeout(500);
       const m = (await page.locator('.melding-kort, section.inleesvoortgang.afgerond').allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
       if (m) return m;
     }
     return '';
+  }
+  async function klaar() {
+    await page.waitForSelector('section.inleesvoortgang.afgerond', { timeout: 60000 }).catch(() => meld('de voortgang werd niet afgerond'));
+    await page.waitForTimeout(500);
+    return (await kaart.allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+  }
+  async function sluitKaart() {
+    if (await kaart.count()) { await kaart.locator('button[aria-label=Sluiten]').click().catch(() => {}); await page.waitForTimeout(400); }
+  }
+  // Loslaten zoals de browser het doet: dragover en drop met bestanden, op een plek waar geen sleepvlak ligt.
+  async function loslaten(naam, bestandspad) {
+    const inhoud = fs.readFileSync(bestandspad).toString('base64');
+    return page.evaluate(([n, i]) => {
+      const tekst = atob(i); const bytes = new Uint8Array(tekst.length);
+      for (let k = 0; k < tekst.length; k++) bytes[k] = tekst.charCodeAt(k);
+      const dt = new DataTransfer(); dt.items.add(new File([bytes], n));
+      const doel = document.querySelector('h1') || document.body;
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+      doel.dispatchEvent(over);
+      doel.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      return { tegengehouden: over.defaultPrevented };
+    }, [naam, inhoud]);
   }
 
   await page.goto(basis + '/'); await page.waitForURL(/eerste-gebruiker/);
@@ -46,12 +75,21 @@ function totp(sleutel) {
   await page.fill('#code', totp(await page.textContent('code.fs-6'))); await page.click('button:has-text("Aanzetten")');
   await page.waitForSelector('text=Je herstelcodes');
 
-  // 1. Een auditfile op de startpagina: een nieuwe administratie.
+  // 1. Een auditfile op de startpagina: geen sprong, maar een melding met een knop; pas na de klik een nieuwe administratie.
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
   await open('voorbeeld.xaf', auditfile);
+  const m1 = await melding();
+  console.log('1. auditfile: ' + m1);
+  if (!m1.includes('Van auditfile voorbeeld.xaf een nieuwe administratie maken?')) meld('geen vraag bij de auditfile');
+  await page.waitForTimeout(1500);
+  if (pad() !== '/') meld('de startpagina navigeerde zelf weg: ' + pad());
+  await foto('1-auditfile');
+  await page.click('.melding-kort button:has-text("Nieuwe administratie")');
   await page.waitForURL(/\/a\/[0-9a-f-]{36}/, { timeout: 120000 }).catch(() => meld('de auditfile werd geen administratie'));
   const id = page.url().split('/a/')[1]?.split(/[/?#]/)[0];
-  console.log('1. auditfile: ' + page.url().replace(basis, ''));
+  console.log('   na de klik: ' + pad());
+  await page.waitForTimeout(1500);
+  if (await page.locator('.melding-kort.blijvend').count()) meld('de melding bleef staan na het inlezen');
 
   // 2. Een afschrift op de kolommenbalans: overal inlezen (deze administratie heeft die rekening niet: dezelfde melding als bij slepen).
   await page.goto(`${basis}/a/${id}/kolommenbalans`); await page.waitForTimeout(1500);
@@ -59,28 +97,134 @@ function totp(sleutel) {
   const m2 = await melding();
   console.log('2. afschrift: ' + m2);
   if (!m2.includes('ing-2026-03.mt940')) meld('het afschrift kwam niet bij overal inlezen');
+  await sluitKaart();
 
-  // 3. Een e-factuur op de inkooppagina (eigen sleepvlak): via het overzicht naar inkoop.
+  // 3. Een e-factuur op Inkoop (eigen sleepvlak): de pagina blijft staan en de lijst toont hem.
   await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
   await open('belnet-2026-0411.xml', path.join(fictief, 'belnet-2026-0411.xml'));
-  await page.waitForURL(/\/inkoop/, { timeout: 30000 }); await page.waitForTimeout(3000);
-  const m3 = await melding();
-  console.log('3. e-factuur: ' + page.url().replace(basis, '') + ' ' + m3);
+  const m3 = await klaar();
+  console.log('3. e-factuur op inkoop: ' + pad() + ' ' + m3);
   if (!/belnet-2026-0411\.xml inkoop ·/.test(m3)) meld('de e-factuur kwam niet in inkoop');
+  if (!pad().endsWith('/inkoop')) meld('inkoop navigeerde weg: ' + pad());
+  await page.waitForSelector('text=BN-2026-0411', { timeout: 10000 }).catch(() => meld('de lijst van inkoop toont de nieuwe factuur niet'));
+  await sluitKaart();
 
-  // 4. Zonder administratie: wachten met een melding, en inlezen zodra er een administratie open is.
+  // 4. Een half ingevulde verkoopfactuur (detailpagina): blijft staan met wat er is ingevuld; het bestand komt toch binnen.
+  await page.goto(`${basis}/a/${id}/verkoop/nieuw`); await page.waitForTimeout(2500);
+  const tekstveld = page.locator('.administratie-inhoud textarea').first();
+  await tekstveld.fill('Halverwege ingevuld, nog niet bewaard');
+  await open('jansen-2026-114.txt', path.join(fictief, 'jansen-2026-114.txt'));
+  const m4 = await klaar();
+  console.log('4. op een nieuwe verkoopfactuur: ' + pad() + ' ' + m4);
+  if (!pad().endsWith('/verkoop/nieuw')) meld('de half ingevulde factuur werd verlaten: ' + pad());
+  if ((await tekstveld.inputValue()) !== 'Halverwege ingevuld, nog niet bewaard') meld('wat er was ingevuld, is weg');
+  if (!m4.includes('jansen-2026-114.txt')) meld('het bestand kwam niet binnen op de verkoopfactuur');
+  await foto('4-verkoopfactuur');
+  await sluitKaart();
+
+  // 5. Twee leveringen kort na elkaar (twee keer Openen met): na elkaar ingelezen, geen fout, niets kwijt.
+  await page.goto(`${basis}/a/${id}/journaal`); await page.waitForTimeout(1500);
+  await page.evaluate(([a, b]) => { window.siferOpen([{ naam: 'abn-2026-03.sta', inhoud: a }]); window.siferOpen([{ naam: 'rabo-2026-03.swi', inhoud: b }]); },
+    [fs.readFileSync(path.join(fictief, 'abn-2026-03.sta')).toString('base64'), fs.readFileSync(path.join(fictief, 'rabo-2026-03.swi')).toString('base64')]);
+  await page.waitForFunction(() => {
+    const k = document.querySelector('section.inleesvoortgang.afgerond');
+    return k && k.textContent.includes('abn-2026-03.sta') && k.textContent.includes('rabo-2026-03.swi') && !document.querySelector('.melding-kort.blijvend');
+  }, null, { timeout: 60000 }).catch(async () => meld('twee leveringen kort na elkaar: ' + (await page.locator('.melding-kort, section.inleesvoortgang').allInnerTexts()).join(' | ')));
+  if (await page.locator('text=Er ging iets mis').count()) meld('twee leveringen kort na elkaar gaven een fout');
+  console.log('5. twee kort na elkaar: ' + pad() + ' ' + (await kaart.allInnerTexts()).join(' ').replace(/\s+/g, ' '));
+  if (!pad().endsWith('/journaal')) meld('de pagina navigeerde weg na twee leveringen: ' + pad());
+  await sluitKaart();
+
+  // 6. In stukken (zoals de Windows-app grote bestanden geeft), en een te groot bestand: in de melding, met Sluiten.
+  const stuk = fs.readFileSync(path.join(fictief, 'belnet-2026-0411.xml'));
+  await page.evaluate(([a, b]) => {
+    window.siferDeel('k1', a); window.siferDeel('k1', b);
+    window.siferOpen([{ naam: 'belnet-in-stukken.xml', sleutel: 'k1', grootte: 1 }, { naam: 'groot.pdf', reden: 'groot.pdf is groter dan 20 MB en is niet ingelezen.' }]);
+  }, [stuk.subarray(0, 600).toString('base64'), stuk.subarray(600).toString('base64')]);
+  const m6 = await klaar();
+  const m6b = (await page.locator('.melding-kort.blijvend').allInnerTexts()).join(' ');
+  console.log('6. in stukken: ' + m6 + ' | ' + m6b.replace(/\s+/g, ' '));
+  if (!/belnet-in-stukken\.xml.*al ingelezen/.test(m6)) meld('het bestand in stukken kwam niet goed binnen');
+  if (!m6b.includes('groot.pdf is groter dan 20 MB')) meld('het te grote bestand wordt niet gemeld');
+  await page.click('.melding-kort button:has-text("Sluiten")').catch(() => meld('geen Sluiten bij het te grote bestand'));
+  await page.waitForTimeout(300);
+  if (await page.locator('.melding-kort.blijvend').count()) meld('de melding sluit niet');
+  await sluitKaart();
+
+  // 7. Loslaten op een detailpagina zonder sleepvlak: niet de browser het bestand laten openen, maar inlezen.
+  await page.goto(`${basis}/a/${id}/verkoop/nieuw`); await page.waitForTimeout(2500);
+  const los = await loslaten('camt053-2026-04.xml', path.join(fictief, 'camt053-2026-04.xml'));
+  const m7 = await klaar();
+  console.log('7. losgelaten op een detailpagina: ' + JSON.stringify(los) + ' ' + pad() + ' ' + m7);
+  if (!los.tegengehouden) meld('de browser zou het losgelaten bestand openen');
+  if (!m7.includes('camt053-2026-04.xml') || !pad().endsWith('/verkoop/nieuw')) meld('het losgelaten bestand kwam niet binnen');
+  await sluitKaart();
+
+  // 7b. Loslaten terwijl het sleepvlak van Inkoop nog bezig is: niet kwijt, maar daarna in hetzelfde sleepvlak.
+  await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#bestanden', [path.join(fictief, 'foto-bon-bouwmarkt.jpg'), path.join(fictief, 'scan-kantoorvakhandel.png')]);
+  await page.waitForFunction(() => document.getElementById('bestanden')?.disabled, null, { timeout: 10000 }).catch(() => meld('inkoop werd niet bezig'));
+  const los7b = await loslaten('jansen-2026-114.txt', path.join(fictief, 'jansen-2026-114.txt'));
+  await page.waitForTimeout(400);
+  const m7b = (await page.locator('.melding-kort.blijvend').allInnerTexts().catch(() => [])).join(' ');
+  await page.waitForFunction(() => {
+    const k = document.querySelector('section.inleesvoortgang.afgerond');
+    return k && k.textContent.includes('jansen-2026-114.txt') && !document.querySelector('.melding-kort.blijvend');
+  }, null, { timeout: 90000 }).catch(() => meld('het bestand dat tijdens het inlezen werd losgelaten, kwam niet binnen'));
+  console.log('7b. losgelaten tijdens het inlezen: ' + JSON.stringify(los7b) + ' ' + m7b.replace(/\s+/g, ' ') + ' -> ' + pad() + ' ' + (await kaart.allInnerTexts()).join(' ').replace(/\s+/g, ' '));
+  if (!los7b.tegengehouden) meld('de browser zou het tijdens het inlezen losgelaten bestand openen');
+  if (!pad().endsWith('/inkoop')) meld('inkoop navigeerde weg na loslaten tijdens het inlezen: ' + pad());
+  await sluitKaart();
+
+  // 8. Zonder administratie: wachten met een melding die blijft staan, en inlezen zodra er een administratie open is.
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
   await open('abn-2026-03.sta', path.join(fictief, 'abn-2026-03.sta'));
-  const m4 = await melding();
-  console.log('4. startpagina: ' + m4);
-  if (!m4.includes('klaar om in te lezen')) meld('geen melding op de startpagina');
+  await page.waitForTimeout(6000);
+  const m8 = (await page.locator('.melding-kort.blijvend').allInnerTexts()).join(' ');
+  console.log('8. startpagina: ' + m8.replace(/\s+/g, ' '));
+  if (!m8.includes('klaar om in te lezen: open een administratie') || !(await page.locator('.melding-kort.blijvend').isVisible())) meld('geen (blijvende) melding op de startpagina');
+  await foto('8-startpagina');
   await page.click(`a[href="/a/${id}"]`);
-  await page.waitForSelector('section.inleesvoortgang.afgerond', { timeout: 30000 }).catch(() => {});
-  const m4b = await melding();
-  console.log('   na openen: ' + m4b);
-  if (!m4b.includes('abn-2026-03.sta') || m4b.includes('klaar om in te lezen')) meld('het wachtende bestand werd niet ingelezen');
+  const m8b = await klaar();
+  console.log('   na openen: ' + m8b);
+  if (!m8b.includes('abn-2026-03.sta') || await page.locator('.melding-kort.blijvend').count()) meld('het wachtende bestand werd niet ingelezen');
+  await sluitKaart();
 
-  // 5. F5 en Ctrl+R laden de app niet opnieuw.
+  // 9. Verwerpen: het bestand komt daarna nergens meer binnen.
+  await page.goto(basis + '/'); await page.waitForTimeout(1500);
+  await open('rabo-2026-03.swi', path.join(fictief, 'rabo-2026-03.swi'));
+  await page.click('.melding-kort button:has-text("Verwerpen")');
+  await page.click(`a[href="/a/${id}"]`); await page.waitForTimeout(3000);
+  if (await kaart.count()) meld('een verworpen bestand werd toch ingelezen');
+  console.log('9. verworpen: ' + ((await kaart.count()) ? 'ingelezen' : 'niet ingelezen'));
+
+  // 10. Een gearchiveerde administratie (alleen inzien): geen sprong terug naar het overzicht, maar de reden.
+  await page.goto(basis + '/'); await page.waitForTimeout(1500);
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('button', { hasText: 'Archiveren' }).click({ force: true });
+  await page.waitForTimeout(1000);
+  await page.goto(`${basis}/a/${id}/journaal`); await page.waitForTimeout(1500);
+  await open('ing-2026-03.mt940', path.join(fictief, 'ing-2026-03.mt940'));
+  await page.waitForTimeout(1500);
+  await page.click(`a.zijmenu-link[href="/a/${id}/grootboek"]`).catch(() => {});
+  await page.waitForTimeout(1500);
+  const m10 = (await page.locator('.melding-kort.blijvend').allInnerTexts()).join(' ');
+  console.log('10. gearchiveerd: ' + pad() + ' ' + m10.replace(/\s+/g, ' '));
+  if (!pad().endsWith('/grootboek')) meld('de gearchiveerde administratie sprong terug: ' + pad());
+  if (!m10.includes('kan hier niet worden ingelezen: deze administratie is gearchiveerd')) meld('geen reden bij een gearchiveerde administratie');
+  await foto('10-gearchiveerd');
+  await page.click('.melding-kort button:has-text("Verwerpen")');
+  await page.waitForTimeout(300);
+  if (await page.locator('.melding-kort.blijvend').count()) meld('Verwerpen haalt de melding niet weg');
+  // Loslaten mag hier niet: de browser opent het bestand niet, en het komt ook niet in de rij.
+  const los10 = await loslaten('ing-2026-03.mt940', path.join(fictief, 'ing-2026-03.mt940'));
+  await page.waitForTimeout(800);
+  if (!los10.tegengehouden || await page.locator('.melding-kort.blijvend').count()) meld('loslaten in een gearchiveerde administratie: ' + JSON.stringify(los10));
+  await page.goto(basis + '/'); await page.waitForTimeout(1500);
+  await page.check('text=Ook gearchiveerd').catch(() => {});
+  await page.waitForTimeout(800);
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('button', { hasText: 'Uit archief halen' }).click({ force: true }).catch(() => {});
+
+  // 11. F5 en Ctrl+R laden de app niet opnieuw.
   await page.evaluate(() => { window.__merk = 1; });
   await page.keyboard.press('F5'); await page.keyboard.press('Control+r'); await page.waitForTimeout(1500);
   if ((await page.evaluate(() => window.__merk)) !== 1) meld('F5 of Ctrl+R laadt de pagina opnieuw');
@@ -88,4 +232,4 @@ function totp(sleutel) {
   console.log(fouten.length === 0 ? 'Alles goed.' : `${fouten.length} fouten.`);
   await browser.close();
   process.exit(fouten.length === 0 ? 0 : 1);
-})();
+})().catch(e => { console.error(e); process.exit(1); });

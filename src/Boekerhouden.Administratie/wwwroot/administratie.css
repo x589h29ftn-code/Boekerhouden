@@ -1725,6 +1725,21 @@ a.kerngetal:hover { color: var(--bh-accent); }
     opacity: .75;
 }
 
+/* Bestanden die (nog) niet ingelezen zijn (openen.js): de melding blijft staan tot ze ingelezen of verworpen zijn. */
+.melding-kort.blijvend {
+    z-index: 1080;
+    pointer-events: auto;
+    animation: bh-binnen .2s var(--bh-curve);
+}
+
+.melding-regels {
+    white-space: pre-line;
+}
+
+.melding-kort.blijvend .melding-actie {
+    flex-shrink: 0;
+}
+
 /* De voortgang van het inlezen rechtsonder (Inleesvoortganghouder): een ring met per uitkomst een segment, de aantallen
    en per bestand wat er gebeurde. Inktblauw is goed gegaan (vol: automatisch geboekt, licht: te verwerken), oker is
    nakijken, grijs al ingelezen; alleen niet ingelezen krijgt de kleur van een fout. */
