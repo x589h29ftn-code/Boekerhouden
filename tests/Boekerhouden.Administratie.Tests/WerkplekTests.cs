@@ -1,11 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
+using Boekerhouden.Administratie.Identiteit;
 using Boekerhouden.Administratie.Lokaal;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -17,12 +22,20 @@ public sealed class KantoorserverFixture : AdministratieFixture
         base.ConfigureWebHost(builder);
         builder.UseSetting("Kantoorserver:Aan", "true");
     }
+
+    protected override void Diensten(IServiceCollection diensten)
+    {
+        base.Diensten(diensten);
+        // Het stempel bij elk verzoek controleren (in de app: elke minuut), zodat een test meteen ziet of een sessie vervalt.
+        diensten.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+    }
 }
 
 /// <summary>
 /// Werkplekken van de kantoorserver: een pc meldt zich met zijn sleutel, de beheerder koppelt hem aan een gebruiker,
 /// daarna logt de pc in met een ondertekende uitdaging. En wat er niet mag: zonder koppeling, met een andere sleutel,
-/// een uitdaging twee keer, een gebruiker die uit staat.
+/// een uitdaging twee keer, een gebruiker die uit staat, doorwerken op een werkplek die ontkoppeld of aan een ander
+/// gekoppeld is.
 /// </summary>
 public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<KantoorserverFixture>
 {
@@ -44,6 +57,42 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         var nieuw = await app.Dienst<GebruikerDienst>().MaakZonderWachtwoord(naam, null, null, [], await app.Beheerder());
         Assert.True(nieuw.IsGelukt, string.Join("; ", nieuw.Fouten));
         return nieuw.Waarde;
+    }
+
+    /// <summary>Melden en inloggen zoals het venster van een gekoppelde werkplek; de client houdt het cookie.</summary>
+    private static async Task LogIn(HttpClient client, Werkpleksleutel sleutel, string naam, string computer)
+    {
+        var melding = await Meld(client, sleutel, naam, computer);
+        Assert.Equal("Gekoppeld", melding.Stand);
+        Assert.Equal("/", (await client.GetAsync(Binnen(melding.Uitdaging!, sleutel.Teken(melding.Uitdaging!)))).Headers.Location!.OriginalString);
+    }
+
+    /// <summary>Komt deze client (het cookie van de werkplek) nog binnen, of wordt hij naar "niet gekoppeld" gestuurd?</summary>
+    private static async Task<bool> KomtBinnen(HttpClient client)
+    {
+        var start = await client.GetAsync("/");
+        if (start.StatusCode == HttpStatusCode.OK)
+        {
+            return true;
+        }
+
+        Assert.Equal(Kantoorserver.GeenWerkplek, start.Headers.Location!.AbsolutePath);
+        return false;
+    }
+
+    /// <summary>De sessie van een gebruiker zoals een open venster hem na het inloggen heeft (met het stempel van dat moment).</summary>
+    private async Task<ClaimsPrincipal> Sessie(Guid gebruiker)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var persoon = await scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>().FindByIdAsync(gebruiker.ToString());
+        return await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<Gebruiker>>().CreateAsync(persoon!);
+    }
+
+    /// <summary>Houdt een open venster met deze sessie stand bij de controle van elke minuut?</summary>
+    private async Task<bool> Geldig(ClaimsPrincipal sessie)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await ((HervaliderendeAuthenticatieStatus)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>()).IsGeldig(sessie);
     }
 
     [Fact]
@@ -145,6 +194,81 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
 
         // De enige actieve beheerder kan niet uit.
         Assert.Equal(["Dit is de enige actieve beheerder; maak eerst iemand anders beheerder."], (await gebruikers.ZetActief(beheerder.Id!.Value, false, beheerder)).Fouten);
+    }
+
+    [Fact]
+    public async Task Ontkoppelen_beeindigt_de_lopende_sessie_van_de_werkplek()
+    {
+        var beheerder = await app.Beheerder();
+        var apparaten = app.Dienst<ApparaatDienst>();
+        using var client = NieuweClient();
+        using var tweede = NieuweClient();
+        using var sleutel = Werkpleksleutel.Nieuw();
+        using var laptop = Werkpleksleutel.Nieuw();
+        var lisa = await Gebruiker("Lisa de Vries");
+        foreach (var (s, computer) in new[] { (sleutel, "PC-05"), (laptop, "LAPTOP-05") })
+        {
+            await apparaten.Meld(s.Publiek, "lisa", computer);
+            Assert.True((await apparaten.Koppel(beheerder, (await apparaten.Lijst()).Single(a => a.Computer == computer).Id, lisa)).IsGelukt);
+        }
+
+        // Lisa werkt op twee werkplekken; het venster op de pc staat open.
+        await LogIn(client, sleutel, "lisa", "PC-05");
+        await LogIn(tweede, laptop, "lisa", "LAPTOP-05");
+        var venster = await Sessie(lisa);
+        Assert.True(await KomtBinnen(client));
+        Assert.True(await Geldig(venster));
+
+        // Opnieuw aan dezelfde gebruiker koppelen laat de sessie staan.
+        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-05");
+        Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, lisa)).IsGelukt);
+        Assert.True(await KomtBinnen(client));
+        Assert.True(await Geldig(venster));
+
+        // Ontkoppeld: het cookie en het open venster gelden niet meer, en de pc staat weer te wachten.
+        Assert.True((await apparaten.Verwijder(beheerder, werkplek.Id)).IsGelukt);
+        Assert.False(await Geldig(venster));
+        Assert.False(await KomtBinnen(client));
+        Assert.Equal("Wacht", (await Meld(client, sleutel, "lisa", "PC-05")).Stand);
+        Assert.False(await KomtBinnen(client));
+
+        // De laptop is ook uitgelogd (hetzelfde stempel), maar komt met zijn eigen sleutel meteen weer binnen.
+        Assert.False(await KomtBinnen(tweede));
+        await LogIn(tweede, laptop, "lisa", "LAPTOP-05");
+        Assert.True(await KomtBinnen(tweede));
+        Assert.True(await Geldig(await Sessie(lisa)));
+    }
+
+    [Fact]
+    public async Task Een_werkplek_aan_een_ander_koppelen_logt_de_vorige_gebruiker_uit()
+    {
+        var beheerder = await app.Beheerder();
+        var apparaten = app.Dienst<ApparaatDienst>();
+        using var client = NieuweClient();
+        using var sleutel = Werkpleksleutel.Nieuw();
+        await apparaten.Meld(sleutel.Publiek, "balie", "PC-06");
+        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-06");
+        var mark = await Gebruiker("Mark Bos");
+        var sanne = await Gebruiker("Sanne Bos");
+        Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, mark)).IsGelukt);
+        await LogIn(client, sleutel, "balie", "PC-06");
+        var vanMark = await Sessie(mark);
+        Assert.True(await Geldig(vanMark));
+
+        // Aan Sanne gekoppeld: de pc werkt niet als Mark door; opnieuw inloggen opent hem als Sanne.
+        Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, sanne)).IsGelukt);
+        Assert.False(await Geldig(vanMark));
+        Assert.False(await KomtBinnen(client));
+        await LogIn(client, sleutel, "balie", "PC-06");
+        var start = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        Assert.Contains("Sanne Bos", await start.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // Zo ook als de Windows-app hem bij de start als eigen werkplek van de kantoor-pc aan zijn gebruiker koppelt.
+        var vanSanne = await Sessie(sanne);
+        await apparaten.ZorgEigen(sleutel.Publiek, beheerder.Id!.Value, "balie", "PC-06");
+        Assert.False(await Geldig(vanSanne));
+        Assert.False(await KomtBinnen(client));
     }
 
     [Fact]

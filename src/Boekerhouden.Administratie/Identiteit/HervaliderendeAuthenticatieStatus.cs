@@ -9,7 +9,8 @@ namespace Boekerhouden.Administratie.Identiteit;
 
 /// <summary>
 /// Controleert elke minuut of de ingelogde gebruiker nog geldig is (security stamp). Wordt een gebruiker
-/// gedeactiveerd, krijgt hij andere rollen of een nieuw wachtwoord, dan wordt een open scherm uitgelogd.
+/// gedeactiveerd, krijgt hij andere rollen of een nieuw wachtwoord, of wordt zijn werkplek ontkoppeld, dan wordt een
+/// open scherm uitgelogd.
 /// </summary>
 public sealed class HervaliderendeAuthenticatieStatus(
         ILoggerFactory loggerFactory,
@@ -19,18 +20,24 @@ public sealed class HervaliderendeAuthenticatieStatus(
 {
     protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
 
-    protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken)
+    protected override Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(authenticationState);
+        return IsGeldig(authenticationState.User);
+    }
+
+    /// <summary>Is de gebruiker van deze sessie nog actief, met hetzelfde stempel als bij het inloggen?</summary>
+    internal async Task<bool> IsGeldig(ClaimsPrincipal sessie)
+    {
         await using var scope = scopeFactory.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
-        var gebruiker = await users.GetUserAsync(authenticationState.User);
+        var gebruiker = await users.GetUserAsync(sessie);
         if (gebruiker is null || !gebruiker.Actief)
         {
             return false;
         }
 
-        var stempel = authenticationState.User.FindFirstValue(options.Value.ClaimsIdentity.SecurityStampClaimType);
+        var stempel = sessie.FindFirstValue(options.Value.ClaimsIdentity.SecurityStampClaimType);
         return stempel == await users.GetSecurityStampAsync(gebruiker);
     }
 }
