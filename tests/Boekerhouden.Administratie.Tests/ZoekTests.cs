@@ -114,6 +114,19 @@ public sealed class ZoekTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.Contains(await Zoek(wie, "één zoek", id), r => r.Soort == Zoeksoort.Administratie && r.Url == $"/a/{id}");
     }
 
+    /// <summary>Typt de gebruiker verder, dan breekt het zoekvenster de lopende zoekopdracht af (ook in de database).</summary>
+    [Fact]
+    public async Task Een_afgebroken_zoekopdracht_stopt()
+    {
+        var (wie, id) = await Administratie();
+        using var afbreken = new CancellationTokenSource();
+        await afbreken.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.Dienst<ZoekDienst>().Zoek(wie, "jansen", id, afbreken.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.Dienst<ZoekDienst>().Zoek(wie, "zoekwinkel", null, afbreken.Token));
+        Assert.Contains(await Zoek(wie, "jansen", id), r => r.Soort == Zoeksoort.Relatie);
+    }
+
     [Fact]
     public async Task Zonder_lidmaatschap_vindt_niemand_iets_in_de_administratie()
     {

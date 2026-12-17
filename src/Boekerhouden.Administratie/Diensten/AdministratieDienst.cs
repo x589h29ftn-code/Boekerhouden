@@ -25,10 +25,10 @@ public sealed record Verwijdervoorwaarden(string Naam, bool Gearchiveerd, int Bo
 public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext> dbFactory, Toegang toegang, AuditDienst audit, TimeProvider tijd, KantoorDienst kantoor)
 {
     /// <summary>De administraties waarvan de gebruiker lid is; gearchiveerde alleen als daarom gevraagd wordt.</summary>
-    public async Task<IReadOnlyList<AdministratieKop>> Lijst(Uitvoerder wie, string? zoek = null, bool ookGearchiveerd = false)
+    public async Task<IReadOnlyList<AdministratieKop>> Lijst(Uitvoerder wie, string? zoek = null, bool ookGearchiveerd = false, CancellationToken annulering = default)
     {
         ArgumentNullException.ThrowIfNull(wie);
-        await using var db = await dbFactory.CreateDbContextAsync();
+        await using var db = await dbFactory.CreateDbContextAsync(annulering);
         var query = from l in db.Lidmaatschappen
                     join a in db.Administraties on l.AdministratieId equals a.Id
                     where l.GebruikerId == wie.Id && (ookGearchiveerd || a.GearchiveerdOp == null)
@@ -45,7 +45,7 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
-        var lijst = await query.OrderBy(x => x.a.Naam).ToListAsync();
+        var lijst = await query.OrderBy(x => x.a.Naam).ToListAsync(annulering);
         return [.. lijst.Select(x => Kop(x.a, x.Rol))];
     }
 

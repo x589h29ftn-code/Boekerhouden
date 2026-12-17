@@ -1,5 +1,6 @@
 @* Zoeken in de hele app (Ctrl+K of de knop in de kopbalk): pagina's, relaties, rekeningen, boekingen, verkoopfacturen
    en vaste activa in de geopende administratie, en de administraties. Pijltjes kiezen, Enter opent, Escape sluit. *@
+@implements IDisposable
 @inject ZoekDienst ZoekDienst
 @inject NavigationManager Navigatie
 
@@ -47,10 +48,11 @@
 @code {
     private bool open;
     private bool bezig;
+    private bool openen;
     private string? tekst;
     private int gekozen;
-    private int zoekronde;
     private ElementReference veld;
+    private readonly Typpauze pauze = new(Typpauze.Standaard);
     private IReadOnlyList<Zoekresultaat> resultaten = [];
 
     [CascadingParameter]
@@ -58,13 +60,17 @@
 
     private async Task Open()
     {
-        (open, tekst, resultaten, gekozen) = (true, null, [], 0);
+        (open, tekst, resultaten, gekozen, bezig, openen) = (true, null, [], 0, false, false);
         StateHasChanged();
         await Task.Yield();
         await veld.FocusAsync();
     }
 
-    private void Sluit() => open = false;
+    private void Sluit()
+    {
+        open = false;
+        pauze.Stop();
+    }
 
     /// <summary>De administratie van de pagina waarop je staat (/a/{id}/…), of leeg.</summary>
     private Guid? Administratie()
@@ -73,16 +79,37 @@
         return pad.StartsWith("a/", StringComparison.Ordinal) && pad.Length >= 38 && Guid.TryParse(pad.AsSpan(2, 36), out var id) ? id : null;
     }
 
+    /// <summary>
+    /// Zoeken zodra de gebruiker even stopt met typen; een nieuwe toets breekt de vorige zoekopdracht af (ook als die al
+    /// in de database loopt), zodat niet bij elke letter de hele administratie wordt doorzocht.
+    /// </summary>
     private async Task Zoek()
     {
-        var ronde = ++zoekronde;
+        var zoek = tekst;
+        openen = false;
+        if (zoek?.Trim() is not { Length: >= 2 })
+        {
+            pauze.Stop();
+            (resultaten, gekozen, bezig) = ([], 0, false);
+            return;
+        }
+
         bezig = true;
         var wie = (await Authenticatie).User.AlsUitvoerder();
-        var gevonden = await ZoekDienst.Zoek(wie, tekst, Administratie());
-        if (ronde == zoekronde)
+        var administratie = Administratie();
+        await pauze.Voer(async annulering =>
         {
-            (resultaten, gekozen, bezig) = (gevonden, 0, false);
-        }
+            var gevonden = await ZoekDienst.Zoek(wie, zoek, administratie, annulering);
+            if (!annulering.IsCancellationRequested)
+            {
+                (resultaten, gekozen, bezig) = (gevonden, 0, false);
+                // Enter tijdens het zoeken: het eerste resultaat openen, niet een van de vorige zoektekst.
+                if (openen && gevonden.Count > 0)
+                {
+                    Ga(gevonden[0].Url);
+                }
+            }
+        });
     }
 
     private void Toets(KeyboardEventArgs e)
@@ -98,11 +125,19 @@
             case "ArrowUp" when resultaten.Count > 0:
                 gekozen = (gekozen + resultaten.Count - 1) % resultaten.Count;
                 break;
+            case "Enter" when bezig:
+                openen = true;
+                break;
             case "Enter" when gekozen < resultaten.Count:
-                Sluit();
-                Navigatie.NavigateTo(resultaten[gekozen].Url);
+                Ga(resultaten[gekozen].Url);
                 break;
         }
+    }
+
+    private void Ga(string url)
+    {
+        Sluit();
+        Navigatie.NavigateTo(url);
     }
 
     private static string Groep(Zoeksoort soort) => soort switch
@@ -116,4 +151,6 @@
         Zoeksoort.Activum => "Vaste activa",
         _ => "Administraties",
     };
+
+    public void Dispose() => pauze.Dispose();
 }
