@@ -1,17 +1,20 @@
 @* Overal slepen: op een pagina zonder eigen sleepvlak kun je toch documenten loslaten. Sifer herkent per bestand wat
    het is (InleesDienst) en zet het in de juiste werklijst; gaan ze allemaal naar dezelfde plek, dan gaat de pagina
-   erheen. Een loonjournaal gaat via de bestandsoverdracht naar het memoriaal, waar de rekeningen gekoppeld worden. *@
+   erheen. Een loonjournaal gaat via de bestandsoverdracht naar het memoriaal, waar de rekeningen gekoppeld worden.
+   Zonder Slepen (een pagina met een eigen sleepvlak, of een detailpagina) alleen het veld voor openen.js, en net als
+   bij bestanden van openen.js blijft de pagina dan staan: wat er half is ingevuld, gaat niet verloren. *@
 @using Boekerhouden.Administratie.Diensten
 @inject InleesDienst Inlezen
 @inject Bestandoverdracht Overdracht
 @inject Inleesvoortgang Voortgang
 @inject NavigationManager Navigatie
 
-<Sleepvlak Id="overal-inlezen" Pagina="true" Tekst="Documenten inlezen" Bezig="bezig" OnChange="LeesIn"
+<Sleepvlak @ref="vlak" Id="overal-inlezen" Pagina="true" Slepen="Slepen" Tekst="Documenten inlezen" Bezig="bezig" OnChange="LeesIn"
            Accept=".pdf,.xml,.jpg,.jpeg,.png,.mt940,.940,.sta,.swi,.txt,.camt,application/pdf,application/xml,text/xml,image/jpeg,image/png" />
 
 @code {
     private bool bezig;
+    private Sleepvlak? vlak;
 
     [Parameter, EditorRequired]
     public Uitvoerder Wie { get; set; } = default!;
@@ -19,9 +22,13 @@
     [Parameter, EditorRequired]
     public Guid Administratie { get; set; }
 
-    /// <summary>Na het inlezen (als de pagina blijft staan): om de aantallen in de zijbalk bij te werken.</summary>
+    /// <summary>Slepen op de hele pagina (een pagina zonder eigen sleepvlak), anders alleen het veld voor openen.js.</summary>
     [Parameter]
-    public EventCallback Ingelezen { get; set; }
+    public bool Slepen { get; set; } = true;
+
+    /// <summary>Na het inlezen (als de pagina blijft staan): om de aantallen in de zijbalk en de lijst bij te werken.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<Overalingelezen>> Ingelezen { get; set; }
 
     /// <summary>Waar een soort heen gaat.</summary>
     internal static string Pad(Inleessoort soort) => soort switch
@@ -50,9 +57,33 @@
         _ => $"/a/{administratie}{Pad(u.Soort)}",
     };
 
+    /// <summary>
+    /// Waar de pagina na het inlezen heen gaat: naar de werklijst als alles wat gelukt is daarheen ging, maar alleen als
+    /// de gebruiker de bestanden zelf op deze pagina losliet (<paramref name="navigeren"/>); anders blijft hij staan.
+    /// </summary>
+    internal static string? Naar(Guid administratie, IReadOnlyList<Overalingelezen> uitkomsten, bool navigeren)
+    {
+        ArgumentNullException.ThrowIfNull(uitkomsten);
+        var plekken = uitkomsten.Where(u => u.Gelukt).Select(u => u.Soort).Select(Pad).Distinct().ToList();
+        return navigeren && plekken.Count == 1 ? $"/a/{administratie}{plekken[0]}" : null;
+    }
+
+    /// <summary>Of er iets gelukt is in de werklijst van de pagina <paramref name="actief"/> (bijv. "/inkoop"): die moet dan opnieuw laden.</summary>
+    internal static bool Raakt(string actief, IReadOnlyList<Overalingelezen> uitkomsten)
+    {
+        ArgumentNullException.ThrowIfNull(uitkomsten);
+        return uitkomsten.Any(u => u.Gelukt && Pad(u.Soort) == actief);
+    }
+
+    /// <summary>Een bestand dat niet aan de server is gegeven: te groot, of weg uit de browser (bijv. een ander bestand in hetzelfde veld).</summary>
+    internal static string Onleesbaar(string naam, long grootte, long maximum) => grootte > maximum
+        ? $"{naam} is groter dan {maximum / 1024 / 1024} MB en is niet ingelezen."
+        : $"{naam} kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.";
+
     private async Task LeesIn(InputFileChangeEventArgs e)
     {
         const int maximum = 250;
+        var geleverd = vlak?.Geleverd ?? false;
         bezig = true;
         var bestanden = Inleesvoortgang.Alle(e);
         var ronde = Voortgang.Begin("documenten", bestanden.Select(b => b.Name));
@@ -77,13 +108,13 @@
                     await stream.CopyToAsync(geheugen);
                     inhoud = geheugen.ToArray();
                 }
-                catch (IOException)
+                catch (Exception fout) when (fout is IOException or JSException)
                 {
-                    // Te groot: hieronder als niet ingelezen gemeld.
+                    // Te groot, of het bestand is niet meer in de browser: hieronder als niet ingelezen gemeld.
                 }
 
                 var uitkomst = inhoud is null
-                    ? new Overalingelezen(bestand.Name, Inleessoort.Inkoop, false, $"{bestand.Name} is groter dan {InleesDienst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.")
+                    ? new Overalingelezen(bestand.Name, Inleessoort.Inkoop, false, Onleesbaar(bestand.Name, bestand.Size, InleesDienst.MaximumBytes))
                     : await Inlezen.Lees(Wie, Administratie, inhoud, bestand.Name, bestand.ContentType);
                 if (uitkomst.Soort == Inleessoort.Loonjournaal && inhoud is not null)
                 {
@@ -101,14 +132,13 @@
             bezig = false;
         }
 
-        var plekken = uitkomsten.Where(u => u.Gelukt).Select(u => u.Soort).Distinct().ToList();
-        if (plekken.Count == 1)
+        if (Naar(Administratie, uitkomsten, Slepen && !geleverd) is { } naar)
         {
-            Navigatie.NavigateTo($"/a/{Administratie}{Pad(plekken[0])}");
+            Navigatie.NavigateTo(naar);
         }
         else if (uitkomsten.Count > 0)
         {
-            await Ingelezen.InvokeAsync();
+            await Ingelezen.InvokeAsync(uitkomsten);
         }
     }
 

@@ -8,7 +8,7 @@
 @inject NavigationManager Navigatie
 @inject Bestandoverdracht Overdracht
 
-<AdministratieKader Id="Id" Titel="Memoriaal" Actief="/memoriaal" BijOpenen="Open">
+<AdministratieKader Id="Id" Titel="Memoriaal" Actief="/memoriaal" BijOpenen="Open" NaInlezen="NeemLoonjournaal">
     <Acties>
         @if (geopend?.Kop.Mag(Recht.Boekhouden) == true)
         {
@@ -345,8 +345,16 @@
             Kopieer(bron.Post);
         }
 
-        // Een loonjournaal dat op een andere pagina is losgelaten (overal slepen): hier verder met koppelen.
-        if (Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
+        await NeemLoonjournaal();
+    }
+
+    /// <summary>
+    /// Een loonjournaal dat op een andere pagina is losgelaten (overal slepen), of hier vanuit Windows geopend: hier
+    /// verder met koppelen.
+    /// </summary>
+    private async Task NeemLoonjournaal()
+    {
+        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
         {
             await LeesLoonjournaal(new MemoryStream(loonbestand.Inhoud), loonbestand.Naam);
         }

@@ -3,7 +3,7 @@
 export function koppel(vlak) {
     let diepte = 0;
     const aan = (e) => {
-        if (!e.dataTransfer?.types?.includes('Files')) return;
+        if (!e.dataTransfer?.types?.includes('Files') || !vrij(vlak)) return;
         diepte++;
         vlak.classList.add('sleept');
     };
@@ -18,8 +18,10 @@ export function koppel(vlak) {
     vlak.addEventListener('dragenter', aan);
     vlak.addEventListener('dragleave', uit);
     vlak.addEventListener('drop', weg);
+    gekoppeld(vlak);
     return {
         leeg: () => leegVeld(vlak),
+        geleverd: () => geleverd(vlak),
         los: () => {
             vlak.removeEventListener('dragenter', aan);
             vlak.removeEventListener('dragleave', uit);
@@ -30,11 +32,13 @@ export function koppel(vlak) {
 
 // Slepen op de hele pagina: zolang er bestanden boven het venster hangen, krijgt het onzichtbare bestandsveld (dat het
 // hele venster bedekt) de muis en verschijnt de rand; loslaten valt dus op het bestandsveld en de browser leest in.
+// Is het veld bezig (uitgeschakeld), dan geen rand: een uitgeschakeld veld neemt niets aan, en openen.js zet wat er dan
+// wordt losgelaten in de rij voor na het inlezen.
 export function koppelPagina(vlak) {
     let diepte = 0;
     const doel = document.documentElement;
     const aan = (e) => {
-        if (!e.dataTransfer?.types?.includes('Files')) return;
+        if (!e.dataTransfer?.types?.includes('Files') || !vrij(vlak)) return;
         diepte++;
         vlak.classList.add('sleept');
     };
@@ -49,8 +53,10 @@ export function koppelPagina(vlak) {
     doel.addEventListener('dragenter', aan);
     doel.addEventListener('dragleave', uit);
     doel.addEventListener('drop', weg);
+    gekoppeld(vlak);
     return {
         leeg: () => leegVeld(vlak),
+        geleverd: () => geleverd(vlak),
         los: () => {
             doel.removeEventListener('dragenter', aan);
             doel.removeEventListener('dragleave', uit);
@@ -59,9 +65,43 @@ export function koppelPagina(vlak) {
     };
 }
 
+// Alleen het veld (geen slepen): openen.js zet er bestanden in op een pagina met een eigen sleepvlak of een detailpagina.
+export function koppelVeld(vlak) {
+    gekoppeld(vlak);
+    return {
+        leeg: () => leegVeld(vlak),
+        geleverd: () => geleverd(vlak),
+        los: () => { },
+    };
+}
+
+function veldVan(vlak) {
+    return vlak.querySelector('input[type=file]');
+}
+
+function vrij(vlak) {
+    const veld = veldVan(vlak);
+    return !veld || !veld.disabled;
+}
+
+// Het veld is aan de pagina gekoppeld: openen.js zet er pas dan bestanden in (anders weet de pagina niet of ze van
+// openen.js kwamen, en dus niet of ze mag wegnavigeren).
+function gekoppeld(vlak) {
+    veldVan(vlak)?.setAttribute('data-gekoppeld', '');
+}
+
+// Of openen.js de bestanden in het veld zette (Openen met in Windows, of losgelaten terwijl het veld bezig was); het
+// merkteken gaat er meteen af, zodat een volgende keer kiezen of slepen weer van de gebruiker is.
+function geleverd(vlak) {
+    const veld = veldVan(vlak);
+    const ja = veld?.hasAttribute('data-geleverd') ?? false;
+    veld?.removeAttribute('data-geleverd');
+    return ja;
+}
+
 // Na het inlezen het bestandsveld leegmaken: anders geeft hetzelfde bestand nog eens kiezen geen "change" en gebeurt er
 // niets (ook geen melding dat het een dubbele factuur is).
 function leegVeld(vlak) {
-    const veld = vlak.querySelector('input[type=file]');
+    const veld = veldVan(vlak);
     if (veld) veld.value = '';
 }

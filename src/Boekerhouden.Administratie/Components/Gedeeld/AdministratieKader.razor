@@ -14,7 +14,7 @@
 }
 else if (kop is null)
 {
-    <div class="alert alert-warning">Deze administratie bestaat niet of je hebt er geen toegang toe. <a href="/">Naar de administraties</a></div>
+    <div class="alert alert-warning" data-inlezen-niet="deze administratie bestaat niet of je hebt er geen toegang toe">Deze administratie bestaat niet of je hebt er geen toegang toe. <a href="/">Naar de administraties</a></div>
 }
 else
 {
@@ -129,9 +129,14 @@ else
                 </nav>
             }
             @ChildContent(kop)
-            @if (OveralSlepen && kop.Mag(Recht.Invoeren) && wie is not null)
+            @if (kop.Mag(Recht.Invoeren) && wie is not null)
             {
-                <Overalinlezen Wie="wie" Administratie="Id" Ingelezen="VerversAantallen" />
+                <Overalinlezen Wie="wie" Administratie="Id" Slepen="OveralSlepen" Ingelezen="NaOveralInlezen" />
+            }
+            else
+            {
+                @* Voor openen.js: hier kan niets worden ingelezen (dan een melding in plaats van wachten op een veld). *@
+                <span hidden data-inlezen-niet="@Inlezenniet(kop)"></span>
             }
         </div>
     </div>
@@ -212,8 +217,34 @@ else
     /// daar niet overal slepen, anders vangen twee vlakken hetzelfde bestand.</summary>
     private static readonly HashSet<string> EigenSleepvlak = new(StringComparer.Ordinal) { "/inkoop", "/verkoop", "/bank", "/memoriaal", "/activa", "/beginbalans" };
 
-    /// <summary>Overal slepen op deze pagina: niet op een pagina met een eigen sleepvlak of een detailpagina.</summary>
+    /// <summary>
+    /// Overal slepen op deze pagina: niet op een pagina met een eigen sleepvlak of een detailpagina. Daar staat alleen
+    /// het veld waar openen.js bestanden in zet (Openen met in Windows), en de pagina blijft na het inlezen staan.
+    /// </summary>
     private bool OveralSlepen => TerugAdres is null && !EigenSleepvlak.Contains(Actief);
+
+    /// <summary>
+    /// Na het overal inlezen, als de pagina is blijven staan: de lijst van deze pagina opnieuw laden als er iets in haar
+    /// werklijst bij kwam (bijv. een factuur op Inkoop vanuit Windows geopend).
+    /// </summary>
+    [Parameter]
+    public EventCallback NaInlezen { get; set; }
+
+    /// <summary>Waarom er in deze administratie niets kan worden ingelezen (voor de melding van openen.js).</summary>
+    internal static string Inlezenniet(AdministratieKop kop)
+    {
+        ArgumentNullException.ThrowIfNull(kop);
+        return kop.Gearchiveerd is not null ? "deze administratie is gearchiveerd" : "je mag in deze administratie alleen inzien";
+    }
+
+    private async Task NaOveralInlezen(IReadOnlyList<Overalingelezen> uitkomsten)
+    {
+        await VerversAantallen();
+        if (Overalinlezen.Raakt(Actief, uitkomsten))
+        {
+            await NaInlezen.InvokeAsync();
+        }
+    }
 
     private async Task VerversAantallen()
     {

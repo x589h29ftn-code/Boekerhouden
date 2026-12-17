@@ -4,7 +4,7 @@
             <NotAuthorized>
                 @if (context.User.Identity?.IsAuthenticated == true)
                 {
-                    <div class="alert alert-warning">Je hebt geen toegang tot deze pagina. Vraag de beheerder om de juiste rol.</div>
+                    <div class="alert alert-warning" data-inlezen-niet="je hebt geen toegang tot deze pagina">Je hebt geen toegang tot deze pagina. Vraag de beheerder om de juiste rol.</div>
                 }
                 else
                 {

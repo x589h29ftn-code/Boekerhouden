@@ -1,0 +1,87 @@
+using System.Text.RegularExpressions;
+using Boekerhouden.Administratie.Components.Gedeeld;
+using Boekerhouden.Administratie.Diensten;
+
+namespace Boekerhouden.Administratie.Tests;
+
+/// <summary>
+/// Bestanden openen vanuit Windows (dubbelklikken, <i>Openen met</i>) en slepen: op elke pagina binnen een administratie
+/// is een veld waar openen.js de bestanden in zet, ook op een pagina met een eigen sleepvlak of een detailpagina; de
+/// pagina navigeert dan niet weg (niet-opgeslagen werk). Kan er niets worden ingelezen, dan zegt de pagina waarom. In de
+/// browser: <c>scripts/ui/openen.js</c>.
+/// </summary>
+public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixture<AdministratieFixture>
+{
+    [Fact]
+    public void Na_het_inlezen_alleen_naar_de_werklijst_als_de_gebruiker_de_bestanden_zelf_losliet()
+    {
+        var a = Guid.NewGuid();
+        IReadOnlyList<Overalingelezen> inkoop = [new("a.pdf", Inleessoort.Inkoop, true, ""), new("b.pdf", Inleessoort.Inkoop, false, "te groot")];
+        Assert.Equal($"/a/{a}/inkoop", Overalinlezen.Naar(a, inkoop, navigeren: true));
+        Assert.Null(Overalinlezen.Naar(a, inkoop, navigeren: false));
+        Assert.Null(Overalinlezen.Naar(a, [.. inkoop, new("c.mt940", Inleessoort.Bank, true, "")], navigeren: true));
+        Assert.Null(Overalinlezen.Naar(a, [new("d.pdf", Inleessoort.Inkoop, false, "al ingelezen", Dubbel: true)], navigeren: true));
+    }
+
+    [Fact]
+    public void De_lijst_van_de_pagina_laadt_opnieuw_als_er_iets_in_haar_werklijst_bij_kwam()
+    {
+        IReadOnlyList<Overalingelezen> uitkomsten = [new("a.pdf", Inleessoort.Inkoop, true, ""), new("b.pdf", Inleessoort.Loonjournaal, true, ""),
+            new("c.mt940", Inleessoort.Bank, false, "geen bankdagboek")];
+        Assert.True(Overalinlezen.Raakt("/inkoop", uitkomsten));
+        Assert.True(Overalinlezen.Raakt("/memoriaal", uitkomsten));
+        Assert.False(Overalinlezen.Raakt("/bank", uitkomsten));
+        Assert.False(Overalinlezen.Raakt("/verkoop", uitkomsten));
+        Assert.False(Overalinlezen.Raakt("", uitkomsten));
+    }
+
+    [Fact]
+    public void Een_bestand_dat_de_server_niet_kon_lezen_wordt_gemeld()
+    {
+        Assert.Equal("groot.pdf is groter dan 20 MB en is niet ingelezen.", Overalinlezen.Onleesbaar("groot.pdf", InleesDienst.MaximumBytes + 1L, InleesDienst.MaximumBytes));
+        Assert.Equal("weg.pdf kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.", Overalinlezen.Onleesbaar("weg.pdf", 1234, InleesDienst.MaximumBytes));
+    }
+
+    [Fact]
+    public async Task Elke_pagina_binnen_een_administratie_heeft_een_veld_voor_bestanden_uit_windows()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Openen Voorbeeld B.V.");
+        using var client = app.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = true });
+        await Aanmelden.LogInMetCode(client, "beheer@kantoor.test", AdministratieFixture.Wachtwoord, await app.Tweestap(wie), "/");
+        async Task<string> Pagina(string pad) => await client.GetStringAsync(new Uri($"/a/{id}{pad}", UriKind.Relative));
+
+        // Het overzicht: overal slepen (het veld is ook het doel van slepen op de pagina).
+        var overzicht = await Pagina("");
+        Assert.Contains("data-sleepdoel", Veld(overzicht, "overal-inlezen"), StringComparison.Ordinal);
+
+        // Inkoop heeft een eigen sleepvlak (slepen gaat daarheen), en het veld voor openen.js zonder slepen.
+        var inkoop = await Pagina("/inkoop");
+        Assert.Contains("data-sleepdoel", Veld(inkoop, "bestanden"), StringComparison.Ordinal);
+        Assert.DoesNotContain("data-sleepdoel", Veld(inkoop, "overal-inlezen"), StringComparison.Ordinal);
+
+        // Een detailpagina (een nieuwe verkoopfactuur, half ingevuld): ook het veld, zonder slepen.
+        var factuur = await Pagina("/verkoop/nieuw");
+        Assert.DoesNotContain("data-sleepdoel", Veld(factuur, "overal-inlezen"), StringComparison.Ordinal);
+        Assert.DoesNotContain("data-inlezen-niet", factuur, StringComparison.Ordinal);
+
+        // Gearchiveerd: alleen inzien, dus geen veld maar de reden.
+        Assert.True((await app.Dienst<AdministratieDienst>().Archiveer(wie, id)).IsGelukt);
+        var archief = await Pagina("/journaal");
+        Assert.DoesNotContain("id=\"overal-inlezen\"", archief, StringComparison.Ordinal);
+        Assert.Contains($"data-inlezen-niet=\"{AdministratieKader.Inlezenniet(new(id, "x", Boekhouding.Grootboek.Ondernemingsvorm.BV, null, null, Data.Lidmaatschapsrol.Kantoor, DateTimeOffset.Now))}\"",
+            archief, StringComparison.Ordinal);
+        Assert.Equal("deze administratie is gearchiveerd", AdministratieKader.Inlezenniet(new(id, "x", Boekhouding.Grootboek.Ondernemingsvorm.BV, null, null, Data.Lidmaatschapsrol.Kantoor, DateTimeOffset.Now)));
+        Assert.Equal("je mag in deze administratie alleen inzien", AdministratieKader.Inlezenniet(new(id, "x", Boekhouding.Grootboek.Ondernemingsvorm.BV, null, null, Data.Lidmaatschapsrol.Inzien)));
+
+        // Een administratie die niet bestaat (of zonder lidmaatschap): ook de reden, niet wachten op een veld.
+        Assert.Contains("data-inlezen-niet=", await client.GetStringAsync(new Uri($"/a/{Guid.NewGuid()}", UriKind.Relative)), StringComparison.Ordinal);
+    }
+
+    /// <summary>Het bestandsveld met dit id in de HTML.</summary>
+    private static string Veld(string html, string id) =>
+        Bestandsveld().Matches(html).Select(m => m.Value).Single(v => v.Contains($"id=\"{id}\"", StringComparison.Ordinal));
+
+    [GeneratedRegex("<input[^>]*>")]
+    private static partial Regex Bestandsveld();
+}

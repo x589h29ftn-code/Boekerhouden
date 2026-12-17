@@ -8,7 +8,7 @@
 @inject Meldingen Meldingen
 @inject Inleesvoortgang Voortgang
 
-<AdministratieKader Id="Id" Titel="@(Maken ? "Facturen maken" : "Verkoop")" Actief="@Pad" BijOpenen="Open">
+<AdministratieKader Id="Id" Titel="@(Maken ? "Facturen maken" : "Verkoop")" Actief="@Pad" BijOpenen="Open" NaInlezen="Laad">
     <Kenmerken>
         @if (regels is not null)
         {
