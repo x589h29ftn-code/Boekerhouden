@@ -32,8 +32,8 @@ export function koppel(vlak) {
 
 // Slepen op de hele pagina: zolang er bestanden boven het venster hangen, krijgt het onzichtbare bestandsveld (dat het
 // hele venster bedekt) de muis en verschijnt de rand; loslaten valt dus op het bestandsveld en de browser leest in.
-// Is het veld bezig (uitgeschakeld), dan geen rand: een uitgeschakeld veld neemt niets aan, en openen.js zet wat er dan
-// wordt losgelaten in de rij voor na het inlezen.
+// Is het veld bezig (uitgeschakeld), of een ander bestandsveld op de pagina, dan geen rand: een uitgeschakeld veld neemt
+// niets aan, en openen.js zet wat er dan wordt losgelaten in de rij voor na het inlezen.
 export function koppelPagina(vlak) {
     let diepte = 0;
     const doel = document.documentElement;
@@ -79,9 +79,12 @@ function veldVan(vlak) {
     return vlak.querySelector('input[type=file]');
 }
 
+// Vrij als geen bestandsveld op de pagina bezig is: ook niet een ander (bijv. overal inlezen met bestanden uit Windows
+// op Inkoop). Anders begint loslaten hier een tweede ronde naast de lopende, en vervangt die de voortgang ervan;
+// openen.js zet het dan in de rij voor dit vlak, na het lopende inlezen.
 function vrij(vlak) {
     const veld = veldVan(vlak);
-    return !veld || !veld.disabled;
+    return (!veld || !veld.disabled) && !document.querySelector('input[type=file]:disabled');
 }
 
 // Het veld is aan de pagina gekoppeld: openen.js zet er pas dan bestanden in (anders weet de pagina niet of ze van

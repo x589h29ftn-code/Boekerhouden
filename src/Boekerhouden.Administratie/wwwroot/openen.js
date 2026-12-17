@@ -5,6 +5,9 @@
 // op losgelaten werden, of het auditfileveld bij Nieuwe administratie. Eén levering tegelijk: de volgende wacht tot de
 // pagina klaar is met inlezen. Sifer navigeert nooit zelf weg (niet-opgeslagen werk): voor een auditfile staat er een
 // knop in de melding linksonder, en kan er hier niets worden ingelezen, dan zegt de melding waarom (met Verwerpen).
+// Wat binnenkwam in een administratie, gaat alleen vanzelf naar die administratie: staat er intussen een andere open
+// (met de wisselaar), dan vraagt de melding het eerst. Wat buiten een administratie binnenkwam (de startpagina), gaat
+// naar de administratie die de gebruiker daarna opent.
 // Geen inline scripts (CSP): dit bestand wordt los geladen, in de webapp en in de Windows-app.
 
 // Hoeveel bestanden per keer naar een veld (overal inlezen leest er niet meer tegelijk); de rest volgt daarna.
@@ -13,7 +16,9 @@ const PerKeer = 250;
 // Zo lang wachten op een veld dat na een levering niet bezig wordt (bijv. omdat de pagina niets met de bestanden deed).
 const HoogstensBezig = 15000;
 
-const wachtend = [];        // { bestand: File, doel: id van het veld waar het op losgelaten werd, of null }
+// { bestand: File, doel: id van het veld waar het op losgelaten werd, of null, administratie: id van de administratie die
+// open stond toen het binnenkwam, of null, naam: de naam daarvan }
+const wachtend = [];
 let nietIngelezen = [];     // wat de Windows-app niet kon doorgeven (te groot, onleesbaar), als regel in de melding
 const delen = new Map();    // de stukken van een bestand uit Windows, per sleutel
 let lopend = null;          // { veld, sinds, uit }: het veld van de laatste levering, tot het klaar is met inlezen
@@ -24,6 +29,22 @@ let gepland = false;
 const soorten = { '.pdf': 'application/pdf', '.xml': 'application/xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
 
 const isAuditfile = (w) => /\.xaf$/i.test(w.bestand.name);
+
+// De administratie van de pagina (uit het adres), of null buiten een administratie.
+function administratie() {
+    const id = /^\/a\/([0-9a-f-]{36})(\/|$)/i.exec(location.pathname);
+    return id ? id[1].toLowerCase() : null;
+}
+
+// Een binnengekomen bestand, met de administratie die toen open stond.
+function erbij(bestand, doel) {
+    const id = administratie();
+    const naam = id ? document.querySelector('.wisselaar-naam')?.textContent.trim() || null : null;
+    wachtend.push({ bestand, doel, administratie: id, naam });
+}
+
+// Mag vanzelf naar de administratie die nu open is: binnengekomen in deze administratie, of buiten een administratie.
+const hier = (w) => !w.administratie || w.administratie === administratie();
 
 // Het type zoals bij slepen, zodat de herkenning (bijv. een e-factuur) hetzelfde werkt.
 function soort(naam) {
@@ -63,8 +84,7 @@ window.siferOpen = (lijst) => {
             continue;
         }
 
-        const bestand = new File(stukken, b.naam, { type: soort(b.naam), lastModified: b.gewijzigd || Date.now() });
-        wachtend.push({ bestand, doel: null });
+        erbij(new File(stukken, b.naam, { type: soort(b.naam), lastModified: b.gewijzigd || Date.now() }), null);
     }
 
     // Even wachten: wat kort na elkaar komt (bijv. meer bestanden in Windows tegelijk geopend), wordt één keer inlezen.
@@ -121,8 +141,8 @@ function lever() {
     if (wachtend.length && !bezig()) {
         const auditfile = wachtend.find(isAuditfile);
         const auditveld = document.getElementById('auditfile');
-        const metDoel = wachtend.filter((w) => w.doel && !isAuditfile(w) && document.getElementById(w.doel));
-        const rest = wachtend.filter((w) => !isAuditfile(w));
+        const rest = wachtend.filter((w) => !isAuditfile(w) && hier(w));
+        const metDoel = rest.filter((w) => w.doel && document.getElementById(w.doel));
         const overal = document.getElementById('overal-inlezen');
         if (auditfile && vrij(auditveld)) {
             zet(auditveld, [auditfile]);
@@ -155,15 +175,29 @@ function wat(lijst) {
     return lijst.length === 1 ? lijst[0].bestand.name : `${lijst.length} bestanden`;
 }
 
+// De gebruiker kiest het zelf: wat in een andere administratie binnenkwam, toch in deze inlezen.
+function inDeze() {
+    const id = administratie();
+    if (!id) return;
+    for (const w of wachtend) {
+        if (!isAuditfile(w) && !hier(w)) Object.assign(w, { administratie: id, naam: null, doel: null });
+    }
+
+    toon();
+    straks();
+}
+
 // De melding linksonder: wat er wacht en waarom, met de knoppen. Blijft staan tot alles is ingelezen of verworpen.
 function toon() {
     const regels = [];
     const knoppen = [];
     const reden = document.querySelector('[data-inlezen-niet]')?.getAttribute('data-inlezen-niet');
     const auditfiles = wachtend.filter(isAuditfile);
-    const rest = wachtend.filter((w) => !isAuditfile(w));
     const opNieuw = location.pathname.replace(/\/+$/, '') === '/administraties/nieuw';
-    const inAdministratie = /^\/a\/[0-9a-f-]{36}(\/|$)/i.test(location.pathname);
+    const inAdministratie = administratie() !== null;
+    // Binnengekomen in een andere administratie dan die nu open is (en hier kan worden ingelezen): eerst vragen.
+    const elders = inAdministratie && !reden ? wachtend.filter((w) => !isAuditfile(w) && !hier(w)) : [];
+    const rest = wachtend.filter((w) => !isAuditfile(w) && !elders.includes(w));
 
     if (auditfiles.length) {
         const naam = auditfiles[0].bestand.name;
@@ -186,6 +220,13 @@ function toon() {
         } else {
             regels.push(`${wat(rest)} klaar om in te lezen${inAdministratie ? '' : ': open een administratie'}.`);
         }
+    }
+
+    if (elders.length) {
+        const namen = [...new Set(elders.map((w) => w.naam))];
+        const waar = namen.length === 1 && namen[0] ? namen[0] : 'een andere administratie';
+        regels.push(`${wat(elders)} ${elders.length > 1 ? 'zijn' : 'is'} geopend in ${waar}${waar.endsWith('.') ? '' : '.'}`);
+        knoppen.push(['Inlezen in deze administratie', inDeze]);
     }
 
     regels.push(...nietIngelezen.slice(0, 3));
@@ -254,7 +295,7 @@ addEventListener('drop', (e) => {
     // Het sleepvlak waar ze op vielen, of dat van de hele pagina; anders overal inlezen (dat herkent wat het is).
     const doel = e.target.closest?.('.sleepvlak')?.querySelector('input[type=file][data-sleepdoel]')
         ?? document.querySelector('input.paginasleep-veld[data-sleepdoel]');
-    for (const bestand of Array.from(e.dataTransfer.files)) wachtend.push({ bestand, doel: doel ? doel.id : null });
+    for (const bestand of Array.from(e.dataTransfer.files)) erbij(bestand, doel ? doel.id : null);
     straks();
 });
 

@@ -3,7 +3,9 @@
 // melding; een document gaat via "overal inlezen" op elke pagina, ook op een pagina met een eigen sleepvlak en op een
 // half ingevulde factuur (die blijft staan); zonder administratie of in een gearchiveerde administratie wacht het met een
 // melding die blijft staan (met Verwerpen); twee leveringen kort na elkaar gaan na elkaar; bestanden in stukken en te
-// grote bestanden; losgelaten waar geen sleepvlak is. F5 en Ctrl+R laden niet opnieuw (het script van de Windows-app).
+// grote bestanden; losgelaten waar geen sleepvlak is, of terwijl een ander bestandsveld bezig is (geen tweede ronde);
+// binnengekomen in de ene administratie en daarna naar een andere: eerst de vraag. F5 en Ctrl+R laden niet opnieuw (het
+// script van de Windows-app).
 // Gebruik: scripts/ui/herstart.sh && node scripts/ui/openen.js <auditfile.xaf> [map voor schermafbeeldingen]
 const { chromium } = require('playwright');
 const crypto = require('crypto');
@@ -91,6 +93,12 @@ function totp(sleutel) {
   await page.waitForTimeout(1500);
   if (await page.locator('.melding-kort.blijvend').count()) meld('de melding bleef staan na het inlezen');
 
+  // Een tweede administratie (voor 10b: een bestand dat in een andere administratie binnenkwam).
+  await page.goto(basis + '/administraties/nieuw'); await page.waitForSelector('#naam'); await page.waitForTimeout(800);
+  await page.fill('#naam', 'Tweede Handel B.V.'); await page.selectOption('#schema', 'Sifer'); await page.click('text=Aanmaken');
+  await page.waitForURL(/\/a\/[0-9a-f-]+\/instellingen$/);
+  const tweede = page.url().split('/a/')[1]?.split(/[/?#]/)[0];
+
   // 2. Een afschrift op de kolommenbalans: overal inlezen (deze administratie heeft die rekening niet: dezelfde melding als bij slepen).
   await page.goto(`${basis}/a/${id}/kolommenbalans`); await page.waitForTimeout(1500);
   await open('ing-2026-03.mt940', path.join(fictief, 'ing-2026-03.mt940'));
@@ -176,6 +184,30 @@ function totp(sleutel) {
   if (!pad().endsWith('/inkoop')) meld('inkoop navigeerde weg na loslaten tijdens het inlezen: ' + pad());
   await sluitKaart();
 
+  // 7c. Terwijl een ander bestandsveld op de pagina bezig is (overal inlezen met bestanden uit Windows): geen rand op het
+  // sleepvlak van Inkoop, en wat er wordt losgelaten begint geen tweede ronde, maar wacht en gaat daarna naar Inkoop.
+  await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
+  await page.evaluate(() => { document.getElementById('overal-inlezen').disabled = true; });
+  const rand7c = await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.items.add(new File(['x'], 'x.pdf'));
+    document.documentElement.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    const rand = !!document.querySelector('.paginasleep.sleept');
+    document.documentElement.dispatchEvent(new DragEvent('drop', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }));
+    return rand;
+  });
+  const los7c = await loslaten('foto-bon-bouwmarkt.jpg', path.join(fictief, 'foto-bon-bouwmarkt.jpg'));
+  await page.waitForTimeout(800);
+  const m7c = (await page.locator('.melding-kort.blijvend').allInnerTexts()).join(' ');
+  const tweedeRonde = await kaart.count();
+  await page.evaluate(() => { document.getElementById('overal-inlezen').disabled = false; });
+  const m7c2 = await klaar();
+  console.log('7c. losgelaten terwijl overal inlezen bezig is: rand ' + rand7c + ', ' + JSON.stringify(los7c) + ' ' + m7c.replace(/\s+/g, ' ') + ' -> ' + pad() + ' ' + m7c2);
+  if (rand7c) meld('de rand van het sleepvlak verscheen terwijl een ander bestandsveld bezig was');
+  if (tweedeRonde) meld('loslaten begon een tweede ronde naast de lopende');
+  if (!los7c.tegengehouden || !m7c.includes('foto-bon-bouwmarkt.jpg wacht tot het inlezen klaar is')) meld('het losgelaten bestand wachtte niet');
+  if (!m7c2.includes('foto-bon-bouwmarkt.jpg') || !pad().endsWith('/inkoop')) meld('het losgelaten bestand kwam daarna niet in inkoop');
+  await sluitKaart();
+
   // 8. Zonder administratie: wachten met een melding die blijft staan, en inlezen zodra er een administratie open is.
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
   await open('abn-2026-03.sta', path.join(fictief, 'abn-2026-03.sta'));
@@ -219,6 +251,27 @@ function totp(sleutel) {
   const los10 = await loslaten('ing-2026-03.mt940', path.join(fictief, 'ing-2026-03.mt940'));
   await page.waitForTimeout(800);
   if (!los10.tegengehouden || await page.locator('.melding-kort.blijvend').count()) meld('loslaten in een gearchiveerde administratie: ' + JSON.stringify(los10));
+
+  // 10b. Binnengekomen in deze (gearchiveerde) administratie, daarna met de wisselaar naar een andere: daar niet vanzelf
+  // ingelezen (bijv. automatisch geboekt in de verkeerde administratie), maar eerst de vraag; pas na de klik ingelezen.
+  await open('abn-2026-03.sta', path.join(fictief, 'abn-2026-03.sta'));
+  await page.waitForTimeout(1000);
+  await page.click('.wisselaar-knop');
+  await page.click('.wisselaar-item:has-text("Tweede Handel")');
+  await page.waitForURL(new RegExp(`/a/${tweede}/grootboek`)).catch(() => meld('de wisselaar ging niet naar de tweede administratie'));
+  await page.waitForTimeout(3000);
+  const m10b = (await page.locator('.melding-kort.blijvend').allInnerTexts()).join(' ');
+  const vanzelf = await kaart.count();
+  console.log('10b. naar een andere administratie: ' + pad() + ' ' + m10b.replace(/\s+/g, ' '));
+  if (vanzelf) meld('het bestand werd zonder vragen in de andere administratie ingelezen');
+  if (!/abn-2026-03\.sta is geopend in .*Afdruk Handel/.test(m10b)) meld('geen vraag bij een bestand uit een andere administratie');
+  await foto('10b-andere-administratie');
+  await page.click('.melding-kort button:has-text("Inlezen in deze administratie")').catch(() => meld('geen knop Inlezen in deze administratie'));
+  const m10c = await klaar();
+  console.log('    na de klik: ' + pad() + ' ' + m10c);
+  if (!m10c.includes('abn-2026-03.sta') || !pad().startsWith(`/a/${tweede}/`)) meld('na de klik niet in de andere administratie ingelezen');
+  if (await page.locator('.melding-kort.blijvend').count()) meld('de vraag bleef staan na het inlezen');
+  await sluitKaart();
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
   await page.check('text=Ook gearchiveerd').catch(() => {});
   await page.waitForTimeout(800);
