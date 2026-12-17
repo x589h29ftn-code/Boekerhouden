@@ -1,10 +1,11 @@
 // Bestanden die niet in een sleepvlak vallen: geopend vanuit Windows (dubbelklikken, Openen met, op het pictogram
-// slepen; de Windows-app geeft ze met window.siferOpen, zie Openen.cs), of losgelaten op een pagina zonder sleepvlak of
-// terwijl het sleepvlak nog bezig is. Ze wachten in een rij tot er een veld vrij is en gaan dan in één keer naar dat
-// veld, alsof ze erin gesleept zijn: overal inlezen van de administratie (dat herkent wat het is), het sleepvlak waar ze
-// op losgelaten werden, of het auditfileveld bij Nieuwe administratie. Eén levering tegelijk: de volgende wacht tot de
-// pagina klaar is met inlezen. Sifer navigeert nooit zelf weg (niet-opgeslagen werk): voor een auditfile staat er een
-// knop in de melding linksonder, en kan er hier niets worden ingelezen, dan zegt de melding waarom (met Verwerpen).
+// slepen; de Windows-app geeft ze met window.siferOpen, zie Openen.cs), losgelaten op een pagina zonder sleepvlak of
+// terwijl het sleepvlak nog bezig is, of meer dan een sleepvlak per keer aanneemt (window.siferWacht). Ze wachten in
+// een rij tot er een veld vrij is en gaan dan in één keer naar dat veld, alsof ze erin gesleept zijn: overal inlezen van
+// de administratie (dat herkent wat het is), het sleepvlak waar ze op losgelaten werden, of het auditfileveld bij Nieuwe
+// administratie. Eén levering tegelijk: de volgende wacht tot de pagina klaar is met inlezen. Sifer navigeert nooit
+// zelf weg (niet-opgeslagen werk): voor een auditfile staat er een knop in de melding linksonder, en kan er hier niets
+// worden ingelezen, dan zegt de melding waarom (met Verwerpen).
 // Wat binnenkwam in een administratie, gaat alleen vanzelf naar die administratie: staat er intussen een andere open
 // (met de wisselaar), dan vraagt de melding het eerst. Wat buiten een administratie binnenkwam (de startpagina), gaat
 // naar de administratie die de gebruiker daarna opent.
@@ -113,9 +114,19 @@ function zet(veld, lijst) {
     const dt = new DataTransfer();
     lijst.forEach((w) => dt.items.add(w.bestand));
     for (const w of lijst) wachtend.splice(wachtend.indexOf(w), 1);
+    volg(veld);
+
+    // Het merkteken zegt de pagina dat de bestanden niet door de gebruiker op deze pagina zijn losgelaten: ze blijft staan.
+    veld.setAttribute('data-geleverd', '');
+    veld.files = dt.files;
+    veld.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// Het veld dat net bestanden kreeg, is bezig tot het uitgeschakeld is geweest en weer vrij is: dan de volgende. Ook als
+// beide in één keer gebeurden.
+function volg(veld) {
     const levering = { veld, sinds: Date.now(), uit: false };
     lopend = levering;
-    // Bezig geweest (uitgeschakeld) en weer vrij: dan de volgende. Ook als beide in één keer gebeurden.
     const kijker = new MutationObserver((wijzigingen) => {
         if (wijzigingen.some((w) => w.oldValue === null) || veld.disabled) levering.uit = true;
         if (levering.uit && !veld.disabled) {
@@ -128,12 +139,16 @@ function zet(veld, lijst) {
         if (!levering.uit) kijker.disconnect();
         straks();
     }, HoogstensBezig + 500);
-
-    // Het merkteken zegt de pagina dat de bestanden niet door de gebruiker op deze pagina zijn losgelaten: ze blijft staan.
-    veld.setAttribute('data-geleverd', '');
-    veld.files = dt.files;
-    veld.dispatchEvent(new Event('change', { bubbles: true }));
 }
+
+// Meer bestanden in één keer in een sleepvlak dan het per keer aanneemt (sleepvlak.js): de rest wacht hier en gaat na
+// dit inlezen naar hetzelfde veld (of, is de pagina intussen weg, naar overal inlezen).
+window.siferWacht = (bestanden, veld) => {
+    for (const bestand of bestanden || []) erbij(bestand, veld?.id || null);
+    if (veld) volg(veld);
+    straks();
+    return true;
+};
 
 function lever() {
     gepland = false;

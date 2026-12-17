@@ -19,13 +19,22 @@ public static class Opstart
 {
     public const string Verbindingsnaam = "Administratie";
 
+    /// <summary>
+    /// Hoe groot een bericht van de browser naar de server mag zijn (de schermen via de server: de webapp, de
+    /// kantoorserver en dus elke werkplek). Bij kiezen of slepen stuurt het bestandsveld naam, grootte en soort van alle
+    /// bestanden in één bericht. Met de standaard van 32 KB is dat bij ±200 bestanden vol: de verbinding valt weg en er
+    /// wordt niets ingelezen, zonder melding. Dit is ruim genoeg voor 250 bestanden met de langste namen (±250 KB;
+    /// sleepvlak.js geeft er nooit meer tegelijk aan het veld), en nog steeds begrensd.
+    /// </summary>
+    public const int MaximumBericht = 512 * 1024;
+
     /// <summary>De webapp: de kern, plus inloggen met cookies, tweestapsverificatie en de schermen via de server.</summary>
     public static void ConfigureerDiensten(WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
 
-        services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddRazorComponents().AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = MaximumBericht);
 
         // X-Frame-Options en frame-ancestors zet Beveiligingsheaders zelf (strenger: DENY / 'none').
         services.AddAntiforgery(o => o.SuppressXFrameOptionsHeader = true);

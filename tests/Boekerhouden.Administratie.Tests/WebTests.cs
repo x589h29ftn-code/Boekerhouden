@@ -1,8 +1,14 @@
 using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -200,5 +206,36 @@ public sealed class WebTests(AdministratieFixture app) : IClassFixture<Administr
 
         // Ook een uitgezette beheerder is geen beheerder meer voor de diensten (gebruikers beheren, btw-tabel).
         await Assert.ThrowsAsync<GeenToegangException>(() => app.Dienst<GebruikerDienst>().ZetActief(medewerker.Id.Value, true, medewerker));
+    }
+
+    [Fact]
+    public void De_namen_van_250_bestanden_passen_in_een_bericht_naar_de_server()
+    {
+        // Kiezen of slepen: het bestandsveld stuurt alle bestanden in één bericht (zoals blazor.web.js het opbouwt). Het
+        // ergste geval: 250 bestanden (meer geeft sleepvlak.js niet tegelijk aan het veld) met de langste naam die Windows
+        // toestaat, in tekens van drie bytes, een lange soort en de grootste getallen.
+        var bestand = new
+        {
+            id = int.MaxValue,
+            lastModified = "2026-12-17T10:11:12.000Z",
+            name = new string('€', 255),
+            size = long.MaxValue,
+            contentType = new string('x', 100),
+            blob = new { },
+        };
+        var zoalsDeBrowser = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var argumenten = JsonSerializer.Serialize(Enumerable.Repeat(bestand, 250), zoalsDeBrowser);
+        var bericht = JsonSerializer.Serialize(new { type = 1, target = "BeginInvokeDotNetFromJS", arguments = new object?[] { "1", null, "NotifyChange", int.MaxValue, argumenten } }, zoalsDeBrowser);
+        var bytes = Encoding.UTF8.GetByteCount(bericht);
+
+        // Met de standaard van SignalR (32 KB) viel de verbinding hierbij weg en werd er niets ingelezen.
+        Assert.True(bytes > 32 * 1024, $"{bytes} bytes");
+        Assert.True(bytes < Opstart.MaximumBericht, $"{bytes} bytes");
+
+        // En dat is wat de server (de webapp, de kantoorserver en dus elke werkplek) aanneemt.
+        var hub = typeof(Microsoft.AspNetCore.Components.Server.CircuitOptions).Assembly.GetType("Microsoft.AspNetCore.Components.Server.ComponentHub", throwOnError: true)!;
+        var soort = typeof(IOptions<>).MakeGenericType(typeof(HubOptions<>).MakeGenericType(hub));
+        var opties = (HubOptions)soort.GetProperty(nameof(IOptions<HubOptions>.Value))!.GetValue(app.Services.GetRequiredService(soort))!;
+        Assert.Equal(Opstart.MaximumBericht, opties.MaximumReceiveMessageSize);
     }
 }

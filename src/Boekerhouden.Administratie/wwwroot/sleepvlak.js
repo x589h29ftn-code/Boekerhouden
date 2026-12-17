@@ -1,5 +1,9 @@
 // Het sleepvlak licht op zolang er bestanden boven hangen. Het bestandsveld zelf ligt over het vlak heen, dus het
 // laten vallen en het kiezen doet de browser. Is het vlak al weg (snel naar een andere pagina), dan null: niets te koppelen.
+
+// Hoeveel bestanden het veld per keer aan de pagina geeft (zoals openen.js en de pagina's); de rest volgt daarna.
+const PerKeer = 250;
+
 export function koppel(vlak) {
     if (!vlak) return null;
     let diepte = 0;
@@ -27,6 +31,7 @@ export function koppel(vlak) {
             vlak.removeEventListener('dragenter', aan);
             vlak.removeEventListener('dragleave', uit);
             vlak.removeEventListener('drop', weg);
+            ontkoppeld(vlak);
         },
     };
 }
@@ -63,6 +68,7 @@ export function koppelPagina(vlak) {
             doel.removeEventListener('dragenter', aan);
             doel.removeEventListener('dragleave', uit);
             doel.removeEventListener('drop', weg);
+            ontkoppeld(vlak);
         },
     };
 }
@@ -74,7 +80,7 @@ export function koppelVeld(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
-        los: () => { },
+        los: () => ontkoppeld(vlak),
     };
 }
 
@@ -94,6 +100,25 @@ function vrij(vlak) {
 // openen.js kwamen, en dus niet of ze mag wegnavigeren).
 function gekoppeld(vlak) {
     veldVan(vlak)?.setAttribute('data-gekoppeld', '');
+    vlak.addEventListener('change', inkorten, true);
+}
+
+function ontkoppeld(vlak) {
+    vlak.removeEventListener('change', inkorten, true);
+}
+
+// Meer bestanden tegelijk dan het veld per keer aan de pagina geeft (bijv. een map van 600 facturen): de eerste nu, de
+// rest in de rij van openen.js, die ze na dit inlezen in hetzelfde veld zet. Vóór Blazor (capture), zodat de pagina en
+// het bericht met de namen naar de server (Opstart.MaximumBericht) nooit meer dan PerKeer bestanden krijgen.
+function inkorten(e) {
+    const veld = e.target;
+    if (!(veld instanceof HTMLInputElement) || veld.type !== 'file' || !veld.files || veld.files.length <= PerKeer
+        || typeof window.siferWacht !== 'function') return;
+    const alle = Array.from(veld.files);
+    const nu = new DataTransfer();
+    alle.slice(0, PerKeer).forEach((b) => nu.items.add(b));
+    veld.files = nu.files;
+    window.siferWacht(alle.slice(PerKeer), veld);
 }
 
 // Of openen.js de bestanden in het veld zette (Openen met in Windows, of losgelaten terwijl het veld bezig was); het
