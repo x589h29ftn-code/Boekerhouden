@@ -90,7 +90,11 @@
             using var kopie = new MemoryStream();
             await stroom.CopyToAsync(kopie);
             kopie.Position = 0;
-            var uitkomst = await Auditfiles.LeesIn((await Authenticatie).User.AlsUitvoerder(), kopie, e.File.Name, vorm);
+
+            // Tot 200 MB XML, alle boekingen en de hash-keten: buiten de draad van het venster (in de Windows-app bleef
+            // dat anders tientallen seconden hangen, "Reageert niet").
+            var (wie, naam, rechtsvorm) = ((await Authenticatie).User.AlsUitvoerder(), e.File.Name, vorm);
+            var uitkomst = await Task.Run(() => Auditfiles.LeesIn(wie, kopie, naam, rechtsvorm));
             if (uitkomst.IsGelukt)
             {
                 Navigatie.NavigateTo($"/a/{uitkomst.Waarde!.Administratie}");

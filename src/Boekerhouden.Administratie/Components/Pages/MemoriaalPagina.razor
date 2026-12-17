@@ -359,17 +359,17 @@
     /// </summary>
     private async Task NeemLoonjournaal()
     {
-        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null, kopie is not null)
+        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null)
             && Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
         {
-            await LeesLoonjournaal(new MemoryStream(loonbestand.Inhoud), loonbestand.Naam);
+            await LeesLoonjournaal(loonbestand.Inhoud, loonbestand.Naam);
         }
     }
 
     /// <summary>
-    /// Of een loonjournaal uit de overdracht nu kan worden geopend: niet over een loonjournaal waarvan de rekeningen nog
-    /// worden gekoppeld, en niet over een boeking die van een loonjournaal of kopie komt en nog niet bewaard is (dan
-    /// zou dat werk zonder vragen weg zijn).
+    /// Of een loonjournaal uit de overdracht nu kan worden geopend: niet over een loonjournaal dat nog wordt gelezen of
+    /// waarvan de rekeningen nog worden gekoppeld, en niet over een boeking die van een loonjournaal of kopie komt en nog
+    /// niet bewaard is (dan zou dat werk zonder vragen weg zijn).
     /// </summary>
     internal static bool KanLoonjournaalOpenen(bool loonjournaalOpen, bool boekingOpen) => !loonjournaalOpen && !boekingOpen;
 
@@ -452,23 +452,34 @@
 
     private async Task LeesLoonjournaal(InputFileChangeEventArgs e)
     {
+        byte[] inhoud;
         try
         {
-            await using var stream = e.File.OpenReadStream(LoonjournaalDienst.MaximumBytes);
-            await LeesLoonjournaal(stream, e.File.Name);
+            using var geheugen = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(LoonjournaalDienst.MaximumBytes))
+            {
+                await stream.CopyToAsync(geheugen);
+            }
+
+            inhoud = geheugen.ToArray();
         }
         catch (IOException)
         {
             loonfouten = [$"{e.File.Name} is groter dan {LoonjournaalDienst.MaximumBytes / 1024 / 1024} MB."];
+            return;
         }
+
+        await LeesLoonjournaal(inhoud, e.File.Name);
     }
 
-    private async Task LeesLoonjournaal(Stream stream, string bestandsnaam)
+    /// <summary>Het PDF lezen (en scannen) buiten de draad van het venster: in de Windows-app bleef dat anders hangen.</summary>
+    private async Task LeesLoonjournaal(byte[] inhoud, string bestandsnaam)
     {
         (loonfouten, kopieBron, bericht, menuOpen, loonBezig) = (null, null, null, false, true);
         try
         {
-            var uitkomst = await Loonjournaal.Lees(geopend!.Wie, Id, stream, bestandsnaam);
+            var (wie, administratie) = (geopend!.Wie, Id);
+            var uitkomst = await Task.Run(() => Loonjournaal.Lees(wie, administratie, new MemoryStream(inhoud), bestandsnaam));
             loonfouten = uitkomst.IsGelukt ? null : uitkomst.Fouten;
             if (uitkomst.Waarde is { } v)
             {

@@ -318,6 +318,16 @@ public sealed class InleesvoortgangTests
         Assert.Contains("Task.Run(() => Bank.Lees(", File.ReadAllText(Path.Combine(bron, "Pages", "BankPagina.razor")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Een_auditfile_en_een_loonjournaal_lezen_niet_op_de_draad_van_het_venster()
+    {
+        // In de Windows-app is de draad van de schermen die van het venster, en SQLite is daar synchroon: een auditfile
+        // van tienduizenden mutaties of een gescand loonjournaal hield het venster anders vast ("Reageert niet").
+        var bron = Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "Components", "Pages");
+        Assert.Contains("Task.Run(() => Auditfiles.LeesIn(", File.ReadAllText(Path.Combine(bron, "AdministratieNieuw.razor")), StringComparison.Ordinal);
+        Assert.Contains("Task.Run(() => Loonjournaal.Lees(", File.ReadAllText(Path.Combine(bron, "MemoriaalPagina.razor")), StringComparison.Ordinal);
+    }
+
     private static string Repository()
     {
         var map = new DirectoryInfo(AppContext.BaseDirectory);
