@@ -44,6 +44,41 @@ public sealed class InrichtingTests(AdministratieFixture app) : IClassFixture<Ad
         Assert.Equal(("BELNET", "Belnet Zakelijk B.V.", "NL63TRIO0212345678", "4330"), (relatie.Code, relatie.Naam, relatie.Ibans.Single(), relatie.Tegenrekening));
     }
 
+    /// <summary>
+    /// Namen op alfabet zoals je ze zoekt, op PostgreSQL en SQLite gelijk. De database sorteerde op tekencode (SQLite,
+    /// of PostgreSQL met de C-collatie): 'Ziggo' vóór 'bol.com' en 'Éénhoorn' na de z, en na een klik op de kolom stond
+    /// het weer anders.
+    /// </summary>
+    [Fact]
+    public async Task Relaties_klanten_en_administraties_staan_op_alfabet()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie();
+        var dienst = app.Dienst<InrichtingDienst>();
+        foreach (var naam in new[] { "Ziggo", "Éénhoorn", "de Vries Installatie", "bol.com", "Albert Heijn" })
+        {
+            var uitkomst = await dienst.VoegRelatieToe(wie, id, new(naam, null, null, null, new Klantgegevens(true)), null);
+            Assert.True(uitkomst.IsGelukt, string.Join("; ", uitkomst.Fouten));
+        }
+
+        string[] alfabet = ["Albert Heijn", "bol.com", "de Vries Installatie", "Éénhoorn", "Ziggo"];
+        Assert.Equal(alfabet, (await dienst.Relaties(wie, id)).Select(r => r.Naam));
+        Assert.Equal(alfabet, (await app.Dienst<VerkoopDienst>().Context(wie, id)).Klanten.Select(k => k.Naam));
+
+        // Na een klik op de kolom dezelfde volgorde als waarmee de lijst begint.
+        var sortering = new Components.Gedeeld.Sortering<RelatieRegel>(new Components.Gedeeld.Sorteerkolom<RelatieRegel>("Naam", r => r.Naam));
+        sortering.Wissel("Naam");
+        Assert.Equal(alfabet, sortering.Pas(await dienst.Relaties(wie, id)).Select(r => r.Naam));
+
+        foreach (var naam in new[] { "Zwaluw Alfabettest", "Éénhoorn Alfabettest", "de Boer Alfabettest", "Appel Alfabettest" })
+        {
+            await app.Administratie(naam);
+        }
+
+        Assert.Equal(["Appel Alfabettest", "de Boer Alfabettest", "Éénhoorn Alfabettest", "Zwaluw Alfabettest"],
+            (await app.Dienst<AdministratieDienst>().Lijst(wie, "alfabettest")).Select(a => a.Naam));
+    }
+
     [Fact]
     public async Task Iban_wijzigen_vraagt_het_wachtwoord_en_logt_oud_en_nieuw()
     {

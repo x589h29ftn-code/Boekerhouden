@@ -114,6 +114,26 @@ public sealed class ZoekTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.Contains(await Zoek(wie, "één zoek", id), r => r.Soort == Zoeksoort.Administratie && r.Url == $"/a/{id}");
     }
 
+    /// <summary>De relaties op alfabet zoals je ze zoekt, ook in SQLite (dat op tekencode sorteert).</summary>
+    [Fact]
+    public async Task Gevonden_relaties_staan_op_alfabet()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie();
+        await using (var db = await app.Dienst<Toegang>().Open(wie, id, Recht.Boekhouden))
+        {
+            foreach (var (code, naam) in new[] { ("Z", "Zeeman Sorteerhuis"), ("E", "Éénhoorn Sorteerhuis"), ("B", "bol Sorteerhuis"), ("A", "Albert Sorteerhuis") })
+            {
+                db.Relaties.Add(new Handelsrelatie { Id = Guid.NewGuid(), AdministratieId = id, Code = code, Naam = naam });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(["Albert Sorteerhuis", "bol Sorteerhuis", "Éénhoorn Sorteerhuis", "Zeeman Sorteerhuis"],
+            (await Zoek(wie, "sorteerhuis", id)).Where(r => r.Soort == Zoeksoort.Relatie).Select(r => r.Titel));
+    }
+
     /// <summary>Typt de gebruiker verder, dan breekt het zoekvenster de lopende zoekopdracht af (ook in de database).</summary>
     [Fact]
     public async Task Een_afgebroken_zoekopdracht_stopt()

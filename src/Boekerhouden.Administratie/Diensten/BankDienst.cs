@@ -1625,7 +1625,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
     }
 
     private static async Task<IReadOnlyList<Relatie>> Relaties(AdministratieDbContext db) =>
-        [.. (await db.Relaties.AsNoTracking().OrderBy(r => r.Naam).ToListAsync()).Select(r => r.NaarDomein())];
+        [.. (await db.Relaties.AsNoTracking().ToListAsync()).OrderBy(r => r.Naam, Weergave.Namen).Select(r => r.NaarDomein())];
 
     /// <summary>
     /// Na het vergrendelen van de administratie opnieuw in de database kijken of de mutatie nog te verwerken is: twee

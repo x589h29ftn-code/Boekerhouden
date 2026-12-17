@@ -42,6 +42,15 @@ public sealed class Sortering<T>(params Sorteerkolom<T>[] kolommen) : ISortering
             return regels;
         }
 
-        return Oplopend ? regels.OrderBy(kolom.Waarde, Comparer<IComparable?>.Default) : regels.OrderByDescending(kolom.Waarde, Comparer<IComparable?>.Default);
+        return Oplopend ? regels.OrderBy(kolom.Waarde, Waardevolgorde.Instantie) : regels.OrderByDescending(kolom.Waarde, Waardevolgorde.Instantie);
+    }
+
+    /// <summary>Tekst zoals de lijsten beginnen (<see cref="Weergave.Namen"/>), de rest zoals hij zichzelf vergelijkt.</summary>
+    private sealed class Waardevolgorde : IComparer<IComparable?>
+    {
+        public static readonly Waardevolgorde Instantie = new();
+
+        public int Compare(IComparable? x, IComparable? y) =>
+            x is string a && y is string b ? Weergave.Namen.Compare(a, b) : Comparer<IComparable?>.Default.Compare(x, y);
     }
 }

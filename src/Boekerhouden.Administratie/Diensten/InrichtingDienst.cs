@@ -148,7 +148,7 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         // Leverancier: er is een inkoopfactuur (een openstaande post aan de inkoopkant, ook als hij betaald is).
         var leveranciers = (await db.OpenstaandePosten.AsNoTracking().Where(p => p.Soort == Boekhouding.Facturen.Factuursoort.Inkoop)
             .Select(p => p.Relatie).Distinct().ToListAsync()).ToHashSet(StringComparer.Ordinal);
-        return [.. (await db.Relaties.AsNoTracking().OrderBy(r => r.Naam).ToListAsync())
+        return [.. (await db.Relaties.AsNoTracking().ToListAsync()).OrderBy(r => r.Naam, Weergave.Namen)
             .Select(r => new RelatieRegel(r.Id, r.Code, r.Naam, r.Ibans, r.BtwNummer, r.KvkNummer, r.Tegenrekening, r.ControleVanaf, r.ControleAfwijking, Klantgegevens.Van(r),
                 leveranciers.Contains(r.Code), r.Omschrijving, r.Kostenplaats))];
     }

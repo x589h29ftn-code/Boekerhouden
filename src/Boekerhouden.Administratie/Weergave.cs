@@ -16,6 +16,13 @@ public static class Weergave
     public static string Datum(DateOnly datum) => datum.ToString("dd-MM-yyyy", Nederlands);
 
     /// <summary>
+    /// Namen op alfabet zoals je ze zoekt: hoofd- en kleine letters door elkaar ('bol.com' bij de b), een letter met een
+    /// accent bij de letter zelf ('Éénhoorn' bij de e). Sorteer namen hiermee na het ophalen: in de database volgt de
+    /// volgorde de collatie (SQLite: de tekencodes, dus 'Ziggo' vóór 'bol.com' en 'Éénhoorn' na de z).
+    /// </summary>
+    public static StringComparer Namen { get; } = StringComparer.Create(Nederlands, ignoreCase: true);
+
+    /// <summary>
     /// De tegenpartij van een bankmutatie: de naam, of (zonder naam, bijv. bankkosten in een omgezet afschrift) het begin
     /// van de omschrijving; pas als ook die leeg is "Onbekende tegenpartij".
     /// </summary>

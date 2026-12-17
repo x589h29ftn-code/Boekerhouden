@@ -45,8 +45,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
-        var lijst = await query.OrderBy(x => x.a.Naam).ToListAsync(annulering);
-        return [.. lijst.Select(x => Kop(x.a, x.Rol))];
+        var lijst = await query.ToListAsync(annulering);
+        return [.. lijst.OrderBy(x => x.a.Naam, Weergave.Namen).Select(x => Kop(x.a, x.Rol))];
     }
 
     /// <summary>De administratie met de rol van de gebruiker, of leeg als die niet bestaat of hij er geen lid van is.</summary>
@@ -161,12 +161,12 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
     {
         await AlleenBeheerder(wie);
         await using var db = await dbFactory.CreateDbContextAsync();
-        var administraties = await db.Administraties.AsNoTracking().OrderBy(a => a.Naam).ToListAsync();
+        var administraties = (await db.Administraties.AsNoTracking().ToListAsync()).OrderBy(a => a.Naam, Weergave.Namen).ToList();
         var leden = await (from l in db.Lidmaatschappen
                            join g in db.Users on l.GebruikerId equals g.Id
                            select new { l.AdministratieId, g.Id, g.Naam, l.Rol }).ToListAsync();
         return [.. administraties.Select(a => new AdministratieMetLeden(a.Id, a.Naam,
-            [.. leden.Where(l => l.AdministratieId == a.Id).OrderBy(l => l.Naam).Select(l => new Lid(l.Id, l.Naam, l.Rol))]))];
+            [.. leden.Where(l => l.AdministratieId == a.Id).OrderBy(l => l.Naam, Weergave.Namen).Select(l => new Lid(l.Id, l.Naam, l.Rol))]))];
     }
 
     /// <summary>Maakt een gebruiker lid van een administratie (of wijzigt zijn rol); alleen voor de beheerder.</summary>

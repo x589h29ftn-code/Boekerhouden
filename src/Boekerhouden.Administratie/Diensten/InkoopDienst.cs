@@ -1373,7 +1373,7 @@ public sealed class InkoopDienst(
         var open = gegevens.Kostenplaatsen
             ? (await db.Kostenplaatsen.AsNoTracking().Where(k => !k.Afgesloten).Select(k => k.Code).ToListAsync()).ToHashSet(StringComparer.Ordinal)
             : [];
-        var relaties = (await db.Relaties.AsNoTracking().OrderBy(r => r.Naam).ToListAsync()).Select(r => r.NaarDomein())
+        var relaties = (await db.Relaties.AsNoTracking().ToListAsync()).OrderBy(r => r.Naam, Weergave.Namen).Select(r => r.NaarDomein())
             .Select(r => r.Kostenplaats is { } kp && !open.Contains(kp) ? r with { Kostenplaats = null } : r).ToList();
         var regels = (await db.Regels.AsNoTracking().OrderBy(r => r.Volgorde).ToListAsync()).Select(r => r.NaarDomein()).ToList();
         var instellingen = gegevens.Afwijkend().Op(await KantoorDienst.Lees(db));

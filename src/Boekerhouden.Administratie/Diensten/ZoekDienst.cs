@@ -115,9 +115,10 @@ public sealed class ZoekDienst(Toegang toegang, AdministratieDienst administrati
         var klein = zoek.ToLowerInvariant();
         var resultaten = new List<Zoekresultaat>();
 
-        var relaties = await db.Relaties.AsNoTracking()
+        // Op naam sorteren na het ophalen (Weergave.Namen): de volgorde in de database hangt af van de collatie.
+        var relaties = (await db.Relaties.AsNoTracking()
             .Where(r => r.Code.ToLower().Contains(klein) || r.Naam.ToLower().Contains(klein))
-            .OrderBy(r => r.Naam).Take(PerSoort).Select(r => new { r.Code, r.Naam, r.Plaats }).ToListAsync(annulering);
+            .Select(r => new { r.Code, r.Naam, r.Plaats }).ToListAsync(annulering)).OrderBy(r => r.Naam, Weergave.Namen).Take(PerSoort);
         resultaten.AddRange(relaties.Select(r => new Zoekresultaat(Zoeksoort.Relatie, r.Naam, string.Join(" · ", new[] { r.Code, r.Plaats }.Where(t => !string.IsNullOrEmpty(t))),
             $"/a/{id}/relaties/{Uri.EscapeDataString(r.Code)}")));
 
