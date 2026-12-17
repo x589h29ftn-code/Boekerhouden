@@ -121,6 +121,10 @@
                     <div class="d-flex align-items-baseline flex-wrap gap-2 mb-2">
                         <span class="fw-semibold">Loonjournaal</span>
                         <span class="small text-secondary" title="@lj.Bestandsnaam">@Kenmerk(lj.Journaal)</span>
+                        @if (Overdracht.Aantal(Overalinlezen.Memoriaaldoel(Id)) is var wachtend and > 0)
+                        {
+                            <span class="status ms-auto loon-wachtend" title="@(wachtend == 1 ? "Nog een loonjournaal wacht; het komt hierna" : $"Nog {wachtend} loonjournaals wachten; ze komen hierna")">daarna nog @wachtend</span>
+                        }
                     </div>
                     @foreach (var signaal in lj.Signalen)
                     {

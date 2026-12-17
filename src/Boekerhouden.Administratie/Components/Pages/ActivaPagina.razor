@@ -316,7 +316,7 @@
                 await stream.CopyToAsync(kopie);
             }
 
-            Overdracht.Geef(ActivastaatInlezenPagina.Doel(Id), e.File.Name, kopie.ToArray());
+            Overdracht.Vervang(ActivastaatInlezenPagina.Doel(Id), e.File.Name, kopie.ToArray());
             Navigatie.NavigateTo($"/a/{Id}/activa/staat");
         }
         catch (IOException)

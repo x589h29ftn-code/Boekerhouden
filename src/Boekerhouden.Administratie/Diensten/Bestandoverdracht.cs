@@ -1,31 +1,55 @@
 namespace Boekerhouden.Administratie.Diensten;
 
 /// <summary>
-/// Een bestand dat op de ene pagina wordt losgelaten en op de volgende wordt ingelezen (bijv. een staat vaste activa
-/// op het overzicht vaste activa, ingelezen op de pagina om de staat over te nemen). Per sessie (scoped), hoogstens
-/// één bestand, en alleen op te halen door de pagina waarvoor het bedoeld is.
+/// Bestanden die op de ene pagina worden losgelaten en op de volgende worden ingelezen (bijv. een staat vaste activa
+/// op het overzicht vaste activa, ingelezen op de pagina om de staat over te nemen, of loonjournaals die overal zijn
+/// losgelaten en in het memoriaal één voor één worden gekoppeld). Per sessie (scoped), per doel op volgorde van
+/// binnenkomst, en alleen op te halen door de pagina waarvoor ze bedoeld zijn.
 /// </summary>
 public sealed class Bestandoverdracht
 {
-    private (string Doel, string Naam, byte[] Inhoud)? bestand;
+    /// <summary>Hoeveel bestanden er hoogstens per doel wachten (ze staan in het geheugen).</summary>
+    public const int MaximumPerDoel = 25;
 
-    public void Geef(string doel, string naam, byte[] inhoud)
+    private readonly List<(string Doel, string Naam, byte[] Inhoud)> bestanden = [];
+
+    /// <summary>Achteraan voor dit doel; niet als er al <see cref="MaximumPerDoel"/> wachten (dan onwaar).</summary>
+    public bool Geef(string doel, string naam, byte[] inhoud)
     {
         ArgumentNullException.ThrowIfNull(doel);
         ArgumentNullException.ThrowIfNull(naam);
         ArgumentNullException.ThrowIfNull(inhoud);
-        bestand = (doel, naam, inhoud);
-    }
-
-    /// <summary>Het bestand voor dit doel, of leeg; daarna is het weg.</summary>
-    public (string Naam, byte[] Inhoud)? Neem(string doel)
-    {
-        if (bestand is { } b && b.Doel == doel)
+        if (Aantal(doel) >= MaximumPerDoel)
         {
-            bestand = null;
-            return (b.Naam, b.Inhoud);
+            return false;
         }
 
-        return null;
+        bestanden.Add((doel, naam, inhoud));
+        return true;
     }
+
+    /// <summary>In plaats van wat er voor dit doel wachtte (bijv. een staat die de pagina meteen inleest: de laatste telt).</summary>
+    public void Vervang(string doel, string naam, byte[] inhoud)
+    {
+        ArgumentNullException.ThrowIfNull(doel);
+        bestanden.RemoveAll(b => b.Doel == doel);
+        Geef(doel, naam, inhoud);
+    }
+
+    /// <summary>Het eerste bestand voor dit doel, of leeg; daarna is het weg.</summary>
+    public (string Naam, byte[] Inhoud)? Neem(string doel)
+    {
+        var i = bestanden.FindIndex(b => b.Doel == doel);
+        if (i < 0)
+        {
+            return null;
+        }
+
+        var b = bestanden[i];
+        bestanden.RemoveAt(i);
+        return (b.Naam, b.Inhoud);
+    }
+
+    /// <summary>Hoeveel bestanden er voor dit doel wachten.</summary>
+    public int Aantal(string doel) => bestanden.Count(b => b.Doel == doel);
 }

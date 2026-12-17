@@ -116,9 +116,9 @@
                 var uitkomst = inhoud is null
                     ? new Overalingelezen(bestand.Name, Inleessoort.Inkoop, false, Onleesbaar(bestand.Name, bestand.Size, InleesDienst.MaximumBytes))
                     : await Inlezen.Lees(Wie, Administratie, inhoud, bestand.Name, bestand.ContentType);
-                if (uitkomst.Soort == Inleessoort.Loonjournaal && inhoud is not null)
+                if (uitkomst is { Soort: Inleessoort.Loonjournaal, Gelukt: true } && inhoud is not null && !Overdracht.Geef(Memoriaaldoel(Administratie), bestand.Name, inhoud))
                 {
-                    Overdracht.Geef(Memoriaaldoel(Administratie), bestand.Name, inhoud);
+                    uitkomst = uitkomst with { Gelukt = false, Melding = TeVeelLoonjournaals(bestand.Name) };
                 }
 
                 uitkomsten.Add(uitkomst);
@@ -142,6 +142,13 @@
         }
     }
 
-    /// <summary>Het doel van een loonjournaal in de bestandsoverdracht: het memoriaal van deze administratie.</summary>
+    /// <summary>
+    /// Het doel van een loonjournaal in de bestandsoverdracht: het memoriaal van deze administratie. Daar wachten ze op
+    /// volgorde; het memoriaal koppelt ze één voor één (het volgende na bewaren of annuleren).
+    /// </summary>
     public static string Memoriaaldoel(Guid administratie) => $"loonjournaal-{administratie}";
+
+    /// <summary>Een loonjournaal dat niet meer in de rij voor het memoriaal past.</summary>
+    internal static string TeVeelLoonjournaals(string naam) =>
+        $"{naam}: er wachten al {Bestandoverdracht.MaximumPerDoel} loonjournaals in het memoriaal; lees dit in als die gekoppeld zijn.";
 }

@@ -61,6 +61,44 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
     }
 
     [Fact]
+    public void Twee_loonjournaals_tegelijk_komen_allebei_in_het_memoriaal()
+    {
+        // Januari en februari samen losgelaten: het memoriaal koppelt januari en daarna februari; geen van beide is weg.
+        var overdracht = new Bestandoverdracht();
+        var doel = Overalinlezen.Memoriaaldoel(Guid.NewGuid());
+        var activa = $"activastaat:{Guid.NewGuid()}";
+        Assert.True(overdracht.Geef(doel, "januari.pdf", [1]));
+        overdracht.Vervang(activa, "staat.xlsx", [9]);
+        Assert.True(overdracht.Geef(doel, "februari.pdf", [2]));
+        Assert.Equal(2, overdracht.Aantal(doel));
+
+        Assert.Equal(("januari.pdf", new byte[] { 1 }), overdracht.Neem(doel));
+        Assert.Equal(1, overdracht.Aantal(doel));
+        Assert.Equal(("staat.xlsx", new byte[] { 9 }), overdracht.Neem(activa));
+        Assert.Equal(("februari.pdf", new byte[] { 2 }), overdracht.Neem(doel));
+        Assert.Null(overdracht.Neem(doel));
+
+        // Een staat die de pagina meteen inleest: de laatste telt.
+        overdracht.Vervang(activa, "oud.xlsx", [1]);
+        overdracht.Vervang(activa, "nieuw.xlsx", [2]);
+        Assert.Equal("nieuw.xlsx", overdracht.Neem(activa)?.Naam);
+        Assert.Null(overdracht.Neem(activa));
+
+        // Begrensd (ze staan in het geheugen): wat niet meer past, wordt gemeld en niet stil weggegooid.
+        for (var i = 0; i < Bestandoverdracht.MaximumPerDoel; i++)
+        {
+            Assert.True(overdracht.Geef(doel, $"periode-{i}.pdf", [1]));
+        }
+
+        Assert.False(overdracht.Geef(doel, "te-veel.pdf", [1]));
+        Assert.Equal(Bestandoverdracht.MaximumPerDoel, overdracht.Aantal(doel));
+        Assert.Equal("periode-0.pdf", overdracht.Neem(doel)?.Naam);
+        Assert.Equal(
+            $"te-veel.pdf: er wachten al {Bestandoverdracht.MaximumPerDoel} loonjournaals in het memoriaal; lees dit in als die gekoppeld zijn.",
+            Overalinlezen.TeVeelLoonjournaals("te-veel.pdf"));
+    }
+
+    [Fact]
     public async Task Elke_pagina_binnen_een_administratie_heeft_een_veld_voor_bestanden_uit_windows()
     {
         var wie = await app.Beheerder();
