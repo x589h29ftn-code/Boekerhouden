@@ -64,6 +64,12 @@ public sealed class VerkoopimportDienst(
         string melding;
         await using (var db = await toegang.Open(wie, administratie, Recht.Invoeren))
         {
+            // Een auditfile is een hele administratie, mogelijk van een andere onderneming: geen verkoopfactuur.
+            if (InleesDienst.IsAuditfile(naam, bytes))
+            {
+                return new(null, false, $"{naam}: {InleesDienst.Auditfilemelding}");
+            }
+
             var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
             if (await db.Verkoopbestanden.AsNoTracking().FirstOrDefaultAsync(b => b.Sha256 == hash, annulering) is { } eerder)
             {

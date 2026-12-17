@@ -188,6 +188,12 @@ public sealed class InkoopDienst(
             return new(null, null, $"{naam} is leeg en niet ingelezen.");
         }
 
+        // Een auditfile is een hele administratie, mogelijk van een andere onderneming: geen document om te verwerken.
+        if (InleesDienst.IsAuditfile(naam, bytes))
+        {
+            return new(null, null, $"{naam}: {InleesDienst.Auditfilemelding}");
+        }
+
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (await db.Documenten.AsNoTracking().FirstOrDefaultAsync(d => d.Sha256 == hash && d.Status != Documentstatus.Quarantaine, annulering) is { } eerder)
         {

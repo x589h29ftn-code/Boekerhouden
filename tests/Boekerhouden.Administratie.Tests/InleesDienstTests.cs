@@ -144,6 +144,37 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
     }
 
     [Fact]
+    public async Task Ook_in_het_sleepvlak_van_inkoop_of_verkoop_wordt_een_auditfile_niet_bewaard()
+    {
+        // Losgelaten op het eigen sleepvlak van Inkoop of Verkoop (of bij een bankmutatie): niet als document of concept
+        // bewaard, maar met dezelfde reden als bij overal inlezen.
+        var auditfile = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <auditfile xmlns="http://www.auditfiles.nl/XAF/3.2"><header><fiscalYear>2026</fiscalYear></header></auditfile>
+            """u8.ToArray();
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Auditfile Sleepvlak B.V.");
+        var inkoop = app.Dienst<InkoopDienst>();
+        var verkoop = app.Dienst<VerkoopimportDienst>();
+        foreach (var (naam, inhoudstype) in new[] { ("voorbeeld.xaf", (string?)null), ("export.xml", "application/xml") })
+        {
+            var gekocht = await inkoop.Lees(wie, id, new MemoryStream(auditfile), naam, inhoudstype);
+            Assert.Equal((null, null, $"{naam}: {InleesDienst.Auditfilemelding}"), (gekocht.DocumentId, gekocht.Status, gekocht.Melding));
+            var verkocht = await verkoop.Lees(wie, id, new MemoryStream(auditfile), naam, inhoudstype);
+            Assert.Equal((null, false, $"{naam}: {InleesDienst.Auditfilemelding}"), (verkocht.Id, verkocht.Geboekt, verkocht.Melding));
+        }
+
+        Assert.Empty(await inkoop.Lijst(wie, id));
+        Assert.Empty(await app.Dienst<VerkoopDienst>().Lijst(wie, id, DateOnly.MinValue, DateOnly.MaxValue));
+
+        // Een gewone e-factuur komt er nog wel in.
+        Assert.NotNull((await inkoop.Lees(wie, id, new MemoryStream(Fictief("belnet-2026-0411.xml")), "belnet-2026-0411.xml", "application/xml")).DocumentId);
+        var buiten = await app.Gebruiker("Bert Buiten Sleepvlak");
+        await Assert.ThrowsAsync<GeenToegangException>(() => inkoop.Lees(buiten, id, new MemoryStream(auditfile), "voorbeeld.xaf", null));
+        await Assert.ThrowsAsync<GeenToegangException>(() => verkoop.Lees(buiten, id, new MemoryStream(auditfile), "voorbeeld.xaf", null));
+    }
+
+    [Fact]
     public void Een_pdf_wordt_ook_zonder_pdf_extensie_herkend_en_dus_gescand()
     {
         Assert.True(InleesDienst.IsPdf("%PDF-1.7\n%âãÏÓ"u8.ToArray()));
