@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Boekerhouden.Administratie.Data;
+using Boekerhouden.Boekhouding.Afletteren;
 using Boekerhouden.Boekhouding.Bank;
 using Boekerhouden.Boekhouding.Btw;
 using Boekerhouden.Boekhouding.Facturen;
@@ -729,14 +730,28 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return uitkomst.IsGelukt;
         }
 
-        var context = await Context(db, administratie);
-        var kandidaten = await db.Banktransacties.Where(t => t.Status == Banktransactiestatus.TeVerwerken && !t.MogelijkDubbel && (open.Openstaand > 0 ? t.Bedrag > 0 : t.Bedrag < 0))
+        // Alleen afletteren (geen regels, leergeheugen of btw: die gaan hier niet over), en alleen bij mutaties waarbij
+        // deze post zeker kan zijn: anders kost elke geboekte factuur een volledig voorstel voor alle open mutaties.
+        var posten = await Posten(db);
+        if (posten.FirstOrDefault(p => p.Id == post && p.Openstaand != 0) is not { } deze)
+        {
+            return false;
+        }
+
+        var relaties = await Relaties(db);
+        var vanRelatie = relaties.Where(r => r.Code == deze.Relatie).ToList();
+        var kandidaten = await db.Banktransacties.AsNoTracking()
+            .Where(t => t.Status == Banktransactiestatus.TeVerwerken && !t.MogelijkDubbel && (open.Openstaand > 0 ? t.Bedrag > 0 : t.Bedrag < 0))
             .OrderBy(t => t.Datum).ToListAsync();
         foreach (var t in kandidaten)
         {
-            if (Voorstel(t, context).Afletteren.Automatisch is { } zeker && zeker.Posten.Any(p => p.Id == post))
+            var mutatie = t.NaarDomein();
+            if (Afletteraar.KanZekerZijn(mutatie, deze, vanRelatie)
+                && Afletteraar.Zoek(mutatie, posten, relaties).Automatisch is { } zeker && zeker.Posten.Any(p => p.Id == post))
             {
-                return (await BoekAfletteren(db, administratie, t, [.. zeker.Posten.Select(p => p.Id)], wie, $"Afgeletterd na het boeken van factuur {open.Factuurnummer}")).IsGelukt;
+                // Opnieuw ophalen om te boeken (de lijst is zonder tracking geladen).
+                return await TeVerwerken(db, t.Id) is { } actueel
+                    && (await BoekAfletteren(db, administratie, actueel, [.. zeker.Posten.Select(p => p.Id)], wie, $"Afgeletterd na het boeken van factuur {open.Factuurnummer}")).IsGelukt;
             }
         }
 
@@ -1591,13 +1606,20 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             geheugen.Onthoud(keuze.Sleutel, keuze.NaarDomein());
         }
 
-        // Ook de betaalde posten van het jaar voor de oudste mutatie die nog te verwerken is: een betaling met hun
-        // nummer is mogelijk een dubbele betaling.
-        var sinds = (await db.Banktransacties.Where(t => t.Status == Banktransactiestatus.TeVerwerken).MinAsync(t => (DateOnly?)t.Datum))?.AddYears(-1) ?? DateOnly.MaxValue;
-        var posten = (await db.OpenstaandePosten.AsNoTracking().Where(p => p.Openstaand != 0 || p.Datum >= sinds).ToListAsync()).Select(p => p.NaarDomein()).ToList();
+        var posten = await Posten(db);
         var regels = (await db.Regels.AsNoTracking().OrderBy(r => r.Volgorde).ToListAsync()).Select(r => r.NaarDomein()).ToList();
         var (schema, _) = await GrootboekDienst.Inrichting(db);
         return new Bankcontext(posten, await Relaties(db), regels, geheugen, await BtwDienst.Lees(db), instellingen, schema, adm.BtwPlichtig, adm.Ondernemingsvorm, adm.Belasting());
+    }
+
+    /// <summary>
+    /// De openstaande posten, en ook de betaalde van het jaar voor de oudste mutatie die nog te verwerken is: een betaling
+    /// met hun nummer is mogelijk een dubbele betaling.
+    /// </summary>
+    private static async Task<List<OpenPost>> Posten(AdministratieDbContext db)
+    {
+        var sinds = (await db.Banktransacties.Where(t => t.Status == Banktransactiestatus.TeVerwerken).MinAsync(t => (DateOnly?)t.Datum))?.AddYears(-1) ?? DateOnly.MaxValue;
+        return [.. (await db.OpenstaandePosten.AsNoTracking().Where(p => p.Openstaand != 0 || p.Datum >= sinds).ToListAsync()).Select(p => p.NaarDomein())];
     }
 
     /// <summary>Het voorstel bij een mutatie; in een administratie die niet btw-plichtig is zonder btw-code.</summary>

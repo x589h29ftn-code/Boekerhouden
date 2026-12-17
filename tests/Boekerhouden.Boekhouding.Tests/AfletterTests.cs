@@ -365,6 +365,69 @@ public sealed class AfletteraarTests
         Assert.DoesNotContain(Afletteraar.Zoek(storno, [Crediteur("BELNET", "BN-2026-0311", 25m)], Relaties).Kandidaten, k => k.Reden.StartsWith("Storno", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// De voorselectie na het boeken van een factuur: elke mutatie waarbij <see cref="Afletteraar.Zoek"/> een post zeker
+    /// vindt (automatisch afletteren), laat <see cref="Afletteraar.KanZekerZijn"/> door; een mutatie zonder IBAN van de
+    /// relatie, nummer, kenmerk of (pin) hetzelfde bedrag niet. Over alle combinaties van tegenrekening, tekst en bedrag.
+    /// </summary>
+    [Fact]
+    public void Voorselectie_laat_elke_mutatie_door_waarbij_de_post_zeker_is()
+    {
+        var posten = new List<OpenPost>
+        {
+            Crediteur("BELNET", "BN-2026-0311", 25m),
+            Crediteur("BELNET", "BN-2026-0312", 40m, Datum.AddDays(2)),
+            Crediteur("BELNET", "BN-2026-0313", 15m, Datum.AddDays(3)) with { Openstaand = -10m },
+            Crediteur("JANSEN", "2026-114", 199.65m) with { Betalingskenmerk = "1234 5678 9012 3456" },
+            Crediteur("JANSEN", "2026-115", 50m, Datum.AddDays(1)),
+            Crediteur("PLEIN", "BON-77", 12.40m),
+            Crediteur("PLEIN", "BON-78", 12.40m, Datum.AddDays(-1)),
+            Crediteur("ONBEKEND", "X-1", 25m) with { Betalingskenmerk = "5555 6666 7777 8888" },
+            Debiteur("DEVRIES", "V-2026-0042", 1210m),
+            Debiteur("DEVRIES", "V-2026-0043", 605m, Datum.AddDays(5)),
+            Debiteur("DEVRIES", "V-2026-0044", 121m, Datum.AddDays(6)) with { Bedrag = -121m, Openstaand = -121m },
+        };
+        string?[] ibans = [IbanBelnet, IbanJansen, IbanDeVries, "NL02ABNA0123456789", null];
+        string[] teksten = ["Factuur BN-2026-0311", "BN-2026-0311 BN-2026-0312", "factuur 2026-114 korting", "nota V-2026-0042 V-2026-0043", "BON-77 Lunchroom Het Plein 01-03-2026",
+            "Lunchroom Het Plein 01-03-2026", "Betaling X-1", "termijn", "storno BN-2026-0311", "V-2026-0042 V-2026-0044"];
+        string?[] kenmerken = [null, "1234567890123456", "1234 5678 9012 3456", "5555666677778888"];
+        var bedragen = posten.SelectMany(p => new[] { p.Openstaand, -p.Openstaand, p.Openstaand / 2 }).Concat([-65m, 1694m, 1089m, -30m]).Distinct().ToList();
+
+        var (bekeken, zeker, overgeslagen) = (0, 0, 0);
+        foreach (var iban in ibans)
+        {
+            foreach (var tekst in teksten)
+            {
+                foreach (var kenmerk in kenmerken)
+                {
+                    foreach (var bedrag in bedragen)
+                    {
+                        var mutatie = new Bankmutatie(Datum.AddDays(2), bedrag, tekst, iban, iban is null ? "Lunchroom Het Plein" : "J. de Vries", Betalingskenmerk: kenmerk);
+                        var automatisch = Afletteraar.Zoek(mutatie, posten, Relaties).Automatisch;
+                        foreach (var post in posten)
+                        {
+                            bekeken++;
+                            var door = Afletteraar.KanZekerZijn(mutatie, post, Relaties);
+                            if (automatisch?.Posten.Contains(post) == true)
+                            {
+                                zeker++;
+                                Assert.True(door, $"{tekst} / {iban} / {kenmerk} / {bedrag} zou {post.Factuurnummer} zeker vinden");
+                            }
+
+                            overgeslagen += door ? 0 : 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Er zit echt iets zekers tussen, en de voorselectie slaat het grootste deel over.
+        Assert.True(zeker > 50, $"{zeker} zeker");
+        Assert.True(overgeslagen > bekeken / 2, $"{overgeslagen} van {bekeken} overgeslagen");
+        Assert.False(Afletteraar.KanZekerZijn(new Bankmutatie(Datum, -25m, "termijn", IbanJansen), posten[0], Relaties));
+        Assert.False(Afletteraar.KanZekerZijn(new Bankmutatie(Datum, 0m, "Factuur BN-2026-0311", IbanBelnet), posten[0], Relaties));
+    }
+
     internal static OpenPost Crediteur(string relatie, string nummer, decimal bedrag, DateOnly? datum = null) =>
         new(Guid.NewGuid(), Factuursoort.Inkoop, relatie, nummer, datum ?? Datum, (datum ?? Datum).AddDays(30), -bedrag, -bedrag);
 

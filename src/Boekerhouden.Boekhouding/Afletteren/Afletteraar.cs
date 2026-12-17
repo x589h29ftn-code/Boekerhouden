@@ -97,7 +97,7 @@ public static partial class Afletteraar
         var relatielijst = relaties.ToList();
         var viaIban = relatielijst.Where(r => r.HeeftIban(mutatie.TegenIban)).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
         var viaNaam = relatielijst.Where(r => Namen.LijktOp(mutatie.TegenNaam, r.Naam)).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
-        var tekst = string.Join(' ', mutatie.Omschrijving, mutatie.EndToEndId, mutatie.Betalingskenmerk);
+        var tekst = Tekst(mutatie);
         var kenmerk = Cijfers(mutatie.Betalingskenmerk);
 
         var kandidaten = new List<Afletterkandidaat>();
@@ -239,6 +239,34 @@ public static partial class Afletteraar
             .OrderByDescending(k => k.Zekerheid)
             .ToList());
     }
+
+    /// <summary>
+    /// Kan <see cref="Zoek"/> deze post bij deze mutatie zeker vinden (alleen dan kan hij er automatisch op worden
+    /// afgeletterd)? Alleen als het IBAN bij de relatie van de post hoort, de mutatie het betalingskenmerk of het
+    /// factuurnummer noemt, of het een pinbetaling (zonder tegenrekening) van precies het openstaande bedrag is. Een
+    /// snelle voorselectie als één post tegen veel mutaties moet: zonder dit is <see cref="Afletteradvies.Automatisch"/>
+    /// nooit deze post, dus hoeft <see cref="Zoek"/> niet voor elke mutatie alle relaties en posten door te lopen.
+    /// </summary>
+    /// <param name="relaties">De relaties (alleen die met de code van de post tellen).</param>
+    public static bool KanZekerZijn(Bankmutatie mutatie, OpenPost post, IEnumerable<Relatie> relaties)
+    {
+        ArgumentNullException.ThrowIfNull(mutatie);
+        ArgumentNullException.ThrowIfNull(post);
+        ArgumentNullException.ThrowIfNull(relaties);
+        if (mutatie.Bedrag == 0)
+        {
+            return false;
+        }
+
+        var kenmerk = Cijfers(mutatie.Betalingskenmerk);
+        return relaties.Any(r => string.Equals(r.Code, post.Relatie, StringComparison.Ordinal) && r.HeeftIban(mutatie.TegenIban))
+            || (kenmerk.Length > 0 && Cijfers(post.Betalingskenmerk) == kenmerk)
+            || Factuurnummers.KomtVoor(post.Factuurnummer, Tekst(mutatie))
+            || (string.IsNullOrWhiteSpace(mutatie.TegenIban) && post.Openstaand == mutatie.Bedrag);
+    }
+
+    /// <summary>Waar een factuurnummer in kan staan: de omschrijving, het end-to-end-id en het betalingskenmerk.</summary>
+    private static string Tekst(Bankmutatie mutatie) => string.Join(' ', mutatie.Omschrijving, mutatie.EndToEndId, mutatie.Betalingskenmerk);
 
     /// <summary>
     /// De kleinste combinatie (van minstens twee) posten die samen precies het bedrag zijn, de oudste eerst. Posten
