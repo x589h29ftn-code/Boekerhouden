@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using Boekerhouden.Administratie.Components.Gedeeld;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -18,20 +20,21 @@ public sealed class InleesvoortgangTests
         var meldingen = 0;
         voortgang.Gewijzigd += () => meldingen++;
 
-        var ronde = voortgang.Begin("inkoopfacturen", ["a.pdf", "b.pdf", "c.xml", "d.pdf"]);
+        var deel = voortgang.Begin("inkoopfacturen", ["a.pdf", "b.pdf", "c.xml", "d.pdf"]);
+        var ronde = deel.Ronde;
         Assert.Same(ronde, voortgang.Huidig);
         Assert.Equal("Inlezen: 0 van 4", ronde.Titel);
 
-        voortgang.Bezig(ronde, 0);
+        voortgang.Bezig(deel, 0);
         Assert.Equal(Inleestoestand.Bezig, ronde.Bestanden[0].Toestand);
-        voortgang.Klaar(ronde, 0, Inleestoestand.Geboekt, "a.pdf is automatisch geboekt.", "/a/x/inkoop/1");
-        voortgang.Klaar(ronde, 1, Inleestoestand.TeVerwerken, "b.pdf: kies een rekening.");
-        voortgang.Klaar(ronde, 2, Inleestoestand.Dubbel, "c.xml is al ingelezen.");
+        voortgang.Klaar(deel, 0, Inleestoestand.Geboekt, "a.pdf is automatisch geboekt.", "/a/x/inkoop/1");
+        voortgang.Klaar(deel, 1, Inleestoestand.TeVerwerken, "b.pdf: kies een rekening.");
+        voortgang.Klaar(deel, 2, Inleestoestand.Dubbel, "c.xml is al ingelezen.");
         Assert.Equal("Inlezen: 3 van 4", ronde.Titel);
         Assert.True(ronde.HeeftAandacht);
 
         // Het laatste bestand kwam niet aan de beurt (afgebroken): niet ingelezen, niet stil verdwenen.
-        voortgang.Afronden(ronde);
+        voortgang.Afronden(deel);
         Assert.True(ronde.IsAfgerond);
         Assert.Equal(Inleestoestand.Mislukt, ronde.Bestanden[3].Toestand);
         Assert.Equal("4 inkoopfacturen binnen", ronde.Titel);
@@ -44,13 +47,14 @@ public sealed class InleesvoortgangTests
     public void Een_ronde_zonder_problemen_heeft_geen_aandacht_nodig_en_een_nieuwe_ronde_vervangt_de_oude()
     {
         var voortgang = new Inleesvoortgang();
-        var eerste = voortgang.Begin("verkoopfacturen", ["a.xml"]);
-        voortgang.Klaar(eerste, 0, Inleestoestand.Geboekt, null);
-        voortgang.Afronden(eerste);
+        var eersteDeel = voortgang.Begin("verkoopfacturen", ["a.xml"]);
+        var eerste = eersteDeel.Ronde;
+        voortgang.Klaar(eersteDeel, 0, Inleestoestand.Geboekt, null);
+        voortgang.Afronden(eersteDeel);
         Assert.False(eerste.HeeftAandacht);
         Assert.Equal("1 verkoopfactuur binnen", eerste.Titel);
 
-        var tweede = voortgang.Begin("documenten", ["b.pdf"]);
+        var tweede = voortgang.Begin("documenten", ["b.pdf"]).Ronde;
         Assert.NotEqual(eerste.Nummer, tweede.Nummer);
 
         // Het vanzelf sluiten van de eerste kaart sluit de tweede niet; een late melding van de eerste ook niet.
@@ -58,7 +62,7 @@ public sealed class InleesvoortgangTests
         Assert.Same(tweede, voortgang.Huidig);
         var meldingen = 0;
         voortgang.Gewijzigd += () => meldingen++;
-        voortgang.Klaar(eerste, 0, Inleestoestand.Mislukt, null);
+        voortgang.Klaar(eersteDeel, 0, Inleestoestand.Mislukt, null);
         Assert.Equal(0, meldingen);
 
         voortgang.Sluit();
@@ -86,24 +90,25 @@ public sealed class InleesvoortgangTests
     public void De_ring_heeft_per_toestand_een_aansluitend_segment()
     {
         var voortgang = new Inleesvoortgang();
-        var ronde = voortgang.Begin("inkoopfacturen", ["a", "b", "c", "d"]);
-        voortgang.Klaar(ronde, 0, Inleestoestand.Geboekt, null);
-        voortgang.Klaar(ronde, 1, Inleestoestand.Geboekt, null);
-        voortgang.Klaar(ronde, 2, Inleestoestand.Dubbel, null);
+        var deel = voortgang.Begin("inkoopfacturen", ["a", "b", "c", "d"]);
+        voortgang.Klaar(deel, 0, Inleestoestand.Geboekt, null);
+        voortgang.Klaar(deel, 1, Inleestoestand.Geboekt, null);
+        voortgang.Klaar(deel, 2, Inleestoestand.Dubbel, null);
 
-        var segmenten = Inleesvoortganghouder.Segmenten(ronde).ToList();
+        var segmenten = Inleesvoortganghouder.Segmenten(deel.Ronde).ToList();
         var omtrek = 2 * Math.PI * 20;
         Assert.Equal([Inleestoestand.Geboekt, Inleestoestand.Dubbel], segmenten.Select(s => s.Toestand));
         Assert.Equal(omtrek / 2, segmenten[0].Lengte, 6);
         Assert.Equal(segmenten[0].Lengte, segmenten[1].Begin, 6);
         Assert.Equal(omtrek * 3 / 4, segmenten.Sum(s => s.Lengte), 6);
-        Assert.Empty(Inleesvoortganghouder.Segmenten(voortgang.Begin("documenten", [])));
+        Assert.Empty(Inleesvoortganghouder.Segmenten(new Inleesvoortgang().Begin("documenten", []).Ronde));
 
         // Het bestand dat aan de beurt is, krijgt een (pulserend) stukje achter wat al klaar is.
-        var bezig = voortgang.Begin("inkoopfacturen", ["a", "b"]);
-        voortgang.Klaar(bezig, 0, Inleestoestand.TeVerwerken, null);
-        voortgang.Bezig(bezig, 1);
-        var metBezig = Inleesvoortganghouder.Segmenten(bezig).ToList();
+        var bezig = new Inleesvoortgang();
+        var metEen = bezig.Begin("inkoopfacturen", ["a", "b"]);
+        bezig.Klaar(metEen, 0, Inleestoestand.TeVerwerken, null);
+        bezig.Bezig(metEen, 1);
+        var metBezig = Inleesvoortganghouder.Segmenten(metEen.Ronde).ToList();
         Assert.Equal([Inleestoestand.TeVerwerken, Inleestoestand.Bezig], metBezig.Select(s => s.Toestand));
         Assert.Equal(omtrek / 2, metBezig[1].Begin, 6);
     }
@@ -158,14 +163,243 @@ public sealed class InleesvoortgangTests
         }
     }
 
-    private sealed record Bestand(string Name) : IBrowserFile
+    [Fact]
+    public void Wat_er_tijdens_een_ronde_bij_komt_sluit_aan_ook_als_de_kaart_dicht_was()
+    {
+        var voortgang = new Inleesvoortgang();
+        var eerste = voortgang.Begin("inkoopfacturen", ["a.pdf"]);
+        var ronde = eerste.Ronde;
+        voortgang.Sluit();
+        Assert.Null(voortgang.Huidig);
+
+        // Op een andere pagina nog eens gesleept terwijl de eerste ronde loopt: dezelfde kaart, weer open.
+        var tweede = voortgang.Begin("inkoopfacturen", ["b.pdf", "c.pdf"]);
+        Assert.Same(ronde, tweede.Ronde);
+        Assert.Same(ronde, voortgang.Huidig);
+        Assert.Equal((1, 2), (tweede.Begin, tweede.Aantal));
+        Assert.Equal("Inlezen: 0 van 3", ronde.Titel);
+        voortgang.Klaar(tweede, 1, Inleestoestand.Geboekt, null);
+        Assert.Equal(Inleestoestand.Geboekt, ronde.Bestanden[2].Toestand);
+        Assert.Throws<ArgumentOutOfRangeException>(() => voortgang.Klaar(tweede, 2, Inleestoestand.Geboekt, null));
+
+        // Het eerste deel klaar: de ronde nog niet, en de bestanden van het tweede wachten nog (niet afgebroken).
+        voortgang.Afronden(eerste);
+        Assert.False(ronde.IsAfgerond);
+        Assert.Equal(Inleestoestand.Mislukt, ronde.Bestanden[0].Toestand);
+        Assert.Equal(Inleestoestand.Wacht, ronde.Bestanden[1].Toestand);
+        voortgang.Afronden(tweede);
+        voortgang.Afronden(tweede);
+        Assert.True(ronde.IsAfgerond);
+        Assert.Equal("3 inkoopfacturen binnen", ronde.Titel);
+
+        // Daarna begint er een nieuwe ronde.
+        Assert.NotSame(ronde, voortgang.Begin("verkoopfacturen", ["d.xml"]).Ronde);
+    }
+
+    [Fact]
+    public async Task Een_tweede_keer_slepen_tijdens_het_inlezen_komt_op_dezelfde_kaart_en_wacht_op_zijn_beurt()
+    {
+        var voortgang = new Inleesvoortgang();
+        var aanDeBeurt = new TaskCompletionSource();
+        var verder = new TaskCompletionSource();
+        var volgorde = new ConcurrentQueue<string>();
+        var eerste = voortgang.Lees("inkoopfacturen", new Keuze(("a.pdf", [1]), ("b.pdf", [2])), 250, 100,
+            async (bestand, _) =>
+            {
+                volgorde.Enqueue(bestand.Name);
+                aanDeBeurt.TrySetResult();
+                await verder.Task;
+                return bestand.Name;
+            },
+            (_, naam) => new Inleesuitslag(Inleestoestand.Geboekt, naam));
+        await aanDeBeurt.Task;
+
+        // Intussen op Verkoop een factuur losgelaten: die wacht, op dezelfde kaart.
+        var tweede = voortgang.Lees("verkoopfacturen", new Keuze(("c.xml", [3])), 250, 100,
+            (bestand, _) =>
+            {
+                volgorde.Enqueue(bestand.Name);
+                return Task.FromResult(bestand.Name);
+            },
+            (_, naam) => new Inleesuitslag(Inleestoestand.TeVerwerken, naam));
+        var ronde = voortgang.Huidig!;
+        Assert.Equal(3, ronde.Totaal);
+        Assert.Equal("documenten", ronde.Wat);
+        Assert.Equal(Inleestoestand.Wacht, ronde.Bestanden[2].Toestand);
+        Assert.Equal(["a.pdf"], volgorde);
+
+        verder.SetResult();
+        await Task.WhenAll(eerste, tweede);
+        Assert.Equal(["a.pdf", "b.pdf", "c.xml"], volgorde);
+        Assert.True(ronde.IsAfgerond);
+        Assert.Equal("3 documenten binnen", ronde.Titel);
+        Assert.Equal("2 automatisch geboekt, 1 te verwerken", ronde.Samenvatting);
+    }
+
+    [Fact]
+    public async Task Het_zware_werk_loopt_niet_op_de_draad_van_het_venster()
+    {
+        // In de Windows-app is de draad van de schermen die van het venster, en SQLite is daar synchroon: herkennen en
+        // boeken daarop liet het venster per bestand hangen. De kaart bijwerken gebeurt wel weer op die draad.
+        using var venster = new Vensterdraad();
+        var voortgang = new Inleesvoortgang();
+        var verwerkt = new ConcurrentBag<int>();
+        var getoond = new ConcurrentBag<int>();
+        await venster.Voer(() => voortgang.Lees("inkoopfacturen", new Keuze(("a.pdf", [1]), ("b.pdf", [2])), 250, 100,
+            (bestand, _) =>
+            {
+                verwerkt.Add(Environment.CurrentManagedThreadId);
+                return Task.FromResult(bestand.Name);
+            },
+            (_, naam) =>
+            {
+                getoond.Add(Environment.CurrentManagedThreadId);
+                return new Inleesuitslag(Inleestoestand.TeVerwerken, naam);
+            }));
+
+        Assert.Equal(2, verwerkt.Count);
+        Assert.DoesNotContain(venster.Id, verwerkt);
+        Assert.Equal([venster.Id, venster.Id], getoond);
+        Assert.True(voortgang.Huidig!.IsAfgerond);
+    }
+
+    [Fact]
+    public async Task Een_te_groot_of_onleesbaar_bestand_wordt_gemeld_en_de_rest_leest_door()
+    {
+        var voortgang = new Inleesvoortgang();
+        var keuze = new Keuze(("groot.pdf", new byte[101]), ("weg.pdf", null), ("goed.pdf", [1]), ("te-veel.pdf", [2]));
+        await voortgang.Lees("inkoopfacturen", keuze, 3, 100,
+            (bestand, inhoud) => Task.FromResult(inhoud.Length),
+            (bestand, lengte) => new Inleesuitslag(Inleestoestand.TeVerwerken, $"{bestand.Name}: {lengte} byte"));
+
+        var ronde = voortgang.Huidig!;
+        Assert.Equal(
+            [
+                (Inleestoestand.Mislukt, "groot.pdf is groter dan 0 MB en is niet ingelezen."),
+                (Inleestoestand.Mislukt, "weg.pdf kon niet worden gelezen en is niet ingelezen; lees hem nog eens in."),
+                (Inleestoestand.TeVerwerken, "goed.pdf: 1 byte"),
+                (Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(3)),
+            ],
+            ronde.Bestanden.Select(b => (b.Toestand, b.Melding)));
+        Assert.True(ronde.IsAfgerond);
+    }
+
+    [Fact]
+    public async Task Is_de_browser_weg_dan_stopt_de_ronde_en_staat_de_rest_als_niet_ingelezen()
+    {
+        var voortgang = new Inleesvoortgang();
+        var keuze = new Keuze(("a.pdf", [1]), ("b.pdf", [2]), ("c.pdf", [3])) { Fout = i => i == 1 ? new JSDisconnectedException("weg") : null };
+        var verwerkt = 0;
+        await voortgang.Lees("inkoopfacturen", keuze, 250, 100,
+            (_, _) => Task.FromResult(Interlocked.Increment(ref verwerkt)),
+            (_, _) => new Inleesuitslag(Inleestoestand.Geboekt, null));
+
+        var ronde = voortgang.Huidig!;
+        Assert.Equal(1, verwerkt);
+        Assert.Equal([Inleestoestand.Geboekt, Inleestoestand.Mislukt, Inleestoestand.Mislukt], ronde.Bestanden.Select(b => b.Toestand));
+        Assert.Equal("Niet ingelezen: het inlezen is afgebroken.", ronde.Bestanden[2].Melding);
+        Assert.True(ronde.IsAfgerond);
+    }
+
+    [Fact]
+    public void Inlezen_leest_niet_uit_het_veld_van_de_pagina()
+    {
+        // Het veld van de pagina is weg zodra de gebruiker tijdens het inlezen naar een andere pagina gaat: de rondes
+        // lezen de bestanden die de browser vasthield (Bestandskeuze), via BijKeuze van het sleepvlak.
+        var bron = Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "Components");
+        foreach (var pagina in new[] { "Pages/InkoopPagina.razor", "Pages/VerkoopPagina.razor", "Pages/BankPagina.razor", "Gedeeld/Overalinlezen.razor" })
+        {
+            var tekst = File.ReadAllText(Path.Combine(bron, pagina));
+            Assert.Contains("BijKeuze=\"LeesIn\"", tekst, StringComparison.Ordinal);
+            Assert.DoesNotContain("bestand.OpenReadStream(", tekst, StringComparison.Ordinal);
+        }
+
+        // Een afschrift lezen (en het saldo aansluiten) loopt buiten de draad van het venster, net als in de ronde.
+        Assert.Contains("Task.Run(() => Bank.Lees(", File.ReadAllText(Path.Combine(bron, "Pages", "BankPagina.razor")), StringComparison.Ordinal);
+    }
+
+    private static string Repository()
+    {
+        var map = new DirectoryInfo(AppContext.BaseDirectory);
+        while (map is not null && !File.Exists(Path.Combine(map.FullName, "Boekerhouden.slnx")))
+        {
+            map = map.Parent;
+        }
+
+        return map?.FullName ?? throw new InvalidOperationException("De map van de repository is niet gevonden.");
+    }
+
+    private sealed record Bestand(string Name, long Size = 0) : IBrowserFile
     {
         public DateTimeOffset LastModified => DateTimeOffset.MinValue;
-
-        public long Size => 0;
 
         public string ContentType => "text/plain";
 
         public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new MemoryStream();
+    }
+
+    /// <summary>Gekozen bestanden; zonder inhoud is een bestand niet (meer) te lezen.</summary>
+    private sealed class Keuze(params (string Naam, byte[]? Inhoud)[] bestanden) : IBestandskeuze
+    {
+        public IReadOnlyList<IBrowserFile> Bestanden { get; } = [.. bestanden.Select(b => new Bestand(b.Naam, b.Inhoud?.Length ?? 0))];
+
+        /// <summary>Wat het lezen van een bestand gooit (bijv. de browser is weg).</summary>
+        public Func<int, Exception?> Fout { get; init; } = _ => null;
+
+        public Task<byte[]?> Lees(int index, long maximum) => Fout(index) is { } fout
+            ? Task.FromException<byte[]?>(fout)
+            : Task.FromResult(Bestanden[index].Size > maximum ? null : bestanden[index].Inhoud);
+    }
+
+    /// <summary>Eén draad met een berichtenlus, zoals het venster van de Windows-app (de dispatcher van de schermen).</summary>
+    private sealed class Vensterdraad : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Werk, object? Staat)> rij = [];
+        private readonly Thread draad;
+
+        public Vensterdraad()
+        {
+            draad = new Thread(Draai) { IsBackground = true };
+            draad.Start();
+        }
+
+        public int Id => draad.ManagedThreadId;
+
+        private void Draai()
+        {
+            SetSynchronizationContext(this);
+            foreach (var (werk, staat) in rij.GetConsumingEnumerable())
+            {
+                werk(staat);
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state) => rij.Add((d, state));
+
+        /// <summary>Begint het werk op deze draad, zoals een klik in het venster.</summary>
+        public Task Voer(Func<Task> werk)
+        {
+            var klaar = new TaskCompletionSource();
+            Post(async _ =>
+            {
+                try
+                {
+                    await werk();
+                    klaar.SetResult();
+                }
+                catch (Exception fout)
+                {
+                    klaar.SetException(fout);
+                }
+            }, null);
+            return klaar.Task;
+        }
+
+        public void Dispose()
+        {
+            rij.CompleteAdding();
+            draad.Join();
+            rij.Dispose();
+        }
     }
 }

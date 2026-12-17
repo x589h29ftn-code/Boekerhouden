@@ -39,8 +39,8 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
     [Fact]
     public void Een_bestand_dat_de_server_niet_kon_lezen_wordt_gemeld()
     {
-        Assert.Equal("groot.pdf is groter dan 20 MB en is niet ingelezen.", Overalinlezen.Onleesbaar("groot.pdf", InleesDienst.MaximumBytes + 1L, InleesDienst.MaximumBytes));
-        Assert.Equal("weg.pdf kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.", Overalinlezen.Onleesbaar("weg.pdf", 1234, InleesDienst.MaximumBytes));
+        Assert.Equal("groot.pdf is groter dan 20 MB en is niet ingelezen.", Inleesvoortgang.Onleesbaar("groot.pdf", InleesDienst.MaximumBytes + 1L, InleesDienst.MaximumBytes));
+        Assert.Equal("weg.pdf kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.", Inleesvoortgang.Onleesbaar("weg.pdf", 1234, InleesDienst.MaximumBytes));
     }
 
     [Fact]

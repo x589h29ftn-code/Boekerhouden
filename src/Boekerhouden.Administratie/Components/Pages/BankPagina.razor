@@ -15,6 +15,7 @@
 @inject KostenplaatsDienst Kostenplaatsen
 @inject ConceptDienst Concepten
 @inject NavigationManager Navigatie
+@implements IDisposable
 
 <AdministratieKader Id="Id" Titel="Bank" Actief="/bank" BijOpenen="Open" NaInlezen="Laad">
     <Kenmerken>
@@ -59,7 +60,7 @@
     @if (context.Mag(Recht.Invoeren))
     {
         <div class="inlezen">
-            <Sleepvlak Id="afschriften" Pagina="true" Tekst="Afschriften inlezen" Accept=".mt940,.940,.sta,.swi,.txt,.xml,.camt,.pdf" OnChange="LeesIn" Bezig="bezig" />
+            <Sleepvlak Id="afschriften" Pagina="true" Tekst="Afschriften inlezen" Accept=".mt940,.940,.sta,.swi,.txt,.xml,.camt,.pdf" BijKeuze="LeesIn" Bezig="bezig" />
             @if (omzetting is { } o)
             {
                 <div class="bericht small mt-1 d-flex align-items-center flex-wrap gap-2">
@@ -1756,8 +1757,16 @@
         (omzetting, omzetfout) = (null, null);
         try
         {
-            await using var stream = e.File.OpenReadStream(BankDienst.MaximumBytes);
-            var uitkomst = await Bank.PdfNaarMt940(geopend!.Wie, Id, stream, e.File.Name);
+            using var pdf = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(BankDienst.MaximumBytes))
+            {
+                await stream.CopyToAsync(pdf);
+            }
+
+            // Het PDF lezen buiten de draad van het venster (Windows-app).
+            pdf.Position = 0;
+            var (wie, administratie, naam) = (geopend!.Wie, Id, e.File.Name);
+            var uitkomst = await Task.Run(() => Bank.PdfNaarMt940(wie, administratie, pdf, naam));
             (omzetting, omzetfout) = (uitkomst.Waarde, uitkomst.IsGelukt ? null : string.Join(" ", uitkomst.Fouten));
             if (omzetting is not null)
             {
@@ -1790,48 +1799,61 @@
         }
 
         bezig = true;
-        uitkomsten = [(o.Bestandsnaam, await Bank.Lees(geopend!.Wie, Id, new MemoryStream(o.Mt940), o.Bestandsnaam))];
+        var (wie, administratie) = (geopend!.Wie, Id);
+        uitkomsten = [(o.Bestandsnaam, await Task.Run(() => Bank.Lees(wie, administratie, new MemoryStream(o.Mt940), o.Bestandsnaam)))];
         omzetting = null;
         bezig = false;
         await Laad();
     }
 
-    private async Task LeesIn(InputFileChangeEventArgs e)
+    /// <summary>
+    /// Afschriften inlezen, één voor één. De bestanden komen uit wat de browser bij het kiezen vasthield, dus het inlezen
+    /// loopt door als de gebruiker intussen naar een andere pagina gaat; het lezen en boeken zelf loopt buiten de draad
+    /// van het venster (Windows-app).
+    /// </summary>
+    private async Task LeesIn(Bestandskeuze keuze)
     {
+        var (wie, administratie) = (geopend!.Wie, Id);
         bezig = true;
         uitkomsten = [];
         gekozen = null;
         try
         {
             // Alle bestanden: met een maximum gooide GetMultipleFiles bij meer, en dan bleef de pagina op "bezig" staan.
-            foreach (var bestand in Inleesvoortgang.Alle(e))
+            for (var i = 0; i < keuze.Bestanden.Count; i++)
             {
+                var bestand = keuze.Bestanden[i];
                 if (uitkomsten.Count >= MaximumBestanden)
                 {
                     uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name}: {Inleesvoortgang.TeVeel(MaximumBestanden)}")));
                     continue;
                 }
 
-                try
-                {
-                    await using var stream = bestand.OpenReadStream(BankDienst.MaximumBytes);
-                    uitkomsten.Add((bestand.Name, await Bank.Lees(geopend!.Wie, Id, stream, bestand.Name)));
-                }
-                catch (IOException)
-                {
-                    uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name} is groter dan {BankDienst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.")));
-                }
-
+                var uitkomst = await keuze.Lees(i, BankDienst.MaximumBytes) is { } inhoud
+                    ? await Task.Run(() => Bank.Lees(wie, administratie, new MemoryStream(inhoud), bestand.Name))
+                    : Uitkomst<Bankinlezing>.Mislukt(Inleesvoortgang.Onleesbaar(bestand.Name, bestand.Size, BankDienst.MaximumBytes));
+                uitkomsten.Add((bestand.Name, uitkomst));
                 StateHasChanged();
             }
+        }
+        catch (JSDisconnectedException)
+        {
+            // De browser is weg: de rest komt niet meer binnen.
         }
         finally
         {
             bezig = false;
         }
 
-        await Laad();
+        if (!weg)
+        {
+            await Laad();
+        }
     }
+
+    private bool weg;
+
+    public void Dispose() => weg = true;
 
     /// <summary>Kort wat er bij het inlezen opviel; de volledige meldingen staan in de tooltip.</summary>
     private static string Meldingtekst(Bankinlezing w) =>

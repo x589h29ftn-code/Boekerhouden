@@ -27,6 +27,7 @@ export function koppel(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        neem: (namen) => neem(vlak, namen),
         los: () => {
             vlak.removeEventListener('dragenter', aan);
             vlak.removeEventListener('dragleave', uit);
@@ -64,6 +65,7 @@ export function koppelPagina(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        neem: (namen) => neem(vlak, namen),
         los: () => {
             doel.removeEventListener('dragenter', aan);
             doel.removeEventListener('dragleave', uit);
@@ -80,6 +82,7 @@ export function koppelVeld(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        neem: (namen) => neem(vlak, namen),
         los: () => ontkoppeld(vlak),
     };
 }
@@ -100,11 +103,17 @@ function vrij(vlak) {
 // openen.js kwamen, en dus niet of ze mag wegnavigeren).
 function gekoppeld(vlak) {
     veldVan(vlak)?.setAttribute('data-gekoppeld', '');
-    vlak.addEventListener('change', inkorten, true);
+    vlak.addEventListener('change', gewijzigd, true);
 }
 
 function ontkoppeld(vlak) {
-    vlak.removeEventListener('change', inkorten, true);
+    vlak.removeEventListener('change', gewijzigd, true);
+}
+
+// Bij elke keer kiezen of slepen, vóór Blazor (capture): eerst inkorten, dan vasthouden wat de pagina krijgt.
+function gewijzigd(e) {
+    inkorten(e);
+    vasthouden(e);
 }
 
 // Meer bestanden tegelijk dan het veld per keer aan de pagina geeft (bijv. een map van 600 facturen): de eerste nu, de
@@ -119,6 +128,34 @@ function inkorten(e) {
     alle.slice(0, PerKeer).forEach((b) => nu.items.add(b));
     veld.files = nu.files;
     window.siferWacht(alle.slice(PerKeer), veld);
+}
+
+// De bestanden van de laatste paar keer kiezen of slepen, per veld. De pagina leest ze hieruit (neem), niet uit het
+// veld: gaat de gebruiker tijdens het inlezen naar een andere pagina, dan is het veld weg maar lezen deze door.
+const vastgehouden = new WeakMap();
+
+function vasthouden(e) {
+    const veld = e.target;
+    if (!(veld instanceof HTMLInputElement) || veld.type !== 'file') return;
+    const keren = vastgehouden.get(veld) || [];
+    keren.push(Array.from(veld.files || []));
+    if (keren.length > 4) keren.shift();
+    vastgehouden.set(veld, keren);
+}
+
+// Voor de pagina: de bestanden met deze namen (de oudste keer die past; die en wat ervoor kwam, laat het veld los), om
+// één voor één te lezen tot de ronde klaar is. Een fout als ze er niet zijn: dan leest de pagina uit het veld.
+function neem(vlak, namen) {
+    const veld = veldVan(vlak);
+    const keren = (veld && vastgehouden.get(veld)) || [];
+    const i = keren.findIndex((b) => b.length === namen.length && b.every((bestand, j) => bestand.name === namen[j]));
+    if (i < 0) throw new Error('De gekozen bestanden zijn niet vastgehouden.');
+    const bestanden = keren[i];
+    keren.splice(0, i + 1);
+    return {
+        lees: (j) => bestanden[j],
+        los: () => { bestanden.length = 0; },
+    };
 }
 
 // Of openen.js de bestanden in het veld zette (Openen met in Windows, of losgelaten terwijl het veld bezig was); het

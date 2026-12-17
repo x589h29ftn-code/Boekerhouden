@@ -2,14 +2,16 @@
    het is (InleesDienst) en zet het in de juiste werklijst; gaan ze allemaal naar dezelfde plek, dan gaat de pagina
    erheen. Een loonjournaal gaat via de bestandsoverdracht naar het memoriaal, waar de rekeningen gekoppeld worden.
    Zonder Slepen (een pagina met een eigen sleepvlak, of een detailpagina) alleen het veld voor openen.js, en net als
-   bij bestanden van openen.js blijft de pagina dan staan: wat er half is ingevuld, gaat niet verloren. *@
+   bij bestanden van openen.js blijft de pagina dan staan: wat er half is ingevuld, gaat niet verloren. Gaat de
+   gebruiker tijdens het inlezen zelf naar een andere pagina, dan leest de ronde door en blijft hij daar. *@
 @using Boekerhouden.Administratie.Diensten
+@implements IDisposable
 @inject InleesDienst Inlezen
 @inject Bestandoverdracht Overdracht
 @inject Inleesvoortgang Voortgang
 @inject NavigationManager Navigatie
 
-<Sleepvlak @ref="vlak" Id="overal-inlezen" Pagina="true" Slepen="Slepen" Tekst="Documenten inlezen" Bezig="bezig" OnChange="LeesIn"
+<Sleepvlak @ref="vlak" Id="overal-inlezen" Pagina="true" Slepen="Slepen" Tekst="Documenten inlezen" Bezig="bezig" BijKeuze="LeesIn"
            Accept=".pdf,.xml,.jpg,.jpeg,.png,.mt940,.940,.sta,.swi,.txt,.camt,application/pdf,application/xml,text/xml,image/jpeg,image/png" />
 
 @code {
@@ -75,64 +77,46 @@
         return uitkomsten.Any(u => u.Gelukt && Pad(u.Soort) == actief);
     }
 
-    /// <summary>Een bestand dat niet aan de server is gegeven: te groot, of weg uit de browser (bijv. een ander bestand in hetzelfde veld).</summary>
-    internal static string Onleesbaar(string naam, long grootte, long maximum) => grootte > maximum
-        ? $"{naam} is groter dan {maximum / 1024 / 1024} MB en is niet ingelezen."
-        : $"{naam} kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.";
-
-    private async Task LeesIn(InputFileChangeEventArgs e)
+    /// <summary>
+    /// Per bestand herkennen en inlezen waar het hoort, met de voortgang rechtsonder. De administratie en de pagina staan
+    /// vast bij het begin: gaat de gebruiker intussen ergens anders heen, dan leest de ronde door in deze administratie
+    /// en navigeert de pagina daarna niet (hij is al weg, of de gebruiker deed intussen iets anders).
+    /// </summary>
+    private async Task LeesIn(Bestandskeuze keuze)
     {
         const int maximum = 250;
         var geleverd = vlak?.Geleverd ?? false;
+        var (wie, administratie, adres) = (Wie, Administratie, Navigatie.Uri);
         bezig = true;
-        var bestanden = Inleesvoortgang.Alle(e);
-        var ronde = Voortgang.Begin("documenten", bestanden.Select(b => b.Name));
         var uitkomsten = new List<Overalingelezen>();
         try
         {
-            for (var i = 0; i < bestanden.Count; i++)
-            {
-                if (i >= maximum)
+            await Voortgang.Lees("documenten", keuze, maximum, InleesDienst.MaximumBytes,
+                async (bestand, inhoud) => (Uitkomst: await Inlezen.Lees(wie, administratie, inhoud, bestand.Name, bestand.ContentType), Inhoud: inhoud),
+                (bestand, gelezen) =>
                 {
-                    Voortgang.Klaar(ronde, i, Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(maximum));
-                    continue;
-                }
+                    var uitkomst = gelezen.Uitkomst;
+                    if (uitkomst is { Soort: Inleessoort.Loonjournaal, Gelukt: true } && !Overdracht.Geef(Memoriaaldoel(administratie), bestand.Name, gelezen.Inhoud))
+                    {
+                        uitkomst = uitkomst with { Gelukt = false, Melding = TeVeelLoonjournaals(bestand.Name) };
+                    }
 
-                Voortgang.Bezig(ronde, i);
-                var bestand = bestanden[i];
-                byte[]? inhoud = null;
-                try
-                {
-                    await using var stream = bestand.OpenReadStream(InleesDienst.MaximumBytes);
-                    using var geheugen = new MemoryStream();
-                    await stream.CopyToAsync(geheugen);
-                    inhoud = geheugen.ToArray();
-                }
-                catch (Exception fout) when (fout is IOException or JSException)
-                {
-                    // Te groot, of het bestand is niet meer in de browser: hieronder als niet ingelezen gemeld.
-                }
-
-                var uitkomst = inhoud is null
-                    ? new Overalingelezen(bestand.Name, Inleessoort.Inkoop, false, Onleesbaar(bestand.Name, bestand.Size, InleesDienst.MaximumBytes))
-                    : await Inlezen.Lees(Wie, Administratie, inhoud, bestand.Name, bestand.ContentType);
-                if (uitkomst is { Soort: Inleessoort.Loonjournaal, Gelukt: true } && inhoud is not null && !Overdracht.Geef(Memoriaaldoel(Administratie), bestand.Name, inhoud))
-                {
-                    uitkomst = uitkomst with { Gelukt = false, Melding = TeVeelLoonjournaals(bestand.Name) };
-                }
-
-                uitkomsten.Add(uitkomst);
-                Voortgang.Klaar(ronde, i, Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding, Adres(Administratie, uitkomst),
-                    uitkomst.Gelukt || uitkomst.Dubbel ? Plek(uitkomst.Soort) : null);
-            }
+                    uitkomsten.Add(uitkomst);
+                    return new Inleesuitslag(Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding, Adres(administratie, uitkomst),
+                        uitkomst.Gelukt || uitkomst.Dubbel ? Plek(uitkomst.Soort) : null);
+                });
         }
         finally
         {
-            Voortgang.Afronden(ronde);
             bezig = false;
         }
 
-        if (Naar(Administratie, uitkomsten, Slepen && !geleverd) is { } naar)
+        if (weg || Administratie != administratie)
+        {
+            return;
+        }
+
+        if (Navigatie.Uri == adres && Naar(administratie, uitkomsten, Slepen && !geleverd) is { } naar)
         {
             Navigatie.NavigateTo(naar);
         }
@@ -141,6 +125,10 @@
             await Ingelezen.InvokeAsync(uitkomsten);
         }
     }
+
+    private bool weg;
+
+    public void Dispose() => weg = true;
 
     /// <summary>
     /// Het doel van een loonjournaal in de bestandsoverdracht: het memoriaal van deze administratie. Daar wachten ze op

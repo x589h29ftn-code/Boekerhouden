@@ -1,4 +1,6 @@
 using Boekerhouden.Administratie.Data;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 
 namespace Boekerhouden.Administratie.Diensten;
 
@@ -24,21 +26,34 @@ public sealed record Inleesbestand(string Naam, Inleestoestand Toestand = Inlees
     public string? Reden => Melding is { } m && m.StartsWith(Naam + ": ", StringComparison.Ordinal) ? m[(Naam.Length + 2)..] : Melding;
 }
 
+/// <summary>Wat de kaart van één ingelezen bestand toont: de toestand, de melding en waar je het terugvindt.</summary>
+/// <param name="Waar">Bij overal inlezen: de werklijst waar het heen ging (bijv. "inkoop").</param>
+public sealed record Inleesuitslag(Inleestoestand Toestand, string? Melding, string? Adres = null, string? Waar = null);
+
 /// <summary>
-/// Eén keer slepen of kiezen: de bestanden met hun toestand. <see cref="Wat"/> is het meervoud van wat er binnenkomt
-/// (bijv. "inkoopfacturen"); het nummer houdt opeenvolgende rondes uit elkaar.
+/// De bestanden met hun toestand, van één keer slepen of kiezen, plus wat er tijdens die ronde nog bij kwam (bijv. op
+/// een andere pagina losgelaten): één kaart. <see cref="Wat"/> is het meervoud van wat er binnenkomt (bijv.
+/// "inkoopfacturen", of "documenten" als het gemengd is); het nummer houdt opeenvolgende rondes uit elkaar.
 /// </summary>
-public sealed class Inleesronde(int nummer, string wat, IEnumerable<string> namen)
+public sealed class Inleesronde
 {
-    private readonly List<Inleesbestand> bestanden = [.. namen.Select(n => new Inleesbestand(n))];
+    private readonly List<Inleesbestand> bestanden = [];
+    private int lopendeDelen;
 
-    public int Nummer { get; } = nummer;
+    internal Inleesronde(int nummer, string wat)
+    {
+        Nummer = nummer;
+        Wat = wat;
+    }
 
-    public string Wat { get; } = wat;
+    public int Nummer { get; }
+
+    public string Wat { get; private set; }
 
     public IReadOnlyList<Inleesbestand> Bestanden => bestanden;
 
-    public bool IsAfgerond { get; private set; }
+    /// <summary>Alle delen zijn klaar (een bestand dat niet aan de beurt kwam, telt dan als niet ingelezen).</summary>
+    public bool IsAfgerond => lopendeDelen == 0;
 
     public int Totaal => bestanden.Count;
 
@@ -86,7 +101,25 @@ public sealed class Inleesronde(int nummer, string wat, IEnumerable<string> name
 
     internal void Zet(int index, Inleesbestand bestand) => bestanden[index] = bestand;
 
-    internal void Rond(bool afgerond) => IsAfgerond = afgerond;
+    /// <summary>Bestanden erbij (een nieuwe ronde, of een keer slepen terwijl deze nog loopt).</summary>
+    internal Inleesdeel Erbij(string wat, IEnumerable<string> namen)
+    {
+        if (wat != Wat)
+        {
+            Wat = "documenten";
+        }
+
+        var begin = bestanden.Count;
+        bestanden.AddRange(namen.Select(n => new Inleesbestand(n)));
+        lopendeDelen++;
+        return new Inleesdeel(this, begin, bestanden.Count - begin);
+    }
+
+    internal void Rond(Inleesdeel deel)
+    {
+        deel.IsAfgerond = true;
+        lopendeDelen--;
+    }
 
     private static string Enkelvoud(string meervoud) => meervoud switch
     {
@@ -97,56 +130,121 @@ public sealed class Inleesronde(int nummer, string wat, IEnumerable<string> name
     };
 }
 
+/// <summary>Eén keer slepen of kiezen binnen een ronde: de bestanden vanaf <see cref="Begin"/> in de ronde.</summary>
+public sealed class Inleesdeel
+{
+    internal Inleesdeel(Inleesronde ronde, int begin, int aantal)
+    {
+        Ronde = ronde;
+        Begin = begin;
+        Aantal = aantal;
+    }
+
+    public Inleesronde Ronde { get; }
+
+    public int Begin { get; }
+
+    public int Aantal { get; }
+
+    public bool IsAfgerond { get; internal set; }
+
+    /// <summary>De plek in de ronde van het <paramref name="index"/>-de bestand van dit deel.</summary>
+    internal int Plek(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Aantal);
+        return Begin + index;
+    }
+}
+
+/// <summary>
+/// De bestanden van één keer kiezen of slepen, te lezen zolang de ronde loopt (zie <c>Bestandskeuze</c>).
+/// </summary>
+public interface IBestandskeuze
+{
+    IReadOnlyList<IBrowserFile> Bestanden { get; }
+
+    /// <summary>
+    /// De inhoud van een bestand; leeg als het groter is dan <paramref name="maximum"/> of niet (meer) te lezen is. Is
+    /// de verbinding met de browser weg, dan <see cref="JSDisconnectedException"/>: dan komt er niets meer binnen.
+    /// </summary>
+    Task<byte[]?> Lees(int index, long maximum);
+}
+
 /// <summary>
 /// De voortgang van het inlezen rechtsonder (<c>Inleesvoortganghouder</c> in de layout): hoeveel bestanden er binnen
 /// zijn en wat er met elk gebeurde (automatisch geboekt, te verwerken, niet herkend, al ingelezen, niet ingelezen).
-/// Eén per sessie (scoped), zodat de kaart blijft staan als de pagina na het inlezen naar de werklijst gaat. De pagina
-/// die inleest meldt elk bestand; de kaart tekent alleen.
+/// Eén per sessie (scoped), net als de ronde zelf (<see cref="Lees"/>): die loopt door als de gebruiker intussen naar
+/// een andere pagina gaat, en de kaart blijft staan. Eén ronde tegelijk: wat er intussen bij komt, sluit aan.
 /// </summary>
 public sealed class Inleesvoortgang
 {
+    private Task vorige = Task.CompletedTask;
+    private Inleesronde? lopend;
     private int nummer;
 
+    /// <summary>De ronde op de kaart (leeg als de kaart dicht is; een lopende ronde gaat dan gewoon door).</summary>
     public Inleesronde? Huidig { get; private set; }
 
     public event Action? Gewijzigd;
 
-    /// <summary>Een nieuwe ronde (vervangt de vorige kaart).</summary>
-    public Inleesronde Begin(string wat, IEnumerable<string> namen)
+    /// <summary>
+    /// Een nieuwe ronde (vervangt de vorige kaart), of, als er nog een loopt, bestanden erbij op dezelfde kaart (ook als
+    /// die intussen dicht was): het nieuwe deel.
+    /// </summary>
+    public Inleesdeel Begin(string wat, IEnumerable<string> namen)
     {
-        Huidig = new Inleesronde(++nummer, wat, namen);
-        Gewijzigd?.Invoke();
-        return Huidig;
-    }
-
-    public void Bezig(Inleesronde ronde, int index)
-    {
-        ArgumentNullException.ThrowIfNull(ronde);
-        ronde.Zet(index, ronde.Bestanden[index] with { Toestand = Inleestoestand.Bezig });
-        Meld(ronde);
-    }
-
-    public void Klaar(Inleesronde ronde, int index, Inleestoestand toestand, string? melding, string? adres = null, string? waar = null)
-    {
-        ArgumentNullException.ThrowIfNull(ronde);
-        ronde.Zet(index, ronde.Bestanden[index] with { Toestand = toestand, Melding = melding, Adres = adres, Waar = waar });
-        Meld(ronde);
-    }
-
-    /// <summary>Klaar met inlezen; een bestand dat nog niet aan de beurt was (afgebroken), telt als niet ingelezen.</summary>
-    public void Afronden(Inleesronde ronde)
-    {
-        ArgumentNullException.ThrowIfNull(ronde);
-        for (var i = 0; i < ronde.Totaal; i++)
+        ArgumentNullException.ThrowIfNull(namen);
+        if (lopend is not { IsAfgerond: false })
         {
-            if (!ronde.Bestanden[i].IsKlaar)
+            lopend = new Inleesronde(++nummer, wat);
+        }
+
+        var deel = lopend.Erbij(wat, namen);
+        Huidig = lopend;
+        Gewijzigd?.Invoke();
+        return deel;
+    }
+
+    public void Bezig(Inleesdeel deel, int index)
+    {
+        ArgumentNullException.ThrowIfNull(deel);
+        var plek = deel.Plek(index);
+        deel.Ronde.Zet(plek, deel.Ronde.Bestanden[plek] with { Toestand = Inleestoestand.Bezig });
+        Meld(deel.Ronde);
+    }
+
+    public void Klaar(Inleesdeel deel, int index, Inleestoestand toestand, string? melding, string? adres = null, string? waar = null)
+    {
+        ArgumentNullException.ThrowIfNull(deel);
+        var plek = deel.Plek(index);
+        deel.Ronde.Zet(plek, deel.Ronde.Bestanden[plek] with { Toestand = toestand, Melding = melding, Adres = adres, Waar = waar });
+        Meld(deel.Ronde);
+    }
+
+    /// <summary>
+    /// Klaar met dit deel; een bestand dat nog niet aan de beurt was (afgebroken), telt als niet ingelezen. De ronde is
+    /// afgerond als al haar delen klaar zijn.
+    /// </summary>
+    public void Afronden(Inleesdeel deel)
+    {
+        ArgumentNullException.ThrowIfNull(deel);
+        if (deel.IsAfgerond)
+        {
+            return;
+        }
+
+        for (var i = 0; i < deel.Aantal; i++)
+        {
+            var plek = deel.Plek(i);
+            if (!deel.Ronde.Bestanden[plek].IsKlaar)
             {
-                ronde.Zet(i, ronde.Bestanden[i] with { Toestand = Inleestoestand.Mislukt, Melding = "Niet ingelezen: het inlezen is afgebroken." });
+                deel.Ronde.Zet(plek, deel.Ronde.Bestanden[plek] with { Toestand = Inleestoestand.Mislukt, Melding = "Niet ingelezen: het inlezen is afgebroken." });
             }
         }
 
-        ronde.Rond(true);
-        Meld(ronde);
+        deel.Ronde.Rond(deel);
+        Meld(deel.Ronde);
     }
 
     /// <summary>De kaart sluiten; met een nummer alleen als dat nog de huidige ronde is (bijv. na het vanzelf sluiten).</summary>
@@ -162,10 +260,73 @@ public sealed class Inleesvoortgang
     }
 
     /// <summary>
+    /// Leest de gekozen bestanden één voor één in, met de kaart. Los van de pagina: gaat de gebruiker intussen naar een
+    /// andere pagina, dan leest de ronde door (de browser houdt de bestanden vast, zie <c>Bestandskeuze</c>), en een
+    /// tweede keer slepen sluit aan op dezelfde kaart en wacht tot de eerste klaar is. Het zware werk
+    /// (<paramref name="verwerk"/>: herkennen, OCR, boeken) loopt niet op de draad van de schermen: in de Windows-app is
+    /// dat de draad van het venster, en SQLite is daar synchroon, dus anders reageerde het venster per bestand niet.
+    /// </summary>
+    /// <param name="wat">Het meervoud van wat er binnenkomt, voor de kaart (bijv. "inkoopfacturen").</param>
+    /// <param name="maximum">Hoeveel bestanden er hoogstens worden ingelezen; de rest wordt gemeld.</param>
+    /// <param name="maximumBytes">Hoe groot een bestand mag zijn.</param>
+    /// <param name="verwerk">Leest één bestand in, buiten de draad van de schermen: alleen diensten aanroepen, niets van de pagina.</param>
+    /// <param name="klaar">Na elk bestand, weer op de draad van de schermen: wat de kaart toont.</param>
+    public async Task Lees<T>(string wat, IBestandskeuze keuze, int maximum, long maximumBytes,
+        Func<IBrowserFile, byte[], Task<T>> verwerk, Func<IBrowserFile, T, Inleesuitslag> klaar)
+    {
+        ArgumentNullException.ThrowIfNull(keuze);
+        ArgumentNullException.ThrowIfNull(verwerk);
+        ArgumentNullException.ThrowIfNull(klaar);
+        var bestanden = keuze.Bestanden;
+        var deel = Begin(wat, bestanden.Select(b => b.Name));
+
+        // Op de beurt: eerst wat er al liep (een keten, zodat elke keer slepen na de vorige komt).
+        var beurt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Interlocked.Exchange(ref vorige, beurt.Task);
+        try
+        {
+            for (var i = 0; i < bestanden.Count; i++)
+            {
+                var bestand = bestanden[i];
+                if (i >= maximum)
+                {
+                    Klaar(deel, i, Inleestoestand.Mislukt, TeVeel(maximum));
+                    continue;
+                }
+
+                Bezig(deel, i);
+                if (await keuze.Lees(i, maximumBytes) is not { } inhoud)
+                {
+                    Klaar(deel, i, Inleestoestand.Mislukt, Onleesbaar(bestand.Name, bestand.Size, maximumBytes));
+                    continue;
+                }
+
+                var uitkomst = await Task.Run(() => verwerk(bestand, inhoud));
+                var uitslag = klaar(bestand, uitkomst);
+                Klaar(deel, i, uitslag.Toestand, uitslag.Melding, uitslag.Adres, uitslag.Waar);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // De browser is weg (venster dicht of opnieuw geladen): de rest komt niet meer binnen; Afronden meldt hem.
+        }
+        finally
+        {
+            Afronden(deel);
+            beurt.SetResult();
+        }
+    }
+
+    /// <summary>Een bestand dat niet aan de server is gegeven: te groot, of weg uit de browser.</summary>
+    public static string Onleesbaar(string naam, long grootte, long maximum) => grootte > maximum
+        ? $"{naam} is groter dan {maximum / 1024 / 1024} MB en is niet ingelezen."
+        : $"{naam} kon niet worden gelezen en is niet ingelezen; lees hem nog eens in.";
+
+    /// <summary>
     /// Alle gekozen of gesleepte bestanden. <c>GetMultipleFiles(n)</c> gooit bij meer dan n bestanden (dan bleef de pagina
     /// hangen op een fout); zo leest de pagina de eerste n in en meldt de rest met <see cref="TeVeel"/>.
     /// </summary>
-    public static IReadOnlyList<Microsoft.AspNetCore.Components.Forms.IBrowserFile> Alle(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    public static IReadOnlyList<IBrowserFile> Alle(InputFileChangeEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         return e.GetMultipleFiles(Math.Max(1, e.FileCount));

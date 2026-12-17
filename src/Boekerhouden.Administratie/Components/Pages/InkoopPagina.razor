@@ -4,6 +4,7 @@
 @inject Meldingen Meldingen
 @inject ConceptDienst Concepten
 @inject Inleesvoortgang Voortgang
+@implements IDisposable
 
 <AdministratieKader Id="Id" Titel="Inkoop" Actief="/inkoop" BijOpenen="Open" NaInlezen="Laad">
     <Kenmerken>
@@ -41,7 +42,7 @@
         @if (context.Mag(Recht.Invoeren))
         {
             <div class="inlezen">
-                <Sleepvlak Id="bestanden" Pagina="true" Tekst="Facturen inlezen" Accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="LeesIn" Bezig="bezig" />
+                <Sleepvlak Id="bestanden" Pagina="true" Tekst="Facturen inlezen" Accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" BijKeuze="LeesIn" Bezig="bezig" />
             </div>
         }
         <Foutmeldingen Fouten="bulkfouten" />
@@ -207,46 +208,32 @@
 
     /// <summary>
     /// Inlezen met de voortgang rechtsonder (<see cref="Inleesvoortgang"/>): per bestand wat er gebeurde, ook een dubbele
-    /// factuur, een bestand in quarantaine of een te groot bestand.
+    /// factuur, een bestand in quarantaine of een te groot bestand. De ronde loopt door als de gebruiker intussen naar
+    /// een andere pagina of administratie gaat: de administratie staat vast bij het begin.
     /// </summary>
-    private async Task LeesIn(InputFileChangeEventArgs e)
+    private async Task LeesIn(Bestandskeuze keuze)
     {
+        var (wie, administratie) = (geopend!.Wie, Id);
         bezig = true;
-        var bestanden = Inleesvoortgang.Alle(e);
-        var ronde = Voortgang.Begin("inkoopfacturen", bestanden.Select(b => b.Name));
         try
         {
-            for (var i = 0; i < bestanden.Count; i++)
-            {
-                if (i >= MaximumBestanden)
-                {
-                    Voortgang.Klaar(ronde, i, Inleestoestand.Mislukt, Inleesvoortgang.TeVeel(MaximumBestanden));
-                    continue;
-                }
-
-                Voortgang.Bezig(ronde, i);
-                var bestand = bestanden[i];
-                Inleesuitkomst uitkomst;
-                try
-                {
-                    await using var stream = bestand.OpenReadStream(PdfTekst.MaximumBytes);
-                    uitkomst = await Inkoop.Lees(geopend!.Wie, Id, stream, bestand.Name, bestand.ContentType);
-                }
-                catch (IOException)
-                {
-                    uitkomst = new Inleesuitkomst(null, null, $"{bestand.Name} is groter dan {PdfTekst.MaximumBytes / 1024 / 1024} MB en is niet ingelezen.");
-                }
-
-                Voortgang.Klaar(ronde, i, Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding,
-                    uitkomst.DocumentId is { } document && uitkomst.Status != Documentstatus.Quarantaine ? $"/a/{Id}/inkoop/{document}" : null);
-            }
+            await Voortgang.Lees("inkoopfacturen", keuze, MaximumBestanden, PdfTekst.MaximumBytes,
+                (bestand, inhoud) => Inkoop.Lees(wie, administratie, new MemoryStream(inhoud), bestand.Name, bestand.ContentType),
+                (_, uitkomst) => new Inleesuitslag(Inleesvoortgang.Toestand(uitkomst), uitkomst.Melding,
+                    uitkomst.DocumentId is { } document && uitkomst.Status != Documentstatus.Quarantaine ? $"/a/{administratie}/inkoop/{document}" : null));
         }
         finally
         {
-            Voortgang.Afronden(ronde);
             bezig = false;
         }
 
-        await Laad();
+        if (!weg)
+        {
+            await Laad();
+        }
     }
+
+    private bool weg;
+
+    public void Dispose() => weg = true;
 }

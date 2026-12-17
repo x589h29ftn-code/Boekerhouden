@@ -2,7 +2,9 @@
    kiezen gewoon werken). Tijdens het slepen licht het vlak op; tijdens het inlezen loopt er een balk.
    Met Pagina geen vlak: je kiest met een knop (een label voor Id, bijv. in de kop) en sleept bestanden op de hele
    pagina; tijdens het slepen verschijnt een rand met "Loslaten om in te lezen". Zonder Slepen alleen het veld: daar
-   zet openen.js bestanden in (Openen met in Windows, of losgelaten waar geen sleepvlak is). *@
+   zet openen.js bestanden in (Openen met in Windows, of losgelaten waar geen sleepvlak is).
+   Met BijKeuze krijgt de pagina een Bestandskeuze: de bestanden die sleepvlak.js bij het kiezen vasthield, zodat het
+   inlezen doorloopt als de gebruiker intussen naar een andere pagina gaat (het veld is dan weg). *@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
@@ -75,6 +77,13 @@
     public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
 
     /// <summary>
+    /// In plaats van <see cref="OnChange"/>: de gekozen bestanden, ook te lezen als de pagina intussen weg is (een
+    /// inleesronde met <see cref="Inleesvoortgang.Lees"/>). Na afloop laat de browser ze los.
+    /// </summary>
+    [Parameter]
+    public EventCallback<Bestandskeuze> BijKeuze { get; set; }
+
+    /// <summary>
     /// Koppelen na de eerste weergave. Bij snel wisselen van pagina kan het vlak intussen al weg zijn (dan geeft het script
     /// null) of de component al opgeruimd (dan meteen weer los, anders blijven de luisteraars op de pagina hangen).
     /// </summary>
@@ -115,17 +124,48 @@
             Geleverd = false;
         }
 
-        await OnChange.InvokeAsync(e);
+        if (BijKeuze.HasDelegate)
+        {
+            var bestanden = Inleesvoortgang.Alle(e);
+            await using var keuze = new Bestandskeuze(bestanden, await Vasthouden(bestanden));
+            await BijKeuze.InvokeAsync(keuze);
+        }
+        else
+        {
+            await OnChange.InvokeAsync(e);
+        }
+
+        // Is de pagina intussen weg (de gebruiker ging tijdens het inlezen verder), dan is het veld er ook niet meer.
+        if (opgeruimd || koppeling is null)
+        {
+            return;
+        }
+
         try
         {
-            if (koppeling is not null)
-            {
-                await koppeling.InvokeVoidAsync("leeg");
-            }
+            await koppeling.InvokeVoidAsync("leeg");
         }
         catch (JSDisconnectedException)
         {
             // Het circuit is al weg.
+        }
+    }
+
+    /// <summary>De bestanden zoals sleepvlak.js ze bij het kiezen vasthield; leeg als dat niet lukte (dan uit het veld).</summary>
+    private async Task<IJSObjectReference?> Vasthouden(IReadOnlyList<IBrowserFile> bestanden)
+    {
+        if (koppeling is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await koppeling.InvokeAsync<IJSObjectReference>("neem", [bestanden.Select(b => b.Name).ToArray()]);
+        }
+        catch (Exception fout) when (fout is JSException or JSDisconnectedException)
+        {
+            return null;
         }
     }
 

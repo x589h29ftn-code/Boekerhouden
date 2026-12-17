@@ -135,7 +135,7 @@ public sealed class IntuitiefStressTests(AdministratieFixture app, ITestOutputHe
             ronde.Klaar(r, i, Inleesvoortgang.Toestand(uitkomsten[i]), uitkomsten[i].Melding);
         }
 
-        uitvoer.WriteLine(r.Samenvatting);
+        uitvoer.WriteLine(r.Ronde.Samenvatting);
         foreach (var soort in Enum.GetValues<Inleessoort>())
         {
             uitvoer.WriteLine($"{soort}: {uitkomsten.Count(u => u.Soort == soort)} ({uitkomsten.Count(u => u.Soort == soort && u.Gelukt)} ingelezen)");
