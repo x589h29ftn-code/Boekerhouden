@@ -393,15 +393,20 @@ het moment waarop een klant of accountant erom vraagt.
       na 14 dagen. Tweestap voor de beheerder (B1) geldt hier niet: de beheerder is de gebruiker van de kantoor-pc en
       komt alleen daar binnen, met de sleutel van die pc.
     - **Toegang.** Ongewijzigd: per administratie een lidmaatschap met een rol (`Toegang`); de beheerder zet dat per
-      gebruiker (*Gebruikers en toegang*). Een gebruiker uitzetten of een werkplek ontkoppelen werkt direct voor
-      nieuwe aanmeldingen; lopende sessies vervallen bij de eerstvolgende controle van het beveiligingsstempel.
+      gebruiker (*Gebruikers en toegang*). Een gebruiker uitzetten, of een werkplek ontkoppelen of aan een ander
+      koppelen, werkt direct voor nieuwe aanmeldingen en geeft de (vorige) gebruiker een nieuw beveiligingsstempel
+      (`ApparaatDienst.VernieuwStempel`, in één keer met de wijziging van de werkplek opgeslagen): lopende sessies,
+      ook een open venster, vervallen bij de eerstvolgende controle van het stempel (binnen een minuut). Zijn andere
+      werkplekken loggen daarna vanzelf opnieuw in met hun sleutel. Ontkoppelt de beheerder de werkplek van de
+      kantoor-pc zelf, dan logt hij zichzelf uit; bij de volgende start koppelt de app die werkplek weer.
     - **Wat blijft zoals in de Windows-app alleen**: geen virusscan door het pakket (bestanden van de eigen
       medewerkers; de virusscanner van Windows), updates en reservekopieën op de kantoor-pc (vóór de server start),
       documentmap, tekstherkenning en PDF op de kantoor-pc. De kantoor-pc moet aan staan met de app open.
     - **Niet hiervoor bedoeld**: toegang van buiten kantoor (thuis, klanten). Zet de poort niet open naar internet;
       daarvoor is de gehoste server met wachtwoord en tweestap (§4.11).
-    Getest: `WerkplekTests` (melden, koppelen, inloggen, en wat niet mag) en `KantoorserverProcesTests` (de echte
-    server als proces, met het vastgelegde certificaat); de CI start de Windows-app ook als kantoorserver.
+    Getest: `WerkplekTests` (melden, koppelen, inloggen, ontkoppelen met een lopende sessie, en wat niet mag) en
+    `KantoorserverProcesTests` (de echte server als proces, met het vastgelegde certificaat); de CI start de
+    Windows-app ook als kantoorserver.
 
 Bekende beperking: de databaserol van de app is eigenaar van de tabellen en kan de triggers dus uitschakelen. De
 hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eigenaarschap) volgen vóór F2.
