@@ -81,7 +81,7 @@ public static class Opstart
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuratie);
         var kantoorserver = !lokaal && Lokaal.Kantoorserver.Aan(configuratie);
-        services.AddSingleton(new Werkomgeving(lokaal, kantoorserver));
+        services.AddSingleton(new Werkomgeving(lokaal, kantoorserver, kantoorserver ? configuratie["Kantoorserver:EigenWerkplek"] : null));
 
         var verbinding = configuratie.GetConnectionString(Verbindingsnaam)
                          ?? throw new InvalidOperationException($"Verbindingsgegevens '{Verbindingsnaam}' ontbreken in appsettings.json.");

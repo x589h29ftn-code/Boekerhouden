@@ -392,6 +392,7 @@ public static class Paginahulp
                 "Een nieuwe gebruiker krijgt een naam, initialen en een e-mailadres. Vink *Kantoor* of *Beheerder* aan als dat van toepassing is.",
                 "Per administratie kies je: inzien, ondernemer, kantoor of geen toegang.",
                 "Voor de beheerder is tweestapsverificatie verplicht.",
+                "Op de kantoorserver koppel je hier elke pc aan een gebruiker; de kantoor-pc zelf blijft altijd gekoppeld.",
             ]),
         ["beheer-btw"] = new("Btw-tabel",
             "De btw-codes en tarieven die voor alle administraties gelden.",

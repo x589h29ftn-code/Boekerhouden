@@ -22,8 +22,8 @@ public enum Werkplekstand
 /// <summary>Het antwoord op een aanmelding: de stand, de controlecode en (als de werkplek gekoppeld is) een uitdaging om te ondertekenen.</summary>
 public sealed record Werkplekantwoord(Werkplekstand Stand, string Code, string? Uitdaging = null);
 
-/// <summary>Een werkplek in de lijst van de beheerder.</summary>
-public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer, string Code, DateTimeOffset AangevraagdOp, Guid? GebruikerId, string? Gebruiker, DateTimeOffset? LaatstGezien);
+/// <summary>Een werkplek in de lijst van de beheerder; <paramref name="KantoorPc"/> = de werkplek van de kantoor-pc zelf.</summary>
+public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer, string Code, DateTimeOffset AangevraagdOp, Guid? GebruikerId, string? Gebruiker, DateTimeOffset? LaatstGezien, bool KantoorPc);
 
 /// <summary>
 /// Werkplekken van de kantoorserver. Een werkplek is één Windows-gebruiker op één pc, met een eigen sleutelpaar dat de
@@ -33,10 +33,12 @@ public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer,
 /// andere pc of een ander Windows-account kan zich niet als deze gebruiker voordoen. Wie achter de ontgrendelde pc zit,
 /// werkt onder die naam (besluit van de gebruiker, beveiliging §4.10).
 /// </summary>
-public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbFactory, AuditDienst audit, TimeProvider tijd, KantoorDienst kantoor)
+public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbFactory, AuditDienst audit, TimeProvider tijd, KantoorDienst kantoor, Werkomgeving omgeving)
 {
     /// <summary>Hoeveel werkplekken tegelijk op de beheerder mogen wachten (tegen vollopen door een vreemde op het netwerk).</summary>
     public const int MaximumWachtend = 25;
+
+    private const string KantoorPcBlijft = "Dit is de werkplek van de kantoor-pc zelf; die blijft gekoppeld.";
 
     private static readonly TimeSpan Geldig = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Wachttijd = TimeSpan.FromDays(14);
@@ -178,12 +180,13 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         var namen = await db.Users.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.Naam);
         return [.. apparaten.OrderBy(a => a.GebruikerId is not null).ThenBy(a => a.AangevraagdOp)
             .Select(a => new Werkplekregel(a.Id, a.WindowsNaam, a.Computer, Code(a.Sleutel), a.AangevraagdOp, a.GebruikerId,
-                a.GebruikerId is { } g ? namen.GetValueOrDefault(g) : null, a.LaatstGezien))];
+                a.GebruikerId is { } g ? namen.GetValueOrDefault(g) : null, a.LaatstGezien, IsKantoorPc(a)))];
     }
 
     /// <summary>
     /// De beheerder koppelt een werkplek aan een gebruiker (of aan een andere gebruiker). Was hij al aan een ander
-    /// gekoppeld, dan vervalt de lopende sessie van die ander (<see cref="VernieuwStempel"/>).
+    /// gekoppeld, dan vervalt de lopende sessie van die ander (<see cref="VernieuwStempel"/>). De werkplek van de
+    /// kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
     /// </summary>
     public async Task<Uitkomst> Koppel(Uitvoerder wie, Guid apparaat, Guid gebruiker)
     {
@@ -197,6 +200,11 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         if (await db.Apparaten.FirstOrDefaultAsync(a => a.Id == apparaat) is not { } rij)
         {
             return Uitkomst.Mislukt("Deze werkplek bestaat niet (meer).");
+        }
+
+        if (IsKantoorPc(rij))
+        {
+            return Uitkomst.Mislukt(KantoorPcBlijft);
         }
 
         if (await db.Users.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gebruiker) is not { Actief: true } persoon)
@@ -218,6 +226,7 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
     /// <summary>
     /// Een werkplek weghalen: een aanmelding afwijzen, of een gekoppelde werkplek de toegang ontnemen. Dat laatste
     /// beëindigt ook de lopende sessie (<see cref="VernieuwStempel"/>): een open venster op die werkplek werkt niet door.
+    /// De werkplek van de kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
     /// </summary>
     public async Task<Uitkomst> Verwijder(Uitvoerder wie, Guid apparaat)
     {
@@ -231,6 +240,11 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         if (await db.Apparaten.FirstOrDefaultAsync(a => a.Id == apparaat) is not { } rij)
         {
             return Uitkomst.Mislukt("Deze werkplek bestaat niet (meer).");
+        }
+
+        if (IsKantoorPc(rij))
+        {
+            return Uitkomst.Mislukt(KantoorPcBlijft);
         }
 
         db.Apparaten.Remove(rij);
@@ -290,6 +304,14 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
             persoon.ConcurrencyStamp = Guid.NewGuid().ToString();
         }
     }
+
+    /// <summary>
+    /// Is dit de werkplek van de kantoor-pc zelf, het venster van de server? De app koppelt hem bij elke start aan de
+    /// gebruiker van die pc (<see cref="ZorgEigen"/>). Ontkoppelen of aan een ander koppelen kan niet: de beheerder sloot
+    /// zichzelf dan buiten (hij komt alleen via de kantoor-pc binnen), tot een herstart die ook alle andere pc's stopt.
+    /// </summary>
+    private bool IsKantoorPc(Apparaat apparaat) =>
+        omgeving.EigenWerkplek is { Length: > 0 } eigen && string.Equals(apparaat.Vingerafdruk, eigen, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSleutel(byte[] sleutel)
     {

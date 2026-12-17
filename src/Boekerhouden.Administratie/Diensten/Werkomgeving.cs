@@ -5,8 +5,9 @@ namespace Boekerhouden.Administratie.Diensten;
 /// webserver; schermen laten dan uitloggen, wachtwoord en tweestapsverificatie weg. <see cref="Kantoorserver"/> is de
 /// Windows-app die zijn gegevens deelt met andere pc's op kantoor: wel een webserver en meerdere gebruikers, maar
 /// inloggen gaat met de sleutel van een gekoppelde werkplek (<see cref="ApparaatDienst"/>), zonder wachtwoord.
+/// <see cref="EigenWerkplek"/> is dan de vingerafdruk van de werkplek van de kantoor-pc zelf (het venster van de server).
 /// </summary>
-public sealed record Werkomgeving(bool Lokaal, bool Kantoorserver = false)
+public sealed record Werkomgeving(bool Lokaal, bool Kantoorserver = false, string? EigenWerkplek = null)
 {
     /// <summary>Er zijn geen wachtwoorden: de Windows-app alleen, of de kantoorserver met gekoppelde werkplekken.</summary>
     public bool ZonderWachtwoord => Lokaal || Kantoorserver;

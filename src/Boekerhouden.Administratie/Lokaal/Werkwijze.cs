@@ -162,8 +162,13 @@ public static class Kantoorstart
     }
 
     /// <summary>De opdrachtregel waarmee de server start (na het programma zelf).</summary>
-    public static IReadOnlyList<string> Argumenten(string map, int poort) =>
-        [$"--Kantoorserver:Gegevensmap={map}", $"--Kantoorserver:Poort={poort.ToString(System.Globalization.CultureInfo.InvariantCulture)}"];
+    /// <param name="eigen">De sleutel van de eigen werkplek (zoals bij <see cref="Bereid"/>): die is niet te ontkoppelen.</param>
+    public static IReadOnlyList<string> Argumenten(string map, int poort, Werkpleksleutel eigen)
+    {
+        ArgumentNullException.ThrowIfNull(eigen);
+        return [$"--Kantoorserver:Gegevensmap={map}", $"--Kantoorserver:Poort={poort.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            $"--Kantoorserver:EigenWerkplek={ApparaatDienst.Vingerafdruk(eigen.Publiek)}"];
+    }
 }
 
 /// <summary>

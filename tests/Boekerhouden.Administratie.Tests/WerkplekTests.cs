@@ -17,10 +17,21 @@ namespace Boekerhouden.Administratie.Tests;
 /// <summary>De webapp als kantoorserver: inloggen met een gekoppelde werkplek, zonder wachtwoorden.</summary>
 public sealed class KantoorserverFixture : AdministratieFixture
 {
+    /// <summary>De geheime sleutel van de werkplek van de kantoor-pc zelf (PKCS#8), zoals de Windows-app hem aan de server opgeeft.</summary>
+    public byte[] EigenWerkplek { get; } = NieuweSleutel();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
         builder.UseSetting("Kantoorserver:Aan", "true");
+        using var eigen = Werkpleksleutel.Van(EigenWerkplek);
+        builder.UseSetting("Kantoorserver:EigenWerkplek", ApparaatDienst.Vingerafdruk(eigen.Publiek));
+    }
+
+    private static byte[] NieuweSleutel()
+    {
+        using var sleutel = Werkpleksleutel.Nieuw();
+        return sleutel.Geheim;
     }
 
     protected override void Diensten(IServiceCollection diensten)
@@ -269,6 +280,51 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         await apparaten.ZorgEigen(sleutel.Publiek, beheerder.Id!.Value, "balie", "PC-06");
         Assert.False(await Geldig(vanSanne));
         Assert.False(await KomtBinnen(client));
+    }
+
+    [Fact]
+    public async Task De_werkplek_van_de_kantoor_pc_zelf_blijft_gekoppeld()
+    {
+        var beheerder = await app.Beheerder();
+        var apparaten = app.Dienst<ApparaatDienst>();
+        using var eigen = Werkpleksleutel.Van(app.EigenWerkplek);
+        await apparaten.ZorgEigen(eigen.Publiek, beheerder.Id!.Value, "bea", "KANTOOR-PC");
+        var kantoorPc = Assert.Single(await apparaten.Lijst(), a => a.KantoorPc);
+        Assert.Equal(("KANTOOR-PC", beheerder.Id), (kantoorPc.Computer, kantoorPc.GebruikerId));
+
+        // Het venster van de server is binnen als de beheerder.
+        using var client = NieuweClient();
+        await LogIn(client, eigen, "bea", "KANTOOR-PC");
+        Assert.True(await KomtBinnen(client));
+
+        // Ontkoppelen of aan een ander koppelen kan niet: de beheerder zou zichzelf buitensluiten tot een herstart.
+        const string Blijft = "Dit is de werkplek van de kantoor-pc zelf; die blijft gekoppeld.";
+        var karel = await Gebruiker("Karel Kantoor");
+        Assert.Equal([Blijft], (await apparaten.Verwijder(beheerder, kantoorPc.Id)).Fouten);
+        Assert.Equal([Blijft], (await apparaten.Koppel(beheerder, kantoorPc.Id, karel)).Fouten);
+        Assert.Equal(beheerder.Id, Assert.Single(await apparaten.Lijst(), a => a.KantoorPc).GebruikerId);
+        Assert.True(await KomtBinnen(client));
+        Assert.Equal("Gekoppeld", (await Meld(client, eigen, "bea", "KANTOOR-PC")).Stand);
+
+        // Op het scherm: bij deze werkplek geen knop Ontkoppelen; een andere gekoppelde werkplek heeft hem wel.
+        using var ander = Werkpleksleutel.Nieuw();
+        await apparaten.Meld(ander.Publiek, "karel", "PC-07");
+        var pc07 = Assert.Single(await apparaten.Lijst(), a => a.Computer == "PC-07");
+        Assert.False(pc07.KantoorPc);
+        Assert.True((await apparaten.Koppel(beheerder, pc07.Id, karel)).IsGelukt);
+        var scherm = await (await client.GetAsync("/beheer/gebruikers")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Ontkoppelen", Rij(scherm, "KANTOOR-PC"), StringComparison.Ordinal);
+        Assert.Contains(">kantoor-pc<", Rij(scherm, "KANTOOR-PC"), StringComparison.Ordinal);
+        Assert.Contains("Ontkoppelen", Rij(scherm, "PC-07"), StringComparison.Ordinal);
+    }
+
+    /// <summary>De tabelregel (tr) van het scherm waarin deze tekst staat.</summary>
+    private static string Rij(string html, string tekst)
+    {
+        var plek = html.IndexOf(tekst, StringComparison.Ordinal);
+        Assert.True(plek >= 0, $"{tekst} staat niet op het scherm.");
+        var begin = html.LastIndexOf("<tr", plek, StringComparison.Ordinal);
+        return html[begin..(html.IndexOf("</tr>", plek, StringComparison.Ordinal) + 5)];
     }
 
     [Fact]

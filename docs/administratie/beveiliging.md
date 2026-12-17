@@ -397,8 +397,10 @@ het moment waarop een klant of accountant erom vraagt.
       koppelen, werkt direct voor nieuwe aanmeldingen en geeft de (vorige) gebruiker een nieuw beveiligingsstempel
       (`ApparaatDienst.VernieuwStempel`, in één keer met de wijziging van de werkplek opgeslagen): lopende sessies,
       ook een open venster, vervallen bij de eerstvolgende controle van het stempel (binnen een minuut). Zijn andere
-      werkplekken loggen daarna vanzelf opnieuw in met hun sleutel. Ontkoppelt de beheerder de werkplek van de
-      kantoor-pc zelf, dan logt hij zichzelf uit; bij de volgende start koppelt de app die werkplek weer.
+      werkplekken loggen daarna vanzelf opnieuw in met hun sleutel. De werkplek van de kantoor-pc zelf (het venster
+      van de server; de app geeft zijn vingerafdruk mee als `Kantoorserver:EigenWerkplek`) is niet te ontkoppelen of
+      aan een ander te koppelen: de app koppelt hem bij elke start aan de gebruiker van die pc, en anders sloot de
+      beheerder zichzelf buiten tot een herstart, die ook de andere pc's stopt. In de lijst staat hij als *kantoor-pc*.
     - **Wat blijft zoals in de Windows-app alleen**: geen virusscan door het pakket (bestanden van de eigen
       medewerkers; de virusscanner van Windows), updates en reservekopieën op de kantoor-pc (vóór de server start),
       documentmap, tekstherkenning en PDF op de kantoor-pc. De kantoor-pc moet aan staan met de app open.

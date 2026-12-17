@@ -48,7 +48,7 @@ public sealed class KantoorserverProcesTests : IDisposable
         Assert.Empty(await Kantoorstart.Bereid(map, "Karin Kantoor", "KANTOOR-PC", eigen));
         var poort = VrijePoort();
         var adres = Werkwijze.Adres($"localhost:{poort}")!;
-        Start(poort);
+        Start(poort, eigen);
 
         // Eerste verbinding: het certificaat wordt vastgelegd; de eigen werkplek is al gekoppeld.
         string certificaat;
@@ -70,7 +70,14 @@ public sealed class KantoorserverProcesTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, start.StatusCode);
             Assert.Equal("/", start.RequestMessage!.RequestUri!.AbsolutePath);
             Assert.Contains("Karin Kantoor", await start.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-            Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(new Uri(adres, "/beheer/gebruikers"))).StatusCode);
+
+            // De eigen werkplek staat bij de werkplekken, zonder Ontkoppelen: de beheerder sluit zichzelf niet buiten.
+            var gebruikers = await browser.GetAsync(new Uri(adres, "/beheer/gebruikers"));
+            Assert.Equal(HttpStatusCode.OK, gebruikers.StatusCode);
+            var scherm = await gebruikers.Content.ReadAsStringAsync();
+            Assert.Contains("KANTOOR-PC", scherm, StringComparison.Ordinal);
+            Assert.Contains(">kantoor-pc<", scherm, StringComparison.Ordinal);
+            Assert.DoesNotContain("Ontkoppelen", scherm, StringComparison.Ordinal);
         }
 
         // Een andere pc: wacht op de beheerder, met dezelfde code als de server toont.
@@ -86,7 +93,7 @@ public sealed class KantoorserverProcesTests : IDisposable
         await Assert.ThrowsAsync<HttpRequestException>(() => verkeerd.Meld("piet", "PC-02"));
     }
 
-    private void Start(int poort)
+    private void Start(int poort, Werkpleksleutel eigen)
     {
         // De webapp uit de build van de oplossing, naast deze tests (zelfde configuratie).
         var hier = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
@@ -101,7 +108,7 @@ public sealed class KantoorserverProcesTests : IDisposable
         Assert.True(File.Exists(dll), $"De webapp is niet gebouwd: {dll}");
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(dll)!, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.ArgumentList.Add(dll);
-        foreach (var argument in Kantoorstart.Argumenten(map, poort))
+        foreach (var argument in Kantoorstart.Argumenten(map, poort, eigen))
         {
             info.ArgumentList.Add(argument);
         }

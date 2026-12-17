@@ -182,7 +182,7 @@ internal static class Program
 
             // Buiten de UI-thread, zodat wachten hier het venster niet kan blokkeren.
             Meld(Task.Run(() => Kantoorstart.Bereid(map, Environment.UserName, Environment.MachineName, sleutel)).GetAwaiter().GetResult(), proef);
-            server = Task.Run(() => Kantoorserver.Start(map, werkwijze.Poort, s => s.AddSingleton<IHerstart, Herstarter>())).GetAwaiter().GetResult();
+            server = Task.Run(() => Kantoorserver.Start(map, werkwijze.Poort, sleutel, s => s.AddSingleton<IHerstart, Herstarter>())).GetAwaiter().GetResult();
         }
         catch (IOException fout)
         {

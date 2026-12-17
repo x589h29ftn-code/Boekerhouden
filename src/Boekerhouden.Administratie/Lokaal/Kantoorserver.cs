@@ -16,7 +16,8 @@ public sealed record Werkplekmelding(string? Sleutel, string? WindowsNaam, strin
 /// de gegevens in het SQLite-bestand van de Windows-app, versleuteld verkeer (een eigen certificaat dat de werkplekken
 /// bij het koppelen vastleggen) en inloggen met de sleutel van een gekoppelde werkplek in plaats van een wachtwoord.
 /// Aan met <c>Kantoorserver:Gegevensmap</c> (de map van de Windows-app; dan ook de database en de poort), of alleen
-/// <c>Kantoorserver:Aan</c> (de inlogwijze, voor tests).
+/// <c>Kantoorserver:Aan</c> (de inlogwijze, voor tests). <c>Kantoorserver:EigenWerkplek</c> is de vingerafdruk van de
+/// werkplek van de kantoor-pc zelf: die blijft gekoppeld (<see cref="ApparaatDienst.Verwijder"/>).
 /// </summary>
 public static class Kantoorserver
 {
@@ -42,10 +43,11 @@ public static class Kantoorserver
     /// Start de kantoorserver in dit proces (de Windows-app doet dat zelf, er is geen los serverprogramma): dezelfde
     /// webapp op de gegevens in <paramref name="map"/>. Vooraf hoort <see cref="Kantoorstart.Bereid"/> gedraaid te zijn.
     /// </summary>
+    /// <param name="eigen">De sleutel van de eigen werkplek, het venster van de server (zoals bij <see cref="Kantoorstart.Bereid"/>).</param>
     /// <param name="extra">Diensten van de Windows-app zelf, bijv. opnieuw starten.</param>
-    public static async Task<WebApplication> Start(string map, int poort, Action<IServiceCollection>? extra = null)
+    public static async Task<WebApplication> Start(string map, int poort, Werkpleksleutel eigen, Action<IServiceCollection>? extra = null)
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [.. Kantoorstart.Argumenten(map, poort)], ContentRootPath = AppContext.BaseDirectory });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [.. Kantoorstart.Argumenten(map, poort, eigen)], ContentRootPath = AppContext.BaseDirectory });
         Opstart.ConfigureerDiensten(builder);
         extra?.Invoke(builder.Services);
         var app = builder.Build();
