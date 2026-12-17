@@ -36,13 +36,23 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
     }
 
     /// <summary>De factuur BN-2026-0311 van Belnet (€ 24,99), geboekt; zonder IBAN als <paramref name="metIban"/> onwaar is.</summary>
-    private async Task BoekBelnet(Uitvoerder wie, Guid id, bool metIban = true)
+    private Task BoekBelnet(Uitvoerder wie, Guid id, bool metIban = true) => BoekBelnet(wie, id, "BN-2026-0311", "2026-03-01", metIban);
+
+    /// <summary>Een factuur van Belnet (€ 24,99) met dit nummer en deze datum, geboekt (de relatie de eerste keer nieuw).</summary>
+    private async Task BoekBelnet(Uitvoerder wie, Guid id, string nummer, string datum, bool metIban = true)
     {
         var inkoop = app.Dienst<InkoopDienst>();
-        var gelezen = await inkoop.Lees(wie, id, new MemoryStream(InkoopTests.Belnet("BN-2026-0311", "2026-03-01")), "belnet.xml", null);
-        var herkend = (await inkoop.Verwerking(wie, id, gelezen.DocumentId!.Value))!.Herkend!;
-        var nieuw = new NieuweRelatie("Belnet B.V.", metIban ? herkend.Iban : null, null, null);
-        var uitkomst = await inkoop.Boek(wie, id, gelezen.DocumentId.Value, new Factuurinvoer(null, nieuw, "BN-2026-0311", new(2026, 3, 1), new(2026, 3, 15), "Abonnement",
+        var gelezen = await inkoop.Lees(wie, id, new MemoryStream(InkoopTests.Belnet(nummer, datum)), $"{nummer}.xml", null);
+        if (gelezen.IsGeboekt)
+        {
+            return;
+        }
+
+        var verwerking = (await inkoop.Verwerking(wie, id, gelezen.DocumentId!.Value))!;
+        var bekend = verwerking.Relaties.FirstOrDefault(r => r.Naam == "Belnet B.V.");
+        var nieuw = bekend is null ? new NieuweRelatie("Belnet B.V.", metIban ? verwerking.Herkend!.Iban : null, null, null) : null;
+        var dag = DateOnly.Parse(datum, System.Globalization.CultureInfo.InvariantCulture);
+        var uitkomst = await inkoop.Boek(wie, id, gelezen.DocumentId.Value, new Factuurinvoer(bekend?.Code, nieuw, nummer, dag, dag.AddDays(14), "Abonnement",
             [new Boekhouding.Facturen.Factuurregel("Abonnement", "4310", "I21", 20.65m, 4.34m)]));
         Assert.True(uitkomst.IsGelukt, string.Join("; ", uitkomst.Fouten));
     }
@@ -793,6 +803,70 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
         var inzien = await app.Gebruiker("Inzien");
         await app.Dienst<AdministratieDienst>().ZetLid(id, inzien.Id!.Value, Lidmaatschapsrol.Inzien, wie);
         await Assert.ThrowsAsync<GeenToegangException>(() => bank.VerwerkOpnieuw(inzien, id));
+    }
+
+    /// <summary>
+    /// Automatisch verwerken ziet in één afschrift wat de boekingen ervoor veranderden: de tweede betaling aan Belnet
+    /// zonder factuurnummer is zeker omdat de eerste de andere factuur al afletterde; de tweede tankbeurt (boven de grens
+    /// van de regel) gaat vanzelf omdat de eerste, via de regel, de tweede bevestiging in het leergeheugen werd; en de
+    /// betaling met het nummer van een factuur van vorig jaar telt pas als dubbele betaling zolang er nog een mutatie van
+    /// binnen een jaar na die factuur te verwerken is (daarna gaat hij op de regel van Belnet).
+    /// </summary>
+    [Fact]
+    public async Task Automatisch_verwerken_ziet_wat_de_boekingen_ervoor_in_hetzelfde_afschrift_veranderden()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Reeks Automatisch B.V.");
+        var bank = app.Dienst<BankDienst>();
+        const string belnet = "NL63TRIO0212345678";
+        Stream Bestand(decimal begin, params Boekhouding.Bank.Bankmutatie[] mutaties)
+        {
+            var afschrift = new Boekhouding.Bank.Bankafschrift(EigenIban, $"{mutaties[0].Datum.Year}", "EUR", mutaties[0].Datum.AddDays(-1), begin, mutaties[^1].Datum,
+                begin + mutaties.Sum(m => m.Bedrag), mutaties);
+            return new MemoryStream(Encoding.Latin1.GetBytes(Boekhouding.Bank.Mt940Schrijver.Schrijf(afschrift)));
+        }
+
+        // Vorig jaar: factuur BN-2025-0601 betaald, en een tankbeurt met de hand op 4300 (de eerste bevestiging).
+        await BoekBelnet(wie, id, "BN-2025-0601", "2025-06-01");
+        var vorigJaar = await bank.Lees(wie, id, Bestand(1000m,
+            new(new(2025, 6, 10), -24.99m, "Factuur BN-2025-0601", belnet, "Belnet B.V."),
+            new(new(2025, 6, 12), -45m, "Betaalautomaat", null, "Tankstation De Pomp")), "2025.mt940");
+        Assert.Equal(1, vorigJaar.Waarde!.Automatisch);
+        var tank = (await bank.Lijst(wie, id)).Single();
+        Assert.True((await bank.OpRekening(wie, id, tank.Id, "4300", null, null)).IsGelukt);
+
+        await BoekBelnet(wie, id, "BN-2026-0311", "2026-03-01");
+        await BoekBelnet(wie, id, "BN-2026-0312", "2026-03-02");
+        var inrichting = app.Dienst<InrichtingDienst>();
+        Assert.True((await inrichting.VoegRegelToe(wie, id, new Verwerkingsregel("Tanken", "4300", null, Automatisch: true, Soort: Verwerkingssoort.Bankmutatie,
+            NaamBevat: "Tankstation De Pomp", BedragTot: 50m))).IsGelukt);
+        Assert.True((await inrichting.VoegRegelToe(wie, id, new Verwerkingsregel("Belnet", "4310", null, Automatisch: true, Soort: Verwerkingssoort.Bankmutatie, TegenIban: belnet))).IsGelukt);
+
+        var gelezen = await bank.Lees(wie, id, Bestand(930.01m,
+            new(new(2026, 3, 20), -24.99m, "Factuur BN-2026-0311", belnet, "Belnet B.V."),
+            new(new(2026, 3, 21), -24.99m, "Abonnement", belnet, "Belnet B.V."),
+            new(new(2026, 4, 2), -40m, "Betaalautomaat", null, "Tankstation De Pomp"),
+            new(new(2026, 4, 9), -55m, "Betaalautomaat", null, "Tankstation De Pomp"),
+            new(new(2026, 7, 1), -24.99m, "Factuur BN-2025-0601", belnet, "Belnet B.V."),
+            new(new(2026, 7, 2), -30m, "Diversen")), "2026.mt940");
+
+        Assert.True(gelezen.IsGelukt, string.Join("; ", gelezen.Fouten));
+        var lijst = (await bank.Lijst(wie, id, ookGeboekt: true)).Where(m => m.Datum.Year == 2026).OrderBy(m => m.Datum).ToList();
+        Assert.Equal(
+        [
+            (Banktransactiestatus.Geboekt, Verwerkingswijze.Afgeletterd, "Afgeletterd: factuurnummer"),
+            (Banktransactiestatus.Geboekt, Verwerkingswijze.Afgeletterd, "Afgeletterd: iban en bedrag"),
+            (Banktransactiestatus.Geboekt, Verwerkingswijze.Autocodering, "Regel: Tanken"),
+            (Banktransactiestatus.Geboekt, Verwerkingswijze.Autocodering, "Geleerd: 2 keer op rij dezelfde keuze"),
+            (Banktransactiestatus.Geboekt, Verwerkingswijze.Autocodering, "Regel: Belnet"),
+            (Banktransactiestatus.TeVerwerken, Verwerkingswijze.Onbekend, "Geen factuur of regel gevonden"),
+        ], lijst.Select(m => (m.Status, m.Verwerking, m.Melding)).ToList());
+        Assert.Equal(5, gelezen.Waarde!.Automatisch);
+        Assert.Empty(await bank.OpenPosten(wie, id));
+        var proef = await app.Dienst<GrootboekDienst>().Proefbalans(wie, id, 2026);
+        Assert.Equal((95m, 2 * 20.65m + 24.99m), (Saldo(proef, "4300"), Saldo(proef, "4310")));
+        await using var db = await app.Dienst<Toegang>().Open(wie, id, Recht.Lezen);
+        Assert.Equal([-45m, -40m, -55m], await db.Leerkeuzes.Where(k => k.Rekeningnummer == "4300").OrderBy(k => k.Id).Select(k => k.Bedrag!.Value).ToListAsync());
     }
 
     [Fact]

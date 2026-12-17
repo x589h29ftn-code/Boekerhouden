@@ -330,34 +330,65 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return new Herverwerking(open.Count, geboekt);
     }
 
-    /// <summary>Boekt van de mutaties wat zeker is, de oudste eerst; bij de rest de reden. Geeft het aantal geboekte.</summary>
+    /// <summary>
+    /// Boekt van de mutaties wat zeker is, de oudste eerst; bij de rest de reden. Geeft het aantal geboekte. De context
+    /// wordt één keer geladen; na een boeking verandert alleen wat die boeking veranderde, zodat een jaarbestand niet bij
+    /// elke mutatie alles opnieuw laadt (het leergeheugen, alle relaties en posten).
+    /// </summary>
     private async Task<int> VerwerkAutomatisch(AdministratieDbContext db, Guid administratie, IEnumerable<Banktransactie> transacties, Uitvoerder wie, CancellationToken annulering)
     {
         var automatisch = 0;
-        var context = await Context(db, administratie);
         // Een mogelijk dubbele mutatie nooit vanzelf boeken: anders staat dezelfde betaling twee keer in de boeken.
-        foreach (var transactie in transacties.Where(t => !t.MogelijkDubbel).OrderBy(t => t.Datum).ThenBy(t => t.Volgorde))
+        var lijst = transacties.Where(t => !t.MogelijkDubbel).OrderBy(t => t.Datum).ThenBy(t => t.Volgorde).ToList();
+        if (lijst.Count == 0)
+        {
+            return 0;
+        }
+
+        // Alle mutaties die nog te verwerken zijn (ook van eerdere afschriften): de oudste bepaalt welke betaalde posten
+        // meedoen (Posten). Wat hier geboekt wordt, gaat eruit.
+        var open = new SortedSet<(DateOnly Datum, Guid Id)>((await db.Banktransacties.AsNoTracking().Where(t => t.Status == Banktransactiestatus.TeVerwerken)
+            .Select(t => new { t.Datum, t.Id }).ToListAsync(annulering)).Select(t => (t.Datum, t.Id)));
+        DateOnly Grens() => Sinds(open.Count == 0 ? null : open.Min.Datum);
+        var context = await Context(db, administratie, lijst, Grens());
+        foreach (var transactie in lijst)
         {
             // De lijst is vooraf geladen: is de mutatie intussen (op een ander scherm) geboekt, dan overslaan.
             if (!await NogTeVerwerken(db, transactie.Id))
             {
+                open.Remove((transactie.Datum, transactie.Id));
                 continue;
             }
 
             var voorstel = Voorstel(transactie, context);
-            var uitkomst = KleinVerschil(voorstel, context) is { } klein
-                ? await BoekAfletteren(db, administratie, transactie, [klein.Kandidaat.Posten[0].Id], wie, klein.Reden, klein.Afboeking)
+            var klein = KleinVerschil(voorstel, context);
+            var afletteren = klein is not null || voorstel.Automatisch == Bankactie.Afletteren;
+            var uitkomst = klein is { } k
+                ? await BoekAfletteren(db, administratie, transactie, [k.Kandidaat.Posten[0].Id], wie, k.Reden, k.Afboeking, context)
                 : voorstel.Automatisch switch
                 {
-                    Bankactie.Afletteren => await BoekAfletteren(db, administratie, transactie, [.. voorstel.Afletteren.Automatisch!.Posten.Select(p => p.Id)], wie, voorstel.Reden),
+                    Bankactie.Afletteren => await BoekAfletteren(db, administratie, transactie, [.. voorstel.Afletteren.Automatisch!.Posten.Select(p => p.Id)], wie, voorstel.Reden, context: context),
                     Bankactie.OpRekening => await BoekOpRekening(db, administratie, transactie, voorstel.Advies.Rekeningnummer!, voorstel.Advies.BtwCode,
-                        voorstel.Advies.Bron is Adviesbron.Herkend or Adviesbron.Regel ? voorstel.Advies.Omschrijving : null, voorstel.Relatie, wie, voorstel.Reden),
+                        voorstel.Advies.Bron is Adviesbron.Herkend or Adviesbron.Regel ? voorstel.Advies.Omschrijving : null, voorstel.Relatie, wie, voorstel.Reden, context),
                     _ => null,
                 };
             if (uitkomst?.IsGelukt == true)
             {
                 automatisch++;
-                context = await Context(db, administratie);
+                // Verversen wat deze boeking veranderde. Afgeletterd: de posten. Op een rekening: de keuze staat al in het
+                // leergeheugen (BoekOpRekening), en is dit de oudste mutatie, dan vallen de betaalde posten van vóór een
+                // jaar ervoor af. Relaties, regels, schema en btw veranderen niet (een IBAN leren gebeurt alleen bij
+                // afletteren met de hand).
+                open.Remove((transactie.Datum, transactie.Id));
+                var sinds = Grens();
+                if (afletteren || sinds < context.Sinds)
+                {
+                    context = context with { OpenPosten = await Posten(db, sinds), Sinds = sinds };
+                }
+                else if (sinds > context.Sinds)
+                {
+                    context = context with { OpenPosten = [.. context.OpenPosten.Where(p => p.Openstaand != 0 || p.Datum >= sinds)], Sinds = sinds };
+                }
             }
             else
             {
@@ -420,8 +451,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return null;
         }
 
-        var context = await Context(db, administratie);
-        var (schema, _) = await GrootboekDienst.Inrichting(db);
+        var context = await Context(db, administratie, [t], await Sinds(db));
+        var schema = context.Schema;
         // Alle openstaande posten: eerst die in de richting van de mutatie, dan de rest (bijv. een creditnota).
         var posten = context.OpenPosten.Where(p => !p.IsBetaald)
             .OrderByDescending(p => Math.Sign(p.Openstaand) == Math.Sign(t.Bedrag)).ThenBy(p => p.Datum).ToList();
@@ -732,7 +763,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         // Alleen afletteren (geen regels, leergeheugen of btw: die gaan hier niet over), en alleen bij mutaties waarbij
         // deze post zeker kan zijn: anders kost elke geboekte factuur een volledig voorstel voor alle open mutaties.
-        var posten = await Posten(db);
+        var posten = await Posten(db, await Sinds(db));
         if (posten.FirstOrDefault(p => p.Id == post && p.Openstaand != 0) is not { } deze)
         {
             return false;
@@ -1051,10 +1082,12 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return (rekening.Nummer, bedragen.Sum());
     }
 
+    /// <param name="context">Bij automatisch verwerken: het schema, de dagboeken en de btw-tabel die al geladen zijn.</param>
     private async Task<Uitkomst> BoekAfletteren(
-        AdministratieDbContext db, Guid administratie, Banktransactie t, IReadOnlyList<Guid> postIds, Uitvoerder wie, string? reden, Verschilafboeking? verschil = null)
+        AdministratieDbContext db, Guid administratie, Banktransactie t, IReadOnlyList<Guid> postIds, Uitvoerder wie, string? reden, Verschilafboeking? verschil = null,
+        Bankcontext? context = null)
     {
-        var (schema, dagboeken) = await GrootboekDienst.Inrichting(db);
+        var (schema, dagboeken) = context is null ? await GrootboekDienst.Inrichting(db) : (context.Schema, context.Dagboeken);
         if (dagboeken.FirstOrDefault(d => d.Code == t.Dagboek) is not { } dagboek)
         {
             return Uitkomst.Mislukt($"Dagboek {t.Dagboek} bestaat niet meer.");
@@ -1073,7 +1106,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
                 return Uitkomst.Mislukt("Kies voor het verschil een gewone grootboekrekening (niet bank, debiteuren of crediteuren).");
             }
 
-            var btw = Boekhouding.Btw.BtwCodes.Zoek((await BtwDienst.Lees(db)).Op(t.Datum), verschil.BtwCode);
+            var btw = Boekhouding.Btw.BtwCodes.Zoek((context?.Btw ?? await BtwDienst.Lees(db)).Op(t.Datum), verschil.BtwCode);
             if (!string.IsNullOrWhiteSpace(verschil.BtwCode) && btw is null)
             {
                 return Uitkomst.Mislukt($"Btw-code {verschil.BtwCode} bestaat niet.");
@@ -1155,10 +1188,13 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return Uitkomst.Gelukt;
     }
 
+    /// <param name="context">Bij automatisch verwerken: het schema, de dagboeken en de btw-tabel die al geladen zijn, en het
+    /// leergeheugen dat de aanroeper bijhoudt (de keuze komt er ook in).</param>
     private async Task<Uitkomst> BoekOpRekening(
-        AdministratieDbContext db, Guid administratie, Banktransactie t, string rekening, string? btwCode, string? omschrijving, Relatie? relatie, Uitvoerder wie, string? reden)
+        AdministratieDbContext db, Guid administratie, Banktransactie t, string rekening, string? btwCode, string? omschrijving, Relatie? relatie, Uitvoerder wie, string? reden,
+        Bankcontext? context = null)
     {
-        var (schema, dagboeken) = await GrootboekDienst.Inrichting(db);
+        var (schema, dagboeken) = context is null ? await GrootboekDienst.Inrichting(db) : (context.Schema, context.Dagboeken);
         if (dagboeken.FirstOrDefault(d => d.Code == t.Dagboek) is not { } dagboek)
         {
             return Uitkomst.Mislukt($"Dagboek {t.Dagboek} bestaat niet meer.");
@@ -1169,7 +1205,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return Uitkomst.Mislukt(afgesloten);
         }
 
-        var btw = Boekhouding.Btw.BtwCodes.Zoek((await BtwDienst.Lees(db)).Op(t.Datum), btwCode);
+        var btw = Boekhouding.Btw.BtwCodes.Zoek((context?.Btw ?? await BtwDienst.Lees(db)).Op(t.Datum), btwCode);
         if (btwCode is not null && btw is null)
         {
             return Uitkomst.Mislukt($"Btw-code {btwCode} bestaat niet.");
@@ -1233,9 +1269,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         // Leren, zoals bij een inkoopfactuur: de keuze met het bedrag en het IBAN van deze mutatie.
         var gegevens = Bankverwerker.Gegevens(mutatie, relatie);
-        if (Leergeheugen.Sleutel(gegevens) is { } sleutel)
+        var sleutel = Leergeheugen.Sleutel(gegevens);
+        var bevestiging = Leergeheugen.Bij(gegevens, new Keuze(gekozen.Nummer, btw?.Code));
+        if (sleutel is not null)
         {
-            var bevestiging = Leergeheugen.Bij(gegevens, new Keuze(gekozen.Nummer, btw?.Code));
             db.Leerkeuzes.Add(new Leerkeuze
             {
                 AdministratieId = administratie,
@@ -1250,6 +1287,13 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
+        // Ook in het leergeheugen van de aanroeper: de volgende mutatie van dezelfde relatie telt deze keuze dan mee,
+        // zoals na opnieuw laden uit de database.
+        if (sleutel is not null)
+        {
+            context?.Geheugen.Onthoud(sleutel, bevestiging);
+        }
+
         await audit.Log(wie, reden is null ? AuditActies.Geboekt : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
             $"{t.Bedrag:0.00} op {gekozen.Nummer}{(btw is null ? null : $" ({btw.Code})")}", administratie);
         return Uitkomst.Gelukt;
@@ -1594,33 +1638,54 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return sleutels;
     }
 
-    private sealed record Bankcontext(IReadOnlyList<OpenPost> OpenPosten, IReadOnlyList<Relatie> Relaties, IReadOnlyList<Verwerkingsregel> Regels, Leergeheugen Geheugen, Btwtabel Btw, Verwerkingsinstellingen Instellingen, Rekeningschema Schema, bool BtwPlichtig = true, Ondernemingsvorm Vorm = Ondernemingsvorm.BV, Belastinginstellingen? Belasting = null);
+    /// <param name="Sinds">Vanaf wanneer de betaalde posten in <paramref name="OpenPosten"/> staan (zie <see cref="Posten"/>).</param>
+    private sealed record Bankcontext(IReadOnlyList<OpenPost> OpenPosten, DateOnly Sinds, IReadOnlyList<Relatie> Relaties, IReadOnlyList<Verwerkingsregel> Regels, Leergeheugen Geheugen, Btwtabel Btw, Verwerkingsinstellingen Instellingen, Rekeningschema Schema, IReadOnlyList<Dagboek> Dagboeken, bool BtwPlichtig = true, Ondernemingsvorm Vorm = Ondernemingsvorm.BV, Belastinginstellingen? Belasting = null);
 
-    private static async Task<Bankcontext> Context(AdministratieDbContext db, Guid administratie)
+    /// <summary>Wat het voorstel bij <paramref name="mutaties"/> nodig heeft, met de betaalde posten vanaf <paramref name="sinds"/>.</summary>
+    private static async Task<Bankcontext> Context(AdministratieDbContext db, Guid administratie, IReadOnlyCollection<Banktransactie> mutaties, DateOnly sinds)
     {
         var adm = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie);
         var instellingen = adm.Afwijkend().Op(await KantoorDienst.Lees(db));
+        var relaties = await Relaties(db);
+
+        // Het leergeheugen alleen voor de sleutels van deze mutaties, zoals bij een inkoopfactuur: het voorstel gebruikt
+        // er per mutatie één, en er komt bij elke boeking een keuze bij. Per deel, zodat een lange lijst niet tegen het
+        // maximum aantal parameters van een query loopt.
         var geheugen = new Leergeheugen(instellingen);
-        foreach (var keuze in await db.Leerkeuzes.AsNoTracking().OrderBy(k => k.Id).ToListAsync())
+        foreach (var deel in mutaties.Select(t => Sleutel(t, relaties)).OfType<string>().Distinct(StringComparer.Ordinal).Chunk(500))
         {
-            geheugen.Onthoud(keuze.Sleutel, keuze.NaarDomein());
+            foreach (var keuze in await db.Leerkeuzes.AsNoTracking().Where(k => deel.Contains(k.Sleutel)).OrderBy(k => k.Id).ToListAsync())
+            {
+                geheugen.Onthoud(keuze.Sleutel, keuze.NaarDomein());
+            }
         }
 
-        var posten = await Posten(db);
+        var posten = await Posten(db, sinds);
         var regels = (await db.Regels.AsNoTracking().OrderBy(r => r.Volgorde).ToListAsync()).Select(r => r.NaarDomein()).ToList();
-        var (schema, _) = await GrootboekDienst.Inrichting(db);
-        return new Bankcontext(posten, await Relaties(db), regels, geheugen, await BtwDienst.Lees(db), instellingen, schema, adm.BtwPlichtig, adm.Ondernemingsvorm, adm.Belasting());
+        var (schema, dagboeken) = await GrootboekDienst.Inrichting(db);
+        return new Bankcontext(posten, sinds, relaties, regels, geheugen, await BtwDienst.Lees(db), instellingen, schema, dagboeken, adm.BtwPlichtig, adm.Ondernemingsvorm, adm.Belasting());
+    }
+
+    /// <summary>De sleutel van een mutatie in het leergeheugen, zoals het voorstel hem gebruikt (met de relatie bij het IBAN).</summary>
+    private static string? Sleutel(Banktransactie t, IReadOnlyList<Relatie> relaties)
+    {
+        var mutatie = t.NaarDomein();
+        return Leergeheugen.Sleutel(Bankverwerker.Gegevens(mutatie, relaties.FirstOrDefault(r => r.HeeftIban(mutatie.TegenIban))));
     }
 
     /// <summary>
-    /// De openstaande posten, en ook de betaalde van het jaar voor de oudste mutatie die nog te verwerken is: een betaling
-    /// met hun nummer is mogelijk een dubbele betaling.
+    /// De openstaande posten, en ook de betaalde vanaf <paramref name="sinds"/> (<see cref="Sinds(AdministratieDbContext)"/>):
+    /// een betaling met hun nummer is mogelijk een dubbele betaling.
     /// </summary>
-    private static async Task<List<OpenPost>> Posten(AdministratieDbContext db)
-    {
-        var sinds = (await db.Banktransacties.Where(t => t.Status == Banktransactiestatus.TeVerwerken).MinAsync(t => (DateOnly?)t.Datum))?.AddYears(-1) ?? DateOnly.MaxValue;
-        return [.. (await db.OpenstaandePosten.AsNoTracking().Where(p => p.Openstaand != 0 || p.Datum >= sinds).ToListAsync()).Select(p => p.NaarDomein())];
-    }
+    private static async Task<List<OpenPost>> Posten(AdministratieDbContext db, DateOnly sinds) =>
+        [.. (await db.OpenstaandePosten.AsNoTracking().Where(p => p.Openstaand != 0 || p.Datum >= sinds).ToListAsync()).Select(p => p.NaarDomein())];
+
+    /// <summary>Vanaf wanneer de betaalde posten meedoen: het jaar voor de oudste mutatie die nog te verwerken is.</summary>
+    private static async Task<DateOnly> Sinds(AdministratieDbContext db) =>
+        Sinds(await db.Banktransacties.Where(t => t.Status == Banktransactiestatus.TeVerwerken).MinAsync(t => (DateOnly?)t.Datum));
+
+    /// <summary>Het jaar voor <paramref name="oudste"/>; zonder mutaties te verwerken geen enkele betaalde post.</summary>
+    private static DateOnly Sinds(DateOnly? oudste) => oudste?.AddYears(-1) ?? DateOnly.MaxValue;
 
     /// <summary>Het voorstel bij een mutatie; in een administratie die niet btw-plichtig is zonder btw-code.</summary>
     private static Bankvoorstel Voorstel(Banktransactie t, Bankcontext context)
