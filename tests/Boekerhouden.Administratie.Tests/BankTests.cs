@@ -72,6 +72,40 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.Equal(1, await db.Afschriften.CountAsync());
     }
 
+    /// <summary>
+    /// Een eerste jaarbestand (nog geen regels of geleerde keuzes) met meer dan duizend mutaties te verwerken: de lijst
+    /// toont ze allemaal, ook de oudste, net als de zijbalk. Eerder vielen de oudste weg (alleen de nieuwste duizend).
+    /// </summary>
+    [Fact]
+    public async Task Te_verwerken_staan_er_allemaal_in_ook_meer_dan_duizend()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie();
+        var bank = app.Dienst<BankDienst>();
+        var aantal = BankDienst.RecentGeboekt + 10;
+        var mutaties = Enumerable.Range(0, aantal)
+            .Select(i => new Boekhouding.Bank.Bankmutatie(new DateOnly(2026, 1, 2).AddDays(i / 4), -(10m + i), $"Pinbetaling {i}", null, $"Winkel {i % 50}")).ToList();
+        var afschrift = new Boekhouding.Bank.Bankafschrift(EigenIban, "2026", "EUR", new(2026, 1, 1), 0m, mutaties[^1].Datum, mutaties.Sum(m => m.Bedrag), mutaties);
+        var gelezen = await bank.Lees(wie, id, new MemoryStream(Encoding.Latin1.GetBytes(Boekhouding.Bank.Mt940Schrijver.Schrijf(afschrift))), "2026.mt940");
+        Assert.True(gelezen.IsGelukt, string.Join("; ", gelezen.Fouten));
+        Assert.Equal((aantal, 0), (gelezen.Waarde!.Nieuw, gelezen.Waarde.Automatisch));
+
+        var lijst = await bank.Lijst(wie, id);
+        Assert.Equal(aantal, lijst.Count);
+        Assert.Equal((mutaties[^1].Datum, new DateOnly(2026, 1, 2)), (lijst[0].Datum, lijst[^1].Datum));
+        Assert.Equal(aantal, (await bank.Lijst(wie, id, ookGeboekt: true)).Count);
+        Assert.Equal(aantal, (await app.Dienst<KantooroverzichtDienst>().Aantallen(wie, id)).Bank);
+
+        // Van wat geboekt is alleen de laatste duizend; te verwerken blijven er allemaal bij.
+        var oudste = lijst.OrderBy(m => m.Datum).Take(20).Select(m => m.Id).ToList();
+        var geboekt = await bank.OpRekening(wie, id, oudste, "4300", null);
+        Assert.True(geboekt.IsGelukt, string.Join("; ", geboekt.Fouten));
+        Assert.Equal(aantal - 20, (await bank.Lijst(wie, id)).Count);
+        var metGeboekt = await bank.Lijst(wie, id, ookGeboekt: true);
+        Assert.Equal(aantal, metGeboekt.Count);
+        Assert.Equal(20, metGeboekt.Count(m => m.Status == Banktransactiestatus.Geboekt));
+    }
+
     /// <summary>Een verzonnen CAMT.053 met een afschrift per dag (zoals een bank het per week levert), op dagen zonder mutaties ook.</summary>
     private static MemoryStream Dagafschriften(params (int Dag, decimal Begin, decimal Eind, decimal? Incasso)[] dagen)
     {

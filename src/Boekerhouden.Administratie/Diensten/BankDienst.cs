@@ -391,14 +391,23 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return (kandidaat, reden, new Verschilafboeking(r.Nummer, null, "Betaalverschil"));
     }
 
+    /// <summary>Hoeveel geboekte mutaties de lijst hoogstens toont (de rest staat in het grootboek).</summary>
+    public const int RecentGeboekt = 1000;
+
+    /// <summary>
+    /// De mutaties, de nieuwste eerst. Te verwerken altijd allemaal: niets mag uit beeld raken (de zijbalk en de werklijst
+    /// tellen ze ook allemaal, en een eerste jaarbestand heeft er makkelijk meer dan duizend). Met
+    /// <paramref name="ookGeboekt"/> daarbij de laatste <see cref="RecentGeboekt"/> geboekte.
+    /// </summary>
     public async Task<IReadOnlyList<BankmutatieRegel>> Lijst(Uitvoerder wie, Guid administratie, bool ookGeboekt = false)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
-        var query = db.Banktransacties.AsNoTracking();
-        query = ookGeboekt ? query.Where(t => t.Status != Banktransactiestatus.Verwijderd) : query.Where(t => t.Status == Banktransactiestatus.TeVerwerken);
-
-        var lijst = await query.OrderByDescending(t => t.Datum).ThenByDescending(t => t.Volgorde).Take(1000).ToListAsync();
-        return [.. lijst.Select(Regel)];
+        var teVerwerken = await db.Banktransacties.AsNoTracking().Where(t => t.Status == Banktransactiestatus.TeVerwerken).ToListAsync();
+        var geboekt = ookGeboekt
+            ? await db.Banktransacties.AsNoTracking().Where(t => t.Status == Banktransactiestatus.Geboekt)
+                .OrderByDescending(t => t.Datum).ThenByDescending(t => t.Volgorde).Take(RecentGeboekt).ToListAsync()
+            : [];
+        return [.. teVerwerken.Concat(geboekt).OrderByDescending(t => t.Datum).ThenByDescending(t => t.Volgorde).Select(Regel)];
     }
 
     /// <summary>De mutatie met het actuele voorstel en wat de gebruiker kan kiezen.</summary>
