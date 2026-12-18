@@ -12,8 +12,11 @@ ZIP="$UIT/Sifer-win-x64.zip"
 rm -rf "$APP" "$ZIP"
 mkdir -p "$UIT"
 
-echo "Windows-app publiceren (win-x64, zelfstandig)…"
-dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o "$APP" -p:DebugType=none
+# ReadyToRun: de eigen code en de pakketten (EF Core, PdfPig, ...) komen al vertaald naar machinecode mee, zodat het
+# starten en het eerste openen van elke pagina niet op de JIT wachten. De zip wordt er wat groter van. De vertaler
+# (crossgen2, MIT) haalt dotnet bij het publiceren zelf op; hij gaat niet mee in de app.
+echo "Windows-app publiceren (win-x64, zelfstandig, ReadyToRun)…"
+dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o "$APP" -p:DebugType=none -p:PublishReadyToRun=true
 
 # Wat van de webapp meekomt maar hier niet gebruikt wordt.
 rm -f "$APP/Boekerhouden.Administratie.exe" "$APP/Boekerhouden.Administratie.runtimeconfig.json" "$APP"/appsettings*.json "$APP/web.config"

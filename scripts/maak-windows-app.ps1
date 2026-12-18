@@ -11,8 +11,11 @@ if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory -Force $Uit | Out-Null
 
-Write-Host "Windows-app publiceren (win-x64, zelfstandig)..."
-dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o $app -p:DebugType=none
+# ReadyToRun: de eigen code en de pakketten (EF Core, PdfPig, ...) komen al vertaald naar machinecode mee, zodat het
+# starten en het eerste openen van elke pagina niet op de JIT wachten. De zip wordt er wat groter van. De vertaler
+# (crossgen2, MIT) haalt dotnet bij het publiceren zelf op; hij gaat niet mee in de app.
+Write-Host "Windows-app publiceren (win-x64, zelfstandig, ReadyToRun)..."
+dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o $app -p:DebugType=none -p:PublishReadyToRun=true
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish mislukt" }
 
 # Wat van de webapp meekomt maar hier niet gebruikt wordt.
