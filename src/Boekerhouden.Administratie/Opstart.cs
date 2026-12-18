@@ -366,12 +366,20 @@ public static class Opstart
         }).AllowAnonymous();
     }
 
-    /// <summary>Werkt de database bij naar de laatste versie en zorgt dat de vaste rollen bestaan.</summary>
+    /// <summary>
+    /// Werkt de database bij naar de laatste versie en zorgt dat de vaste rollen bestaan. Alleen als er een migratie
+    /// openstaat: migreren zonder iets te doen kost bij elke start toch het slot en een vergelijking van het hele model
+    /// met de migraties. Starten er twee tegelijk, dan wacht de tweede in het migreren op het slot en ziet dan dat alles
+    /// al gedaan is.
+    /// </summary>
     public static async Task InitialiseerDatabase(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
-        await db.Database.MigrateAsync();
+        if ((await db.Database.GetPendingMigrationsAsync()).Any())
+        {
+            await db.Database.MigrateAsync();
+        }
 
         var rollen = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         foreach (var rol in Rollen.Alle)

@@ -7,7 +7,9 @@ using Boekerhouden.Boekhouding.Regels;
 using Boekerhouden.Documenten;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit.Abstractions;
 
 namespace Boekerhouden.Administratie.Tests;
@@ -122,6 +124,21 @@ public sealed class LokaleAppTests(ITestOutputHelper uitvoer) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Opnieuw_starten_zonder_nieuwe_migraties_migreert_niet()
+    {
+        // De eerste start (InitializeAsync) maakte de database; nu staat er niets open. Migreren zou toch het slot nemen
+        // en het hele model met de migraties vergelijken: dat hoort bij een start niet te gebeuren.
+        var log = new Logvanger();
+        await using var opnieuw = Bouw(s => s.AddLogging(l => l.SetMinimumLevel(LogLevel.Trace).AddProvider(log)));
+
+        await LokaleApp.Start(opnieuw, "Piet Proef");
+
+        Assert.Contains(log.Gebeurtenissen, g => g.Id == RelationalEventId.CommandExecuted.Id);
+        Assert.DoesNotContain(log.Gebeurtenissen, g => g.Id == RelationalEventId.MigrateUsingConnection.Id || g.Id == RelationalEventId.MigrationsNotApplied.Id);
+        Assert.Single(await opnieuw.GetRequiredService<GebruikerDienst>().Lijst());
+    }
+
+    [Fact]
     public async Task De_tekstherkenning_laadt_pas_bij_de_eerste_scan()
     {
         // De diensten die hem gebruiken zijn er, maar de modellen zijn nog niet geladen (dat kost tijd en geheugen bij
@@ -138,11 +155,35 @@ public sealed class LokaleAppTests(ITestOutputHelper uitvoer) : IAsyncLifetime
         await Assert.ThrowsAsync<ObjectDisposedException>(() => motor.LeesAsync([1]));
     }
 
-    private ServiceProvider Bouw()
+    private ServiceProvider Bouw(Action<IServiceCollection>? extra = null)
     {
         var services = new ServiceCollection();
         LokaleApp.ConfigureerDiensten(services, map);
+        extra?.Invoke(services);
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>Wat er gelogd wordt (de gebeurtenissen van EF Core).</summary>
+    private sealed class Logvanger : ILoggerProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<EventId> Gebeurtenissen { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(Logvanger vanger) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                vanger.Gebeurtenissen.Enqueue(eventId);
+        }
     }
 
     private async Task<AuthenticationState> Status()
