@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using Boekerhouden.Administratie.Diensten;
-using Boekerhouden.Boekhouding.Facturen;
+using Boekerhouden.Administratie.Lokaal;
 using Boekerhouden.Documenten;
 
 namespace Boekerhouden.Administratie.Windows;
 
 /// <summary>
 /// Documenten openen zonder webserver. Het origineel gaat naar het standaardprogramma, maar alleen als PDF of XML
-/// (op de inhoud bepaald, niet op de naam), zodat een geüpload programma nooit wordt gestart.
+/// (op de inhoud bepaald, niet op de naam), zodat een geüpload programma nooit wordt gestart; de kopie daarvoor staat
+/// in een eigen map in %TEMP% en gaat na een dag weer weg (<see cref="Origineelkopieen"/>).
 /// </summary>
 internal sealed class Documentvenster(InkoopDienst inkoop, IServiceProvider diensten) : IDocumentvenster
 {
@@ -24,12 +25,14 @@ internal sealed class Documentvenster(InkoopDienst inkoop, IServiceProvider dien
             return;
         }
 
-        var map = Path.Combine(Path.GetTempPath(), "Boekerhouden", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(map);
-        var pad = Path.Combine(map, Documentpad.Veilig(Path.GetFileNameWithoutExtension(bestand.Bestandsnaam)) + extensie);
-        await File.WriteAllBytesAsync(pad, bestand.Inhoud);
+        var pad = kopieen.Schrijf(document, bestand.Bestandsnaam, extensie, bestand.Inhoud);
         Process.Start(new ProcessStartInfo(pad) { UseShellExecute = true })?.Dispose();
+
+        // De app staat vaak dagen open: ook dan blijven kopieën van eerdere dagen niet staan.
+        _ = Task.Run(kopieen.Ruim);
     }
+
+    private readonly Origineelkopieen kopieen = new(Origineelkopieen.StandaardBasis, TimeProvider.System);
 
     private ViewerVenster? open;
     private OpenpostenVensterExtern? openposten;

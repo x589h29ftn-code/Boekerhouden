@@ -76,6 +76,9 @@ internal static class Program
         if (proef is null)
         {
             Openen.Registreer();
+
+            // Kopieën van geopende originelen (in %TEMP%) die ouder zijn dan een dag: op de achtergrond weg.
+            _ = Task.Run(new Origineelkopieen(Origineelkopieen.StandaardBasis, TimeProvider.System).Ruim);
         }
 
         var werkwijze = proef is not null
