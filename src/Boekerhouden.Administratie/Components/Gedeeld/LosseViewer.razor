@@ -1,5 +1,6 @@
 @* De factuurviewer in een eigen venster van de Windows-app (bijv. op een tweede beeldscherm). Een aangewezen gebied
-   gaat via het kanaal van de viewer naar het verwerkscherm. *@
+   gaat via het kanaal van de viewer naar het verwerkscherm. Bij een volgende factuur blijft het venster staan en
+   wisselt alleen het document (Viewerbron). *@
 @implements IAsyncDisposable
 @inject InkoopDienst Inkoop
 @inject IJSRuntime JS
@@ -9,35 +10,75 @@
 @code {
     private ElementReference container;
     private IJSObjectReference? module;
+    private bool getekend;
 
     [CascadingParameter]
     private Task<AuthenticationState> Authenticatie { get; set; } = default!;
 
-    [Parameter]
-    public Guid Administratie { get; set; }
+    [Parameter, EditorRequired]
+    public Viewerbron Bron { get; set; } = default!;
 
-    [Parameter]
-    public Guid Document { get; set; }
+    protected override void OnInitialized() => Bron.Gewisseld += Gewisseld;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (firstRender)
+        {
+            getekend = true;
+            await Laad();
+        }
+    }
+
+    /// <summary>
+    /// Een ander document. Vóór de eerste weergave is er nog geen element: dan laadt die weergave straks het document
+    /// dat er dan staat. Een fout komt in beeld zoals bij de eerste weergave.
+    /// </summary>
+    private void Gewisseld() => _ = InvokeAsync(async () =>
+    {
+        if (!getekend)
         {
             return;
         }
 
-        var wie = (await Authenticatie).User.AlsUitvoerder();
-        if (await Inkoop.Beeld(wie, Administratie, Document) is not { } beeld)
+        try
         {
-            return;
+            await Laad();
         }
+        catch (Exception fout)
+        {
+            await DispatchExceptionAsync(fout);
+        }
+    });
 
-        module = await JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js");
-        await module.InvokeVoidAsync("extern", container, new DotNetStreamReference(new MemoryStream(beeld)), Document.ToString());
+    private async Task Laad()
+    {
+        var (administratie, document) = (Bron.Administratie, Bron.Document);
+        try
+        {
+            var wie = (await Authenticatie).User.AlsUitvoerder();
+            var beeld = await Inkoop.Beeld(wie, administratie, document);
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js");
+
+            // Intussen een volgende factuur: dan toont die zich, niet deze.
+            if (!Bron.Is(administratie, document))
+            {
+                return;
+            }
+
+            // Niet als PDF te tonen: dan ook de vorige factuur niet laten staan.
+            await (beeld is null
+                ? module.InvokeVoidAsync("externLeeg", container)
+                : module.InvokeVoidAsync("extern", container, new DotNetStreamReference(new MemoryStream(beeld)), document.ToString()));
+        }
+        catch (JSDisconnectedException)
+        {
+            // Het venster is al dicht.
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
+        Bron.Gewisseld -= Gewisseld;
         try
         {
             if (module is not null)

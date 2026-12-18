@@ -50,22 +50,25 @@ class Viewer {
         this.container.append(balk, this.vlak);
         this.waarneming = new ResizeObserver(() => this.tekenOpnieuw());
         // Ctrl+wiel (of knijpen op een touchpad) zoomt de factuur, niet de pagina.
-        this.container.addEventListener('wheel', (e) => {
+        this.wiel = (e) => {
             if (!e.ctrlKey && !e.metaKey) return;
             e.preventDefault();
             this.zoomNaar(this.zoom * Math.exp(-e.deltaY / 500), true);
-        }, { passive: false });
+        };
+        this.container.addEventListener('wheel', this.wiel, { passive: false });
     }
 
     /** Ctrl+plus, Ctrl+min en Ctrl+0 zoomen de factuur (in het externe venster, waar alleen de viewer staat). */
     toetsen(doel) {
-        doel.addEventListener('keydown', (e) => {
+        this.toetsdoel = doel;
+        this.toets = (e) => {
             if (!e.ctrlKey && !e.metaKey) return;
             const zoom = { '+': this.zoom * 1.2, '=': this.zoom * 1.2, '-': this.zoom / 1.2, '0': 1 }[e.key];
             if (zoom === undefined) return;
             e.preventDefault();
             this.zoomNaar(zoom);
-        });
+        };
+        doel.addEventListener('keydown', this.toets);
     }
 
     async laad() {
@@ -73,23 +76,49 @@ class Viewer {
             const bron = typeof this.bron === 'string'
                 ? { url: this.bron, withCredentials: true }
                 : { data: new Uint8Array(await this.bron.arrayBuffer()) };
-            this.pdf = await pdfjs.getDocument({ ...bron, isEvalSupported: false, standardFontDataUrl: standaardLettertypen }).promise;
+            if (this.gestopt) return;
+            this.laden = pdfjs.getDocument({ ...bron, isEvalSupported: false, standardFontDataUrl: standaardLettertypen });
+            this.pdf = await this.laden.promise;
         } catch {
-            this.vlak.replaceChildren(maak('p', 'text-secondary p-3', 'Dit document is niet als PDF te tonen.'));
+            if (!this.gestopt) this.vlak.replaceChildren(maak('p', 'text-secondary p-3', 'Dit document is niet als PDF te tonen.'));
             return;
         }
-        for (let n = 1; n <= this.pdf.numPages; n++) {
-            const pagina = await this.pdf.getPage(n);
-            const vak = maak('div', 'pdfpagina');
-            const canvas = maak('canvas');
-            vak.append(canvas);
-            this.vlak.append(vak);
-            const item = { nummer: n, pagina, vak, canvas, viewport: null };
-            this.paginas.push(item);
-            if (this.opties.opGebied) this.selecteerbaar(item);
+        try {
+            for (let n = 1; n <= this.pdf.numPages; n++) {
+                const pagina = await this.pdf.getPage(n);
+                if (this.gestopt) return;
+                const vak = maak('div', 'pdfpagina');
+                const canvas = maak('canvas');
+                vak.append(canvas);
+                this.vlak.append(vak);
+                const item = { nummer: n, pagina, vak, canvas, viewport: null };
+                this.paginas.push(item);
+                if (this.opties.opGebied) this.selecteerbaar(item);
+            }
+        } catch (fout) {
+            if (this.gestopt) return; // tijdens het laden gestopt: het document is al opgeruimd
+            throw fout;
         }
         await this.teken();
-        this.waarneming.observe(this.vlak);
+        if (!this.gestopt) this.waarneming.observe(this.vlak);
+    }
+
+    /**
+     * Klaar met deze viewer (een volgend document, of het scherm gaat dicht): een tekening die nog loopt stopt, de
+     * luisteraars gaan eraf en het document (met de worker van pdf.js) wordt opgeruimd. Zonder dit bleef per factuur
+     * een worker met de hele PDF in het geheugen staan.
+     */
+    stop() {
+        if (this.gestopt) return;
+        this.gestopt = true;
+        this.ronde = (this.ronde ?? 0) + 1;
+        clearTimeout(this.wachten);
+        clearTimeout(this.zoomWacht);
+        this.waarneming.disconnect();
+        this.container.removeEventListener('wheel', this.wiel);
+        this.toetsdoel?.removeEventListener('keydown', this.toets);
+        for (const item of this.paginas) item.taak?.cancel();
+        this.laden?.destroy().catch(() => {});
     }
 
     breedte() {
@@ -97,6 +126,7 @@ class Viewer {
     }
 
     async teken() {
+        if (this.gestopt) return;
         // Een nieuwe ronde (bijv. bij snel zoomen) breekt de vorige af: één tekening per canvas tegelijk.
         const ronde = (this.ronde = (this.ronde ?? 0) + 1);
         const breedte = this.breedte();
@@ -251,7 +281,7 @@ export async function bekijk(container, bron, id) {
     if (!container) return null;
     const viewer = new Viewer(container, bron, { id });
     await viewer.laad();
-    return { sluit: () => viewer.waarneming.disconnect() };
+    return { sluit: () => viewer.stop() };
 }
 
 /**
@@ -276,7 +306,7 @@ export async function wijsAan(container, bron, id, dotnet) {
     return {
         sluit: () => {
             document.removeEventListener('focusin', focus);
-            viewer.waarneming.disconnect();
+            viewer.stop();
         },
     };
 }
@@ -323,14 +353,27 @@ export async function toon(container, bron, id, dotnet) {
         sluit: () => {
             verbinding.close();
             document.removeEventListener('focusin', focus);
+            viewer.stop();
         },
     };
+}
+
+// De viewer in het externe venster. In de Windows-app blijft dat venster bij een volgende factuur staan en roept het
+// extern opnieuw aan: dan gaat eerst de vorige weg (kanaal, luisteraars, document), anders zoomt Ctrl+plus twee
+// facturen tegelijk en blijft elke worker van pdf.js bestaan.
+let externNu = null;
+
+function externStop() {
+    externNu?.();
+    externNu = null;
 }
 
 /** Het externe venster: alleen de viewer; een gebied gaat via het kanaal naar het verwerkscherm. */
 export async function extern(container, bron, id) {
     if (!container) return;
     const verbinding = kanaal(id ?? container.dataset.document);
+    // Een volgende factuur in hetzelfde venster: eerst de vorige weg.
+    externStop();
     const viewer = new Viewer(container, bron ?? container.dataset.url, {
         id: id ?? container.dataset.document,
         opGebied: (pagina, x0, y0, x1, y1) => verbinding.postMessage({ soort: 'gebied', pagina, x0, y0, x1, y1 }),
@@ -339,10 +382,24 @@ export async function extern(container, bron, id) {
         if (e.data?.soort === 'doel') viewer.zetDoel(e.data.naam);
         else if (e.data?.soort === 'markeer') viewer.markeer(e.data.plekken);
     };
-    window.addEventListener('pagehide', () => verbinding.postMessage({ soort: 'gesloten' }));
+    // Alleen als het venster echt dichtgaat, niet bij een volgende factuur.
+    const dicht = () => verbinding.postMessage({ soort: 'gesloten' });
+    window.addEventListener('pagehide', dicht);
     viewer.toetsen(window);
+    externNu = () => {
+        window.removeEventListener('pagehide', dicht);
+        verbinding.close();
+        viewer.stop();
+    };
     await viewer.laad();
-    verbinding.postMessage({ soort: 'geopend' });
+    if (!viewer.gestopt) verbinding.postMessage({ soort: 'geopend' });
+}
+
+/** Het externe venster zonder document (de volgende factuur is niet te tonen): de vorige blijft dan niet staan. */
+export function externLeeg(container) {
+    if (!container) return;
+    externStop();
+    container.replaceChildren(maak('p', 'text-secondary p-3', 'Dit document is niet als PDF te tonen.'));
 }
 
 const weergaveSleutel = 'boekerhouden.inkoop.weergave';

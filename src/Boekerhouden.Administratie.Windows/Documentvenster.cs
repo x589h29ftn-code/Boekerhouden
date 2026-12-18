@@ -34,7 +34,9 @@ internal sealed class Documentvenster(InkoopDienst inkoop, IServiceProvider dien
 
     private readonly Origineelkopieen kopieen = new(Origineelkopieen.StandaardBasis, TimeProvider.System);
 
-    private ViewerVenster? open;
+    /// <summary>Eén losse factuurviewer: staat hij open, dan toont hetzelfde venster het volgende document.</summary>
+    private readonly Viewerhouder viewer = new((bron, titel) => new ViewerVenster(diensten, bron, titel));
+
     private OpenpostenVensterExtern? openposten;
 
     /// <summary>Eén venster met openstaande posten: staat het al open, dan komt het naar voren.</summary>
@@ -51,28 +53,7 @@ internal sealed class Documentvenster(InkoopDienst inkoop, IServiceProvider dien
         venster.Show();
     }
 
-    public bool ViewerOpen => open is { IsDisposed: false };
+    public bool ViewerOpen => viewer.Open;
 
-    /// <summary>Eén viewervenster: bij de volgende factuur komt het nieuwe document op dezelfde plek.</summary>
-    public void OpenViewer(Guid administratie, Guid document, string titel, Action gesloten)
-    {
-        var venster = new ViewerVenster(diensten, administratie, document, titel);
-        if (open is { IsDisposed: false } vorige)
-        {
-            venster.StartPosition = FormStartPosition.Manual;
-            venster.Bounds = vorige.Bounds;
-            venster.WindowState = vorige.WindowState;
-            vorige.Sluit();
-        }
-
-        open = venster;
-        venster.FormClosed += (_, _) =>
-        {
-            if (!venster.Vervangen)
-            {
-                gesloten();
-            }
-        };
-        venster.Show();
-    }
+    public void OpenViewer(Guid administratie, Guid document, string titel, Action gesloten) => viewer.Toon(administratie, document, titel, gesloten);
 }
