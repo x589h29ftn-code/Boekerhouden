@@ -38,12 +38,10 @@ public sealed class AuditfileDienst(IDbContextFactory<AdministratieDbContext> db
         var begin = new DateOnly(boekjaar, 1, 1);
         var eind = new DateOnly(boekjaar, 12, 31);
 
-        // Saldi voor het begin van het jaar (optellen in het geheugen: SQLite telt geen decimals op).
-        var eerder = (await (from r in db.GeldendeRegels
-                             join b in db.Boekingen on r.BoekingId equals b.Id
-                             where b.Datum < begin
-                             select new { r.Rekeningnummer, r.Bedrag }).ToListAsync())
-            .GroupBy(r => r.Rekeningnummer, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(r => r.Bedrag), StringComparer.Ordinal);
+        // Saldi voor het begin van het jaar; de database telt op.
+        var eerder = await (from r in db.GeldendeRegelsInPeriode(null, begin.AddDays(-1))
+                            group r.Bedrag by r.Rekeningnummer into g
+                            select new { Rekening = g.Key, Saldo = g.Sum() }).ToDictionaryAsync(g => g.Rekening, g => g.Saldo, StringComparer.Ordinal);
         var beginbalans = schema.Alle.Where(r => r.IsBalans && eerder.GetValueOrDefault(r.Nummer) != 0)
             .Select(r => new AuditfileRegel(r.Nummer, eerder[r.Nummer])).ToList();
         var resultaatEerder = schema.Alle.Where(r => !r.IsBalans).Sum(r => eerder.GetValueOrDefault(r.Nummer));

@@ -75,11 +75,9 @@ public sealed class KantooroverzichtDienst(Toegang toegang, TimeProvider tijd)
             var concepten = await db.Verkoopdocumenten.IgnoreQueryFilters().Where(v => ids.Contains(v.AdministratieId) && v.Status == Verkoopstatus.Concept)
                 .GroupBy(v => v.AdministratieId).Select(g => new { g.Key, Aantal = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Aantal);
 
-            // Bedragen optellen in het geheugen: SQLite kan geen decimals optellen.
-            var vervallen = (await db.OpenstaandePosten.IgnoreQueryFilters()
-                    .Where(p => ids.Contains(p.AdministratieId) && p.Soort == Factuursoort.Verkoop && p.Openstaand != 0 && p.Vervaldatum < vandaag)
-                    .Select(p => new { p.AdministratieId, p.Openstaand }).ToListAsync())
-                .GroupBy(p => p.AdministratieId).ToDictionary(g => g.Key, g => (Aantal: g.Count(), Bedrag: g.Sum(p => p.Openstaand)));
+            var vervallen = await db.OpenstaandePosten.IgnoreQueryFilters()
+                .Where(p => ids.Contains(p.AdministratieId) && p.Soort == Factuursoort.Verkoop && p.Openstaand != 0 && p.Vervaldatum < vandaag)
+                .GroupBy(p => p.AdministratieId).Select(g => new { g.Key, Aantal = g.Count(), Bedrag = g.Sum(p => p.Openstaand) }).ToDictionaryAsync(g => g.Key);
 
             return actief.Where(a => leden.ContainsKey(a.Id)).ToDictionary(a => a.Id, a => new Werkstand(
                 a.Id,
@@ -89,7 +87,7 @@ public sealed class KantooroverzichtDienst(Toegang toegang, TimeProvider tijd)
                 afschriften.GetValueOrDefault(a.Id),
                 concepten.GetValueOrDefault(a.Id),
                 vervallen.TryGetValue(a.Id, out var v) ? v.Aantal : 0,
-                v.Bedrag,
+                v?.Bedrag ?? 0m,
                 a.AfgeslotenTot));
         }
     }
