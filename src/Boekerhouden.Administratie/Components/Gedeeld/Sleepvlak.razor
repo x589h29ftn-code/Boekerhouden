@@ -12,7 +12,7 @@
 {
     <div @ref="vlak" class="paginasleep @(Bezig ? "bezig" : null)">
         <InputFile id="@Id" class="paginasleep-veld" accept="@Accept" multiple="@Meerdere" OnChange="Gekozen" disabled="@Bezig" aria-label="@Tekst" tabindex="-1"
-                   data-sleepdoel="@(Slepen ? "" : null)" />
+                   data-sleepdoel="@(Slepen ? "" : null)" data-vasthouden="@Vasthoudt" />
         <div class="paginasleep-rand" aria-hidden="true"><span><Icoon Naam="upload" /> Loslaten om in te lezen</span></div>
         <div class="paginasleep-balk"></div>
     </div>
@@ -20,7 +20,7 @@
 }
 
 <div @ref="vlak" class="sleepvlak @(Bezig ? "bezig" : null)">
-    <InputFile id="@Id" accept="@Accept" multiple="@Meerdere" OnChange="Gekozen" disabled="@Bezig" aria-label="@Tekst" data-sleepdoel="" />
+    <InputFile id="@Id" accept="@Accept" multiple="@Meerdere" OnChange="Gekozen" disabled="@Bezig" aria-label="@Tekst" data-sleepdoel="" data-vasthouden="@Vasthoudt" />
     <div class="sleepvlak-tekst" aria-hidden="true">
         <span class="sleepvlak-icoon"><Icoon Naam="upload" /></span>
         <span class="fw-semibold">@Tekst</span>
@@ -151,7 +151,13 @@
         }
     }
 
-    /// <summary>De bestanden zoals sleepvlak.js ze bij het kiezen vasthield; leeg als dat niet lukte (dan uit het veld).</summary>
+    /// <summary>Alleen met BijKeuze houdt sleepvlak.js de gekozen bestanden vast (anders leest de pagina uit het veld).</summary>
+    private string? Vasthoudt => BijKeuze.HasDelegate ? "" : null;
+
+    /// <summary>
+    /// De bestanden zoals sleepvlak.js ze bij het kiezen vasthield, herkend aan naam en grootte; leeg als dat niet lukte
+    /// (dan uit het veld).
+    /// </summary>
     private async Task<IJSObjectReference?> Vasthouden(IReadOnlyList<IBrowserFile> bestanden)
     {
         if (koppeling is null)
@@ -161,13 +167,16 @@
 
         try
         {
-            return await koppeling.InvokeAsync<IJSObjectReference>("neem", [bestanden.Select(b => b.Name).ToArray()]);
+            return await koppeling.InvokeAsync<IJSObjectReference>("neem", [bestanden.Select(b => new Gekozenbestand(b.Name, b.Size)).ToArray()]);
         }
         catch (Exception fout) when (fout is JSException or JSDisconnectedException)
         {
             return null;
         }
     }
+
+    /// <summary>Hoe sleepvlak.js een gekozen bestand herkent (naam en grootte; JSON als <c>{ naam, grootte }</c>).</summary>
+    internal sealed record Gekozenbestand(string Naam, long Grootte);
 
     public async ValueTask DisposeAsync()
     {

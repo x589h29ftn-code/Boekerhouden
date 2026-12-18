@@ -27,7 +27,7 @@ export function koppel(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
-        neem: (namen) => neem(vlak, namen),
+        neem: (gekozen) => neem(vlak, gekozen),
         los: () => {
             vlak.removeEventListener('dragenter', aan);
             vlak.removeEventListener('dragleave', uit);
@@ -65,7 +65,7 @@ export function koppelPagina(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
-        neem: (namen) => neem(vlak, namen),
+        neem: (gekozen) => neem(vlak, gekozen),
         los: () => {
             doel.removeEventListener('dragenter', aan);
             doel.removeEventListener('dragleave', uit);
@@ -82,7 +82,7 @@ export function koppelVeld(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
-        neem: (namen) => neem(vlak, namen),
+        neem: (gekozen) => neem(vlak, gekozen),
         los: () => ontkoppeld(vlak),
     };
 }
@@ -131,24 +131,27 @@ function inkorten(e) {
 }
 
 // De bestanden van de laatste paar keer kiezen of slepen, per veld. De pagina leest ze hieruit (neem), niet uit het
-// veld: gaat de gebruiker tijdens het inlezen naar een andere pagina, dan is het veld weg maar lezen deze door.
+// veld: gaat de gebruiker tijdens het inlezen naar een andere pagina, dan is het veld weg maar lezen deze door. Alleen
+// voor een veld met data-vasthouden (de pagina neemt ze dan ook): anders bleven ze voor niets in het geheugen.
 const vastgehouden = new WeakMap();
 
 function vasthouden(e) {
     const veld = e.target;
-    if (!(veld instanceof HTMLInputElement) || veld.type !== 'file') return;
+    if (!(veld instanceof HTMLInputElement) || veld.type !== 'file' || !veld.hasAttribute('data-vasthouden')) return;
     const keren = vastgehouden.get(veld) || [];
     keren.push(Array.from(veld.files || []));
     if (keren.length > 4) keren.shift();
     vastgehouden.set(veld, keren);
 }
 
-// Voor de pagina: de bestanden met deze namen (de oudste keer die past; die en wat ervoor kwam, laat het veld los), om
-// één voor één te lezen tot de ronde klaar is. Een fout als ze er niet zijn: dan leest de pagina uit het veld.
-function neem(vlak, namen) {
+// Voor de pagina: de bestanden met deze namen en grootten (de oudste keer die past; die en wat ervoor kwam, laat het
+// veld los), om één voor één te lezen tot de ronde klaar is. Een fout als ze er niet zijn: dan leest de pagina uit het
+// veld.
+function neem(vlak, gekozen) {
     const veld = veldVan(vlak);
     const keren = (veld && vastgehouden.get(veld)) || [];
-    const i = keren.findIndex((b) => b.length === namen.length && b.every((bestand, j) => bestand.name === namen[j]));
+    const i = keren.findIndex((b) => b.length === gekozen.length
+        && b.every((bestand, j) => bestand.name === gekozen[j].naam && bestand.size === gekozen[j].grootte));
     if (i < 0) throw new Error('De gekozen bestanden zijn niet vastgehouden.');
     const bestanden = keren[i];
     keren.splice(0, i + 1);

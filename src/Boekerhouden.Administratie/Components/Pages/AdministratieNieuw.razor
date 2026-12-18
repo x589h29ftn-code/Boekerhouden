@@ -3,6 +3,8 @@
 @inject AdministratieDienst AdministratieDienst
 @inject AuditfileDienst Auditfiles
 @inject NavigationManager Navigatie
+@inject Meldingen Meldingen
+@implements IDisposable
 
 <PageTitle>Nieuwe administratie - Sifer</PageTitle>
 
@@ -95,6 +97,14 @@
             // dat anders tientallen seconden hangen, "Reageert niet").
             var (wie, naam, rechtsvorm) = ((await Authenticatie).User.AlsUitvoerder(), e.File.Name, vorm);
             var uitkomst = await Task.Run(() => Auditfiles.LeesIn(wie, kopie, naam, rechtsvorm));
+            if (weg)
+            {
+                // De gebruiker is intussen verder gegaan: niet zonder vragen weg van waar hij nu is.
+                Meldingen.Toon(uitkomst.Waarde is { } klaar ? $"{klaar.Naam} ingelezen." : $"{naam} niet ingelezen: {string.Join(" ", uitkomst.Fouten)}",
+                    new Meldinglink(uitkomst.Waarde is { } nieuw ? $"/a/{nieuw.Administratie}" : "/administraties/nieuw", uitkomst.IsGelukt ? "Openen" : "Opnieuw"));
+                return;
+            }
+
             if (uitkomst.IsGelukt)
             {
                 Navigatie.NavigateTo($"/a/{uitkomst.Waarde!.Administratie}");
@@ -110,6 +120,10 @@
 
         bezig = false;
     }
+
+    private bool weg;
+
+    public void Dispose() => weg = true;
 
     private async Task Maak()
     {

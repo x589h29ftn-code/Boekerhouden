@@ -138,7 +138,7 @@ public sealed class VerkoopDienst(Toegang toegang, GrootboekDienst grootboek, Au
         var (schema, _) = await GrootboekDienst.Inrichting(db);
         var a = await db.Administraties.AsNoTracking().SingleAsync(x => x.Id == administratie);
         var kantoor = await KantoorDienst.Lees(db);
-        var relaties = (await db.Relaties.AsNoTracking().Where(r => r.Klant).ToListAsync()).OrderBy(r => r.Naam, Administratie.Weergave.Namen).ToList();
+        var relaties = Administratie.Weergave.OpNaam(await db.Relaties.AsNoTracking().Where(r => r.Klant).ToListAsync()).ToList();
         var omzet = schema.Alle.FirstOrDefault(r => r.RgsCode?.StartsWith("WOmz", StringComparison.Ordinal) == true)?.Nummer;
         var verdeel = schema.Alle.FirstOrDefault(r => r.IsBalans && r.RgsCode?.StartsWith("BSchOpa", StringComparison.Ordinal) == true && r.Naam.Contains("ooruit", StringComparison.OrdinalIgnoreCase))?.Nummer
             ?? schema.Alle.FirstOrDefault(r => r.IsBalans && r.RgsCode?.StartsWith("BSchOpa", StringComparison.Ordinal) == true)?.Nummer;

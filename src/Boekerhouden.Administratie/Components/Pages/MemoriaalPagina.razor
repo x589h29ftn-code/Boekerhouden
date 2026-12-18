@@ -7,6 +7,7 @@
 @inject TimeProvider Tijd
 @inject NavigationManager Navigatie
 @inject Bestandoverdracht Overdracht
+@implements IDisposable
 
 <AdministratieKader Id="Id" Titel="Memoriaal" Actief="/memoriaal" BijOpenen="Open" NaInlezen="NeemLoonjournaal">
     <Acties>
@@ -481,6 +482,8 @@
     /// </summary>
     private async Task LeesLoonjournaal(InputFileChangeEventArgs e)
     {
+        // De rij van deze administratie, ook als de gebruiker intussen een andere opent (zelfde pagina, ander Id).
+        var administratie = Id;
         var meteen = !(loonvlak?.Geleverd ?? false) || KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null);
         var gelezen = new List<(string Naam, byte[] Inhoud)>();
         var fouten = new List<string>();
@@ -511,7 +514,17 @@
 
         fouten.AddRange(await Verdeel(gelezen, meteen,
             async (inhoud, naam) => await LeesLoonjournaal(inhoud, naam) ? null : loonfouten ?? [],
-            (naam, inhoud) => Overdracht.Geef(Overalinlezen.Memoriaaldoel(Id), naam, inhoud)));
+            (naam, inhoud) => Overdracht.Geef(Overalinlezen.Memoriaaldoel(administratie), naam, inhoud)));
+        if (!Hier(administratie))
+        {
+            if (fouten.Count > 0)
+            {
+                Meldingen.Toon(string.Join(" ", fouten), new Meldinglink($"/a/{administratie}/memoriaal", "Bekijken"));
+            }
+
+            return;
+        }
+
         if (fouten.Count > 0)
         {
             loonfouten = fouten;
@@ -550,7 +563,9 @@
 
     /// <summary>
     /// Het PDF lezen (en scannen) buiten de draad van het venster: in de Windows-app bleef dat anders hangen. Onwaar als
-    /// het niet te lezen was (de fouten staan dan in <c>loonfouten</c>).
+    /// het niet te lezen was (de fouten staan dan in <c>loonfouten</c>). Is de gebruiker intussen weg of bij een andere
+    /// administratie, dan gaat het loonjournaal terug in de rij van zijn eigen administratie (waar, er gaat dan niets
+    /// meer open): anders zou het bij de andere worden geboekt.
     /// </summary>
     private async Task<bool> LeesLoonjournaal(byte[] inhoud, string bestandsnaam)
     {
@@ -559,6 +574,21 @@
         {
             var (wie, administratie) = (geopend!.Wie, Id);
             var uitkomst = await Task.Run(() => Loonjournaal.Lees(wie, administratie, new MemoryStream(inhoud), bestandsnaam));
+            if (!Hier(administratie))
+            {
+                var link = new Meldinglink($"/a/{administratie}/memoriaal", "Openen");
+                if (Overdracht.Geef(Overalinlezen.Memoriaaldoel(administratie), bestandsnaam, inhoud))
+                {
+                    Meldingen.Toon($"Loonjournaal {bestandsnaam} wacht in het memoriaal.", link);
+                }
+                else
+                {
+                    Meldingen.Toon(Overalinlezen.TeVeelLoonjournaals(bestandsnaam), link);
+                }
+
+                return true;
+            }
+
             loonfouten = uitkomst.IsGelukt ? null : uitkomst.Fouten;
             if (uitkomst.Waarde is { } v)
             {
@@ -700,4 +730,11 @@
 
         public string Naam { get; set; } = "";
     }
+
+    private bool weg;
+
+    public void Dispose() => weg = true;
+
+    /// <summary>Of de pagina nog bij deze administratie is (niet weg, en geen andere geopend: zelfde pagina, ander Id).</summary>
+    private bool Hier(Guid administratie) => !weg && Id == administratie;
 }

@@ -64,4 +64,19 @@ public sealed class WeergaveTests
         Assert.EndsWith("…", Weergave.Tegenpartij(null, new string('x', 80)), StringComparison.Ordinal);
         Assert.Equal("Onbekende tegenpartij", Weergave.Tegenpartij(null, " "));
     }
+
+    [Fact]
+    public void Relaties_met_dezelfde_naam_staan_altijd_in_dezelfde_volgorde()
+    {
+        // Twee keer dezelfde leverancier (bijv. uit een UBL-factuur in hoofdletters) met hetzelfde IBAN: de eerste wint
+        // bij het herkennen, en daarmee de sleutel in het leergeheugen. Welke volgorde de database gaf, maakt niet uit.
+        var a = new Data.Handelsrelatie { Code = "R2", Naam = "Jansen Installatie B.V." };
+        var b = new Data.Handelsrelatie { Code = "R1", Naam = "JANSEN INSTALLATIE B.V." };
+        var c = new Data.Handelsrelatie { Code = "R3", Naam = "Jansen Installatie B.V." };
+        var d = new Data.Handelsrelatie { Code = "R0", Naam = "bol.com" };
+
+        var verwacht = new[] { "R0", "R1", "R2", "R3" };
+        Assert.Equal(verwacht, Weergave.OpNaam([a, b, c, d]).Select(r => r.Code));
+        Assert.Equal(verwacht, Weergave.OpNaam([d, c, b, a]).Select(r => r.Code));
+    }
 }

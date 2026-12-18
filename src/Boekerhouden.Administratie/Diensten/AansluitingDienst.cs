@@ -171,15 +171,26 @@ public sealed class AansluitingDienst(Toegang toegang)
             .Where(g => g.Gevonden != g.Mutaties.Sum(m => m.Bedrag))
             .ToList();
         var bijMutatie = mutaties.Select(m => m.BoekingId).OfType<Guid>().ToHashSet();
-        var zonder = opBank.Where(b => !bijMutatie.Contains(b.Key) && b.Value != 0).Select(b => b.Key);
+        var zonder = opBank.Where(b => !bijMutatie.Contains(b.Key) && b.Value != 0).Select(b => b.Key).ToList();
 
         // De gegevens van de boekingen alleen voor wat in de lijst komt (ook een vervallen versie: die staat niet op de bank).
+        // Van de boekingen zonder mutatie alleen die na het begin van het eerste afschrift: na een ingelezen auditfile
+        // zijn dat anders alle bankboekingen van eerdere jaren, bij elke aansluiting (ook op het dashboard).
         var boekingen = new Dictionary<Guid, (string Dagboek, string Boekstuk, DateOnly Datum, string Omschrijving)>();
-        foreach (var deel in afwijkend.Select(g => g.Boeking).OfType<Guid>().Concat(zonder).Chunk(500))
+        foreach (var (ids, inVenster) in new[] { (afwijkend.Select(g => g.Boeking).OfType<Guid>().ToList(), false), (zonder, true) })
         {
-            foreach (var b in await db.Boekingen.AsNoTracking().Where(b => deel.Contains(b.Id)).Select(b => new { b.Id, b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving }).ToListAsync())
+            foreach (var deel in ids.Chunk(500))
             {
-                boekingen[b.Id] = (b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving);
+                var query = db.Boekingen.AsNoTracking().Where(b => deel.Contains(b.Id));
+                if (inVenster)
+                {
+                    query = query.Where(b => b.Datum > begin && b.Datum <= tot);
+                }
+
+                foreach (var b in await query.Select(b => new { b.Id, b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving }).ToListAsync())
+                {
+                    boekingen[b.Id] = (b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving);
+                }
             }
         }
 
@@ -187,7 +198,7 @@ public sealed class AansluitingDienst(Toegang toegang)
             m.Datum, m.Bedrag, g.Gevonden, Tekst(m.TegenNaam, m.Omschrijving),
             g.Boeking is { } id && boekingen.TryGetValue(id, out var b) ? $"{b.Dagboek} {b.Boekstuk}" : null, m.Id))).ToList();
         // Boekingen op de bank zonder mutatie, na het begin van het eerste afschrift (de beginbalans valt daarvoor).
-        verschillen.AddRange(zonder.Select(id => (Bedrag: opBank[id], Boeking: boekingen[id])).Where(x => x.Boeking.Datum > begin && x.Boeking.Datum <= tot)
+        verschillen.AddRange(zonder.Where(boekingen.ContainsKey).Select(id => (Bedrag: opBank[id], Boeking: boekingen[id]))
             .Select(x => new Bankverschil(Bankverschilsoort.ZonderMutatie, x.Boeking.Datum, x.Bedrag, x.Bedrag, x.Boeking.Omschrijving, $"{x.Boeking.Dagboek} {x.Boeking.Boekstuk}", null)));
         return [.. verschillen.OrderBy(v => v.Datum).ThenBy(v => v.Bedrag)];
     }

@@ -1,7 +1,13 @@
 namespace Boekerhouden.Administratie.Diensten;
 
-/// <summary>Een korte bevestiging, eventueel met "Ongedaan maken"; het nummer houdt opeenvolgende meldingen uit elkaar.</summary>
-public sealed record Melding(int Nummer, string Tekst, bool KanOngedaan);
+/// <summary>
+/// Een korte bevestiging, eventueel met "Ongedaan maken" of een link (bijv. naar een administratie waar iets klaar is
+/// terwijl de gebruiker al ergens anders was); het nummer houdt opeenvolgende meldingen uit elkaar.
+/// </summary>
+public sealed record Melding(int Nummer, string Tekst, bool KanOngedaan, Meldinglink? Link = null);
+
+/// <summary>Een link in een melding: het adres in de app en de tekst, bijv. "Openen".</summary>
+public sealed record Meldinglink(string Adres, string Tekst);
 
 /// <summary>
 /// De bevestiging linksonder (<c>Meldingenhouder</c> in de layout): één per sessie (scoped), zodat hij ook na het
@@ -22,6 +28,15 @@ public sealed class Meldingen
     {
         ongedaan = ongedaanMaken;
         Huidig = new Melding(++nummer, tekst, ongedaanMaken is not null);
+        Gewijzigd?.Invoke();
+    }
+
+    /// <summary>Een melding met een link in plaats van "Ongedaan maken".</summary>
+    public void Toon(string tekst, Meldinglink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ongedaan = null;
+        Huidig = new Melding(++nummer, tekst, false, link);
         Gewijzigd?.Invoke();
     }
 

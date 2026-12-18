@@ -188,11 +188,12 @@
     private async Task VerwerkOpnieuw()
     {
         bezig = true;
+        var (wie, administratie) = (geopend!.Wie, Id);
 
         // De stand op het scherm, niet bij elk document (dat zou bij honderden facturen alleen het scherm bezighouden).
         var voortgang = new Progress<(int Gedaan, int Totaal)>(v =>
         {
-            if (v.Gedaan % 10 == 0)
+            if (v.Gedaan % 10 == 0 && Hier(administratie))
             {
                 stand = v;
                 _ = InvokeAsync(StateHasChanged);
@@ -201,10 +202,18 @@
 
         // Alle facturen opnieuw herkennen (en misschien boeken): buiten de draad van het venster, anders bleef de
         // Windows-app daarop hangen en kwam de stand niet in beeld.
-        var (wie, administratie) = (geopend!.Wie, Id);
-        opnieuw = await Task.Run(() => Inkoop.VerwerkOpnieuw(wie, administratie, voortgang));
+        var uitkomst = await Task.Run(() => Inkoop.VerwerkOpnieuw(wie, administratie, voortgang));
         (bezig, stand) = (false, null);
-        await Laad();
+        if (Hier(administratie))
+        {
+            opnieuw = uitkomst;
+            await Laad();
+        }
+        else
+        {
+            // Intussen een andere administratie geopend (zelfde pagina) of weg: de uitkomst hoort niet op dat scherm.
+            Meldingen.Toon($"Opnieuw herkend: {Samenvatting(uitkomst)}.", new Meldinglink($"/a/{administratie}/inkoop", "Bekijken"));
+        }
     }
 
     internal static string Samenvatting(Herverwerking h) =>
@@ -240,4 +249,7 @@
     private bool weg;
 
     public void Dispose() => weg = true;
+
+    /// <summary>Of de pagina nog bij deze administratie is (niet weg, en geen andere geopend: zelfde pagina, ander Id).</summary>
+    private bool Hier(Guid administratie) => !weg && Id == administratie;
 }

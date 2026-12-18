@@ -107,8 +107,11 @@ function totp(sleutel) {
   // ronde leest door (niet uit het veld van de pagina, dat is weg) en wat erbij kwam, komt op dezelfde kaart, daarna.
   await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
   const pdfs = fs.readdirSync(facturen).filter(f => f.startsWith('factuur-'));
-  await page.setInputFiles('#bestanden', Array.from({ length: 60 }, (_, i) => ({
-    name: `doorlezen-${String(i + 1).padStart(2, '0')}-${pdfs[i % pdfs.length]}`, mimeType: 'application/pdf',
+  // Genoeg facturen dat de ronde nog loopt na het openen van een factuur en het wisselen naar Verkoop (60 waren soms al
+  // klaar, dan begint het tweede keer slepen een eigen kaart).
+  const doorlees = 200;
+  await page.setInputFiles('#bestanden', Array.from({ length: doorlees }, (_, i) => ({
+    name: `doorlezen-${String(i + 1).padStart(3, '0')}-${pdfs[i % pdfs.length]}`, mimeType: 'application/pdf',
     buffer: Buffer.concat([fs.readFileSync(path.join(facturen, pdfs[i % pdfs.length])), Buffer.from(`\n% kopie ${i + 1}\n`)]),
   })));
   const afgerond = () => kaart.evaluate(k => k.classList.contains('afgerond'));
@@ -122,12 +125,12 @@ function totp(sleutel) {
   verwacht(!(await afgerond()), 'de ronde was al klaar voor het tweede keer slepen (niets gecontroleerd)');
   await page.setInputFiles('#verkoopbestanden', [{ name: 'verkoop-erbij.xml', mimeType: 'application/xml',
     buffer: Buffer.concat([fs.readFileSync(path.join(fictief, 'verkoop-ander-pakket.xml')), Buffer.from('\n<!-- erbij -->\n')]) }]);
-  await page.waitForFunction(() => /van 61$/.test(document.querySelector('section.inleesvoortgang .iv-titel strong')?.textContent || ''), null, { timeout: 10000 })
+  await page.waitForFunction((n) => new RegExp(`van ${n}$`).test(document.querySelector('section.inleesvoortgang .iv-titel strong')?.textContent || ''), doorlees + 1, { timeout: 10000 })
     .catch(() => fouten.push('het tweede keer slepen kwam niet op dezelfde kaart'));
   await page.screenshot({ path: `${uit}/inslepen-doorlezen-tijdens.png` });
   await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 240000 });
   await page.waitForTimeout(500);
-  verwacht(await titel() === '61 documenten binnen', `titel na doorwerken: ${await titel()}`);
+  verwacht(await titel() === `${doorlees + 1} documenten binnen`, `titel na doorwerken: ${await titel()}`);
   const doorgelezen = (await kaart.locator('.iv-bestanden').textContent()).replace(/\s+/g, ' ');
   verwacht(!/afgebroken|kon niet worden gelezen/.test(doorgelezen), `de ronde brak af bij het navigeren: ${doorgelezen.slice(0, 300)}`);
   verwacht((await kaart.locator('.iv-bestanden li').last().textContent()).includes('verkoop-erbij.xml'), 'het tweede keer slepen staat niet achteraan');

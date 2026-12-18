@@ -1296,9 +1296,14 @@
 
         bezig = true;
         gekozen = null;
-        opnieuw = await HerkenOpnieuw();
+        var administratie = Id;
+        var uitkomst = await HerkenOpnieuw();
         bezig = false;
-        await Laad();
+        if (Hier(administratie))
+        {
+            opnieuw = uitkomst;
+            await Laad();
+        }
     }
 
     /// <summary>
@@ -1307,6 +1312,8 @@
     /// </summary>
     private Task<Herverwerking> HerkenOpnieuw()
     {
+        // De administratie staat vast bij het begin: het component blijft staan als de gebruiker intussen een andere
+        // administratie opent (zelfde pagina, ander Id), dus na het wachten eerst kijken of hij er nog is (Hier).
         var (wie, administratie) = (geopend!.Wie, Id);
         return Task.Run(() => Bank.VerwerkOpnieuw(wie, administratie));
     }
@@ -1620,9 +1627,14 @@
         if (uitkomst.IsGelukt)
         {
             bewerkRegel = null;
-            opnieuw = await HerkenOpnieuw();
-            gekozen = null;
-            await Laad();
+            var administratie = Id;
+            var herkend = await HerkenOpnieuw();
+            if (Hier(administratie))
+            {
+                opnieuw = herkend;
+                gekozen = null;
+                await Laad();
+            }
         }
 
         bezig = false;
@@ -1761,6 +1773,9 @@
     private Pdfomzetting? omzetting;
     private string? omzetfout;
 
+    /// <summary>De administratie waarvoor <see cref="omzetting"/> is gemaakt: alleen daar inlezen.</summary>
+    private Guid omzettingVan;
+
     private async Task ZetPdfOm(InputFileChangeEventArgs e)
     {
         bezig = true;
@@ -1777,7 +1792,14 @@
             pdf.Position = 0;
             var (wie, administratie, naam) = (geopend!.Wie, Id, e.File.Name);
             var uitkomst = await Task.Run(() => Bank.PdfNaarMt940(wie, administratie, pdf, naam));
-            (omzetting, omzetfout) = (uitkomst.Waarde, uitkomst.IsGelukt ? null : string.Join(" ", uitkomst.Fouten));
+            if (!Hier(administratie))
+            {
+                // Intussen een andere administratie: het afschrift van de vorige hoort hier niet (inlezen zou het IBAN
+                // van de ene administratie aan de bank van de andere koppelen).
+                return;
+            }
+
+            (omzetting, omzetfout, omzettingVan) = (uitkomst.Waarde, uitkomst.IsGelukt ? null : string.Join(" ", uitkomst.Fouten), administratie);
             if (omzetting is not null)
             {
                 await BewaarMt940();
@@ -1803,16 +1825,23 @@
 
     private async Task LeesOmzettingIn()
     {
-        if (omzetting is not { } o)
+        if (omzetting is not { } o || omzettingVan != Id)
         {
             return;
         }
 
         bezig = true;
         var (wie, administratie) = (geopend!.Wie, Id);
-        uitkomsten = [(o.Bestandsnaam, await Task.Run(() => Bank.Lees(wie, administratie, new MemoryStream(o.Mt940), o.Bestandsnaam)))];
-        omzetting = null;
+        var uitkomst = await Task.Run(() => Bank.Lees(wie, administratie, new MemoryStream(o.Mt940), o.Bestandsnaam));
         bezig = false;
+        if (!Hier(administratie))
+        {
+            Meldingen.Toon(Ingelezen([(o.Bestandsnaam, uitkomst)]), new Meldinglink($"/a/{administratie}/bank", "Bekijken"));
+            return;
+        }
+
+        uitkomsten = [(o.Bestandsnaam, uitkomst)];
+        omzetting = null;
         await Laad();
     }
 
@@ -1825,7 +1854,11 @@
     {
         var (wie, administratie) = (geopend!.Wie, Id);
         bezig = true;
-        uitkomsten = [];
+
+        // Een eigen lijst: opent de gebruiker intussen een andere administratie, dan maakt Open een nieuwe en komen de
+        // afschriften van deze niet op het scherm van die andere.
+        var gelezen = new List<(string Bestand, Uitkomst<Bankinlezing> Uitkomst)>();
+        uitkomsten = gelezen;
         gekozen = null;
         try
         {
@@ -1833,17 +1866,20 @@
             for (var i = 0; i < keuze.Bestanden.Count; i++)
             {
                 var bestand = keuze.Bestanden[i];
-                if (uitkomsten.Count >= MaximumBestanden)
+                if (gelezen.Count >= MaximumBestanden)
                 {
-                    uitkomsten.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name}: {Inleesvoortgang.TeVeel(MaximumBestanden)}")));
+                    gelezen.Add((bestand.Name, Uitkomst<Bankinlezing>.Mislukt($"{bestand.Name}: {Inleesvoortgang.TeVeel(MaximumBestanden)}")));
                     continue;
                 }
 
                 var uitkomst = await keuze.Lees(i, BankDienst.MaximumBytes) is { } inhoud
                     ? await Task.Run(() => Bank.Lees(wie, administratie, new MemoryStream(inhoud), bestand.Name))
                     : Uitkomst<Bankinlezing>.Mislukt(Inleesvoortgang.Onleesbaar(bestand.Name, bestand.Size, BankDienst.MaximumBytes));
-                uitkomsten.Add((bestand.Name, uitkomst));
-                StateHasChanged();
+                gelezen.Add((bestand.Name, uitkomst));
+                if (Hier(administratie))
+                {
+                    StateHasChanged();
+                }
             }
         }
         catch (JSDisconnectedException)
@@ -1855,15 +1891,36 @@
             bezig = false;
         }
 
-        if (!weg)
+        if (Hier(administratie))
         {
             await Laad();
+        }
+        else if (gelezen.Count > 0)
+        {
+            // Elders verder gegaan: wat er gebeurde in een melding, met de weg terug.
+            Meldingen.Toon(Ingelezen(gelezen), new Meldinglink($"/a/{administratie}/bank", "Bekijken"));
         }
     }
 
     private bool weg;
 
     public void Dispose() => weg = true;
+
+    /// <summary>
+    /// Of de pagina nog bij deze administratie is: na een lange stap (inlezen, herkennen) kan de gebruiker weg zijn of
+    /// een andere administratie hebben geopend (zelfde pagina, ander Id); dan hoort de uitkomst niet op dit scherm.
+    /// </summary>
+    private bool Hier(Guid administratie) => !weg && Id == administratie;
+
+    /// <summary>Kort wat een ronde opleverde, voor een melding als de gebruiker al elders is.</summary>
+    internal static string Ingelezen(IReadOnlyList<(string Bestand, Uitkomst<Bankinlezing> Uitkomst)> gelezen)
+    {
+        var gelukt = gelezen.Count(g => g.Uitkomst.IsGelukt);
+        var tekst = gelezen.Count == 1
+            ? $"Afschrift {gelezen[0].Bestand} {(gelukt == 1 ? "ingelezen" : "niet ingelezen")}"
+            : gelukt == gelezen.Count ? $"{gelukt} afschriften ingelezen" : $"{gelukt} van {gelezen.Count} afschriften ingelezen";
+        return tekst + ".";
+    }
 
     /// <summary>Kort wat er bij het inlezen opviel; de volledige meldingen staan in de tooltip.</summary>
     private static string Meldingtekst(Bankinlezing w) =>

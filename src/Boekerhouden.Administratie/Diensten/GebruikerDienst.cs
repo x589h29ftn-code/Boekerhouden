@@ -175,8 +175,9 @@ public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDien
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
         var rollen = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id select new { ur.UserId, r.Name }).ToListAsync();
-        var gebruikers = await db.Users.AsNoTracking().OrderBy(g => g.Naam).ToListAsync();
-        return [.. gebruikers.Select(g => new GebruikerRegel(g.Id, g.Email ?? string.Empty, g.Naam, g.Actief, g.MoetWachtwoordWijzigen,
+        // Sorteren na het ophalen (Weergave.Namen): SQLite sorteert op tekencodes, 'Ziggo' vóór 'bol.com'.
+        var gebruikers = await db.Users.AsNoTracking().ToListAsync();
+        return [.. gebruikers.OrderBy(g => g.Naam, Weergave.Namen).ThenBy(g => g.Email, StringComparer.Ordinal).Select(g => new GebruikerRegel(g.Id, g.Email ?? string.Empty, g.Naam, g.Actief, g.MoetWachtwoordWijzigen,
             [.. rollen.Where(r => r.UserId == g.Id).Select(r => r.Name!)]))];
     }
 

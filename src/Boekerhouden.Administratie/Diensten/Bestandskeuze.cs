@@ -71,9 +71,9 @@ public sealed class Bestandskeuze(IReadOnlyList<IBrowserFile> bestanden, IJSObje
             await vastgehouden.InvokeVoidAsync("los");
             await vastgehouden.DisposeAsync();
         }
-        catch (JSDisconnectedException)
+        catch (Exception fout) when (fout is JSDisconnectedException or JSException or OperationCanceledException)
         {
-            // De browser is al weg, en daarmee de bestanden.
+            // De browser is al weg (en daarmee de bestanden), of het loslaten lukte niet: er is niets meer te doen.
         }
     }
 }

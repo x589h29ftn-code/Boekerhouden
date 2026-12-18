@@ -13,12 +13,21 @@ public sealed class Bestandoverdracht
 
     private readonly List<(string Doel, string Naam, byte[] Inhoud)> bestanden = [];
 
-    /// <summary>Achteraan voor dit doel; niet als er al <see cref="MaximumPerDoel"/> wachten (dan onwaar).</summary>
+    /// <summary>
+    /// Achteraan voor dit doel; niet als er al <see cref="MaximumPerDoel"/> wachten (dan onwaar). Wacht hetzelfde bestand
+    /// (naam en inhoud) er al, dan blijft het bij die ene (waar): twee keer "Openen met" op hetzelfde loonjournaal zou het
+    /// anders twee keer laten boeken.
+    /// </summary>
     public bool Geef(string doel, string naam, byte[] inhoud)
     {
         ArgumentNullException.ThrowIfNull(doel);
         ArgumentNullException.ThrowIfNull(naam);
         ArgumentNullException.ThrowIfNull(inhoud);
+        if (bestanden.Any(b => b.Doel == doel && b.Naam == naam && b.Inhoud.AsSpan().SequenceEqual(inhoud)))
+        {
+            return true;
+        }
+
         if (Aantal(doel) >= MaximumPerDoel)
         {
             return false;

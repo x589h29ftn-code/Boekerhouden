@@ -337,6 +337,44 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     script dat een element van een component krijgt (sleepvlak, factuurviewer, factuurontwerp, stapel) kijkt nu eerst
     of het er nog is, en `Sleepvlak` laat een koppeling los die pas na het opruimen klaar is. Controle:
     `scripts/ui/snelwisselen.js` (`SnelwisselenTests` bewaakt de scripts).
+    *Werkplekken van de kantoorserver*: een sessie draagt de werkplek mee (claim `werkplek` = de vingerafdruk). Elke
+    minuut kijken het cookie (`Identiteit/Stempelcontrole`, als `ISecurityStampValidator`) en een open scherm
+    (`HervaliderendeAuthenticatieStatus`) of die werkplek nog aan dezelfde gebruiker gekoppeld is
+    (`ApparaatDienst.HoortBijWerkplek`); ontkoppelen of aan een ander koppelen raakt zo alleen die werkplek. Op de
+    kantoorserver komt een sessie zonder werkplek niet binnen (een oud cookie na een update: één keer opnieuw
+    aanmelden, dat doet het venster zelf). De werkplek van de kantoor-pc zelf is niet te ontkoppelen
+    (`--Kantoorserver:EigenWerkplek`, `Werkomgeving.EigenWerkplek`; in de lijst 'kantoor-pc' zonder knop). Nog open: een
+    ontkoppelde werkplek meldt zich meteen weer als wachtend en Afwijzen houdt hem niet tegen; voorstel: een rij
+    'geweigerd' die Meld als Geweigerd beantwoordt, met een eigen actie om weer toe te laten (vraagt beide migraties).
+    *SQLite en sommen*: dashboard, bankstand, aansluitingen, kantooroverzicht en auditfile tellen op in de database (zie
+    de valkuil over SQLite in §5; een mutatie openen bij 10.000 bankboekingen ging van 29 s naar 0,05 s). Na een
+    geboekte factuur alleen afletteren, en alleen bij mutaties die erbij kunnen horen (1 s naar 30 ms per factuur).
+    Automatisch verwerken laadt de bankcontext één keer en werkt daarna alleen bij wat een boeking veranderde (1000
+    mutaties: 54 s naar 17 à 22 s). Te verwerken bankmutaties staan er allemaal in, ook boven de duizend. Namen staan op
+    alfabet na het ophalen (`Weergave.Namen`, nl-NL). Het zoekvenster wacht 250 ms (`Typpauze`) en breekt een lopende
+    zoekopdracht af. Relaties met dezelfde naam staan altijd in dezelfde volgorde (`Weergave.OpNaam`): bij een IBAN
+    dat bij twee relaties staat, wint de eerste, en daarmee de sleutel in het leergeheugen. De bankaansluiting haalt
+    van boekingen zonder mutatie alleen die in het venster op. Voor later: SQLite heeft geen statistieken (`PRAGMA
+    optimize` bij de dagelijkse kopie?), en `KostenplaatsDienst.Boekingen` (één kostenplaats en een periode) heeft
+    hetzelfde trage plan als de join die `QueryplanTests` bewaakt; die toets kijkt alleen naar de index op
+    rekeningnummer (verbreden naar elke `IX_Boekingsregels_AdministratieId_*`, en de query naar de EXISTS-vorm).
+    *Inlezen los van de pagina*: `sleepvlak.js` houdt de gekozen bestanden vast, `Bestandskeuze` leest ze daaruit
+    (`IJSStreamReference`) en `Inleesvoortgang.Lees` draait de ronde: één tegelijk, en wat erbij komt (ook op een
+    andere pagina) sluit aan op dezelfde kaart. Navigeren, de zijbalk of Ctrl+K breken de ronde niet meer af; een
+    pagina die tijdens de ronde openging, werkt daarna bij. Herkennen, boeken, opnieuw herkennen, een auditfile, een
+    loonjournaal en een afschrift lezen lopen buiten de draad van het venster (`Task.Run`), dus de Windows-app hapert
+    niet meer. Een bericht van de browser mag 512 KB zijn (`Opstart.MaximumBericht`; de namen van ±200 bestanden
+    braken bij 32 KB de verbinding van de kantoorserver), en het sleepvlak geeft hoogstens 250 bestanden per keer
+    (de rest wacht in de rij van openen.js, `window.siferWacht`). `Bestandoverdracht` heeft een rij per doel: het
+    memoriaal neemt loonjournaals één voor één ('daarna nog N'); hetzelfde bestand twee keer wacht maar één keer. Een
+    leeg bestand heet 'leeg'. *Na het wachten*: Blazor houdt het component van een pagina vast als alleen de
+    administratie verandert (zelfde pagina, ander Id). Elke pagina met een lange stap legt de administratie vast en
+    kijkt daarna of hij er nog is (`Hier(administratie)`, `NaHetWachtenTests`); anders geen uitkomst op dit scherm maar
+    een melding met een link (`Meldinglink`). Een omgezet PDF-afschrift wordt alleen bij zijn eigen administratie
+    ingelezen; een loonjournaal gaat terug in de rij van zijn eigen memoriaal; een auditfile navigeert niet meer weg
+    als de gebruiker al verder is. Het sleepvlak houdt alleen bestanden vast als de pagina ze neemt (`data-vasthouden`)
+    en herkent ze aan naam en grootte. Nog open: venster sluiten tijdens een ronde kan een boeking zonder regel in het
+    wijzigingslog of een halve kopie in de documentmap achterlaten; Overal inlezen navigeert na een lange wacht.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -411,8 +449,12 @@ scripts/ui/herstart.sh && node scripts/ui/schermafbeeldingen.js /tmp/schermen vo
   erin staat en dat het bestand geldige XML is (een kapot bestand maakt alle iconen onzichtbaar).
 - **Bedragen tonen versus invoeren**: op het scherm `Weergave.Bedrag` (gewoon minteken -, geen lang minteken); in invoervelden en exports
   `Bedragen.Getal` (koppelteken). `BedragParser` leest beide.
-- **SQLite** telt geen decimals op in de database: eerst ophalen, dan optellen (zie `AansluitingDienst`). Na een
-  modelwijziging altijd beide migraties maken (PostgreSQL en SQLite).
+- **SQLite** slaat decimals op als geheel getal ×10.000 en telt ze gewoon op (`SUM`): tel op in de database. Voor een
+  saldo per rekening tot een datum `GeldendeRegelsVan` (EXISTS), voor een korte periode of alle rekeningen tegelijk
+  `GeldendeRegelsInPeriode` (IN); nooit een join van regels en boekingen met één rekening en een datum, want SQLite
+  kiest daar zonder statistieken (de Windows-app draait geen ANALYZE) een kwadratisch plan (`QueryplanTests` legt de
+  plannen vast). `lower()` is in SQLite een eigen functie zoals .NET (`Tekstfuncties`), anders vindt zoeken 'Öztürk'
+  niet. Na een modelwijziging altijd beide migraties maken (PostgreSQL en SQLite).
 - **Bedragkolommen**: `td.bedrag` in lijsten krijgt `width: 1%` met een minimumbreedte; in invoertabellen
   (`.regeltabel`, `.bankregels`) niet, anders worden Debet en Credit te smal.
 - **Prerender**: `WebTests` controleert teksten in de HTML zoals de server die eerst stuurt; bij het hernoemen van

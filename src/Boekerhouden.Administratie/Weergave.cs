@@ -23,6 +23,15 @@ public static class Weergave
     public static StringComparer Namen { get; } = StringComparer.Create(Nederlands, ignoreCase: true);
 
     /// <summary>
+    /// Relaties op naam (<see cref="Namen"/>), en bij gelijke namen altijd in dezelfde volgorde: eerst de tekencodes
+    /// ('JANSEN' vóór 'Jansen', zoals de database vroeger sorteerde), dan de code. De volgorde is niet alleen voor het
+    /// scherm: bij een IBAN of btw-nummer dat bij twee relaties staat, wint de eerste, en daarmee de sleutel in het
+    /// leergeheugen. Zonder vaste volgorde besliste de database, en die kan na een wijziging verschuiven.
+    /// </summary>
+    public static IEnumerable<Handelsrelatie> OpNaam(IEnumerable<Handelsrelatie> relaties) =>
+        relaties.OrderBy(r => r.Naam, Namen).ThenBy(r => r.Naam, StringComparer.Ordinal).ThenBy(r => r.Code, StringComparer.Ordinal);
+
+    /// <summary>
     /// De tegenpartij van een bankmutatie: de naam, of (zonder naam, bijv. bankkosten in een omgezet afschrift) het begin
     /// van de omschrijving; pas als ook die leeg is "Onbekende tegenpartij".
     /// </summary>
