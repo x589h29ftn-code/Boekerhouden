@@ -311,6 +311,26 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     starten maar bij `Dagelijksekopie`: na het openen op de achtergrond en daarna elk uur kijken (ook de
     kantoorserver). Een achtergebleven slot van een afgebroken update (`__EFMigrationsLock`) haalt het starten weg
     (`Databaseupdate.HaalSlotWeg`); anders wachtte elke start eindeloos.
+    *Openen vanuit Windows en loslaten* (18 december): Openen met, dubbelklikken en op het pictogram slepen navigeren
+    niet meer weg (niet-opgeslagen werk). `wwwroot/openen.js` (in `App.razor` en in `index.html` van de Windows-app)
+    houdt een rij bij en levert één keer tegelijk aan een vrij veld: een auditfile aan `#auditfile` (anders een
+    melding met de knop Nieuwe administratie), de rest aan `#overal-inlezen`, dat nu op elke pagina met invoerrecht
+    staat (op pagina's met een eigen sleepvlak zonder slepen op de hele pagina). De pagina blijft staan; Inkoop,
+    Verkoop, Bank en het memoriaal laden zelf opnieuw (`AdministratieKader.NaInlezen`). Kan er niets worden ingelezen
+    (alleen inzien, gearchiveerd), dan een blijvende melding met de reden en Verwerpen. Wachtende bestanden horen bij
+    de administratie waarin ze binnenkwamen: staat er intussen een andere open, dan vraagt de melding *Inlezen in
+    deze administratie*. Merktekens: `data-sleepdoel`, `data-gekoppeld` (sleepvlak.js klaar), `data-geleverd` (door
+    openen.js gezet: niet navigeren) en `data-inlezen-niet="reden"`. Loslaten buiten een vrij sleepvlak komt ook in
+    de rij (de WebView opent het bestand nooit zelf); `sleepvlak.js` licht niet op zolang een ander bestandsveld bezig
+    is. Het venster levert in stukken van 1,5 MB (`Lokaal/Bestandslevering`, `siferDeel` en `siferOpen`); te groot
+    (auditfile 200 MB, de rest 20 MB) of onleesbaar staat in de melding. De rij van het venster (`Lokaal/Bestandsrij`:
+    350 ms bundelen, opnieuw proberen, na 20 s opgeven met een melding en een regel in `fouten.log`) is op Linux
+    getest. Een auditfile komt nooit als document in Inkoop of Verkoop (`InleesDienst.IsAuditfile`, ook in het eigen
+    sleepvlak). Een loonjournaal uit Windows wacht op het memoriaal tot het lopende koppelen klaar is. Het register
+    voor Openen met wordt alleen geschreven als er iets anders staat (`Lokaal/Bestandskoppeling`). Controle:
+    `scripts/ui/openen.js <afdruk.xaf>`. Let op: een werkplek met deze versie levert niets af bij een kantoorserver
+    met een oudere versie (geen openen.js; na 20 s een melding). Nog open: de rij van openen.js leeft in de pagina,
+    dus een volledige herlaadbeurt (verlopen sessie op een werkplek, na het inloggen) raakt wachtende bestanden kwijt.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
