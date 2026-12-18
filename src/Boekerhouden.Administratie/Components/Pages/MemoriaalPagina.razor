@@ -97,7 +97,7 @@
             {
                 <div class="bericht mb-2">@bericht</div>
             }
-            <Sleepvlak Id="loonjournaal" Pagina="true" Tekst="Loonjournaal inlezen" Accept=".pdf,application/pdf" Meerdere="false" OnChange="LeesLoonjournaal" Bezig="loonBezig" />
+            <Sleepvlak @ref="loonvlak" Id="loonjournaal" Pagina="true" Tekst="Loonjournaal inlezen" Accept=".pdf,application/pdf" OnChange="LeesLoonjournaal" Bezig="loonBezig" />
             <Foutmeldingen Fouten="loonfouten" />
             @if (kopieBron is not null && posten is { Count: > 0 })
             {
@@ -363,11 +363,7 @@
             () => geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null)
                 ? Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id))
                 : null,
-            async (inhoud, naam) =>
-            {
-                await LeesLoonjournaal(inhoud, naam);
-                return loon is null ? loonfouten ?? [] : null;
-            });
+            async (inhoud, naam) => await LeesLoonjournaal(inhoud, naam) ? null : loonfouten ?? []);
         if (fouten.Count > 0)
         {
             loonfouten = fouten;
@@ -477,31 +473,86 @@
     }
 
     private bool loonBezig;
+    private Sleepvlak? loonvlak;
 
+    /// <summary>
+    /// Loonjournaals die hier zijn losgelaten of gekozen, ook meer tegelijk (eerst nam het veld er één en liet de
+    /// browser de rest stil vallen): zie <see cref="Verdeel"/>.
+    /// </summary>
     private async Task LeesLoonjournaal(InputFileChangeEventArgs e)
     {
-        byte[] inhoud;
-        try
+        var meteen = !(loonvlak?.Geleverd ?? false) || KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null);
+        var gelezen = new List<(string Naam, byte[] Inhoud)>();
+        var fouten = new List<string>();
+        foreach (var bestand in Inleesvoortgang.Alle(e))
         {
-            using var geheugen = new MemoryStream();
-            await using (var stream = e.File.OpenReadStream(LoonjournaalDienst.MaximumBytes))
+            // Hoogstens één om te openen en een volle rij (ze staan in het geheugen): de rest niet eerst lezen.
+            if (gelezen.Count > Bestandoverdracht.MaximumPerDoel)
             {
-                await stream.CopyToAsync(geheugen);
+                fouten.Add(Overalinlezen.TeVeelLoonjournaals(bestand.Name));
+                continue;
             }
 
-            inhoud = geheugen.ToArray();
-        }
-        catch (IOException)
-        {
-            loonfouten = [$"{e.File.Name} is groter dan {LoonjournaalDienst.MaximumBytes / 1024 / 1024} MB."];
-            return;
+            try
+            {
+                using var geheugen = new MemoryStream();
+                await using (var stream = bestand.OpenReadStream(LoonjournaalDienst.MaximumBytes))
+                {
+                    await stream.CopyToAsync(geheugen);
+                }
+
+                gelezen.Add((bestand.Name, geheugen.ToArray()));
+            }
+            catch (Exception fout) when (fout is IOException or JSException)
+            {
+                fouten.Add(Inleesvoortgang.Onleesbaar(bestand.Name, bestand.Size, LoonjournaalDienst.MaximumBytes));
+            }
         }
 
-        await LeesLoonjournaal(inhoud, e.File.Name);
+        fouten.AddRange(await Verdeel(gelezen, meteen,
+            async (inhoud, naam) => await LeesLoonjournaal(inhoud, naam) ? null : loonfouten ?? [],
+            (naam, inhoud) => Overdracht.Geef(Overalinlezen.Memoriaaldoel(Id), naam, inhoud)));
+        if (fouten.Count > 0)
+        {
+            loonfouten = fouten;
+        }
     }
 
-    /// <summary>Het PDF lezen (en scannen) buiten de draad van het venster: in de Windows-app bleef dat anders hangen.</summary>
-    private async Task LeesLoonjournaal(byte[] inhoud, string bestandsnaam)
+    /// <summary>
+    /// Loonjournaals die in één keer hier binnenkwamen: met <paramref name="meteen"/> opent het eerste dat te lezen is
+    /// (de gebruiker liet ze hier zelf los, ook over een loonjournaal dat open stond), en wacht de rest in de rij van het
+    /// memoriaal (<paramref name="wacht"/>), net als loonjournaals die elders zijn losgelaten: het volgende na bewaren of
+    /// annuleren. Zonder (openen.js zette ze hier neer terwijl er nog werk onderhanden is) wachten ze allemaal.
+    /// </summary>
+    /// <returns>De fouten: niet te lezen, of de rij is vol.</returns>
+    internal static async Task<IReadOnlyList<string>> Verdeel(IReadOnlyList<(string Naam, byte[] Inhoud)> bestanden, bool meteen,
+        Func<byte[], string, Task<IReadOnlyList<string>?>> lees, Func<string, byte[], bool> wacht)
+    {
+        ArgumentNullException.ThrowIfNull(bestanden);
+        ArgumentNullException.ThrowIfNull(wacht);
+        var rij = new Queue<(string Naam, byte[] Inhoud)>(bestanden);
+        var fouten = new List<string>();
+        if (meteen)
+        {
+            fouten.AddRange(await LeesTotEenOpen(() => rij.TryDequeue(out var bestand) ? bestand : null, lees));
+        }
+
+        foreach (var (naam, inhoud) in rij)
+        {
+            if (!wacht(naam, inhoud))
+            {
+                fouten.Add(Overalinlezen.TeVeelLoonjournaals(naam));
+            }
+        }
+
+        return fouten;
+    }
+
+    /// <summary>
+    /// Het PDF lezen (en scannen) buiten de draad van het venster: in de Windows-app bleef dat anders hangen. Onwaar als
+    /// het niet te lezen was (de fouten staan dan in <c>loonfouten</c>).
+    /// </summary>
+    private async Task<bool> LeesLoonjournaal(byte[] inhoud, string bestandsnaam)
     {
         (loonfouten, kopieBron, bericht, menuOpen, loonBezig) = (null, null, null, false, true);
         try
@@ -519,6 +570,8 @@
                     ? $"Loonjournaal {van} t/m {tot}"
                     : $"Loonjournaal {loonMaand.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("nl-NL"))}";
             }
+
+            return uitkomst.Waarde is not null;
         }
         finally
         {

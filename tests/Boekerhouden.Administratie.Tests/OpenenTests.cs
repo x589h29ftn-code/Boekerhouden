@@ -134,6 +134,46 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
     }
 
     [Fact]
+    public async Task Meer_loonjournaals_op_het_memoriaal_zelf_losgelaten_komen_allemaal()
+    {
+        // Eerst nam het veld er één en liet de browser de rest stil vallen. Nu opent het eerste dat te lezen is en wachten
+        // de andere in de rij, achter wat er al wachtte; wat niet meer past, wordt gemeld.
+        var overdracht = new Bestandoverdracht();
+        var doel = Overalinlezen.Memoriaaldoel(Guid.NewGuid());
+        overdracht.Geef(doel, "december.pdf", [0]);
+        var geopend = new List<string>();
+        Task<IReadOnlyList<string>?> Lees(byte[] inhoud, string naam)
+        {
+            if (inhoud[0] == 9)
+            {
+                return Task.FromResult<IReadOnlyList<string>?>([$"In {naam} is geen loonjournaal gevonden."]);
+            }
+
+            geopend.Add(naam);
+            return Task.FromResult<IReadOnlyList<string>?>(null);
+        }
+
+        (string, byte[])[] losgelaten = [("leeg.pdf", [9]), ("januari.pdf", [1]), ("februari.pdf", [2]), ("maart.pdf", [3])];
+        var fouten = await MemoriaalPagina.Verdeel(losgelaten, meteen: true, Lees, (naam, inhoud) => overdracht.Geef(doel, naam, inhoud));
+        Assert.Equal(["In leeg.pdf is geen loonjournaal gevonden."], fouten);
+        Assert.Equal(["januari.pdf"], geopend);
+        Assert.Equal(["december.pdf", "februari.pdf", "maart.pdf"], [overdracht.Neem(doel)!.Value.Naam, overdracht.Neem(doel)!.Value.Naam, overdracht.Neem(doel)!.Value.Naam]);
+
+        // Door openen.js neergezet terwijl er nog een loonjournaal open staat: niets vervangen, alles wacht.
+        fouten = await MemoriaalPagina.Verdeel(losgelaten[1..], meteen: false, Lees, (naam, inhoud) => overdracht.Geef(doel, naam, inhoud));
+        Assert.Empty(fouten);
+        Assert.Equal(["januari.pdf"], geopend);
+        Assert.Equal(3, overdracht.Aantal(doel));
+
+        // De rij is vol: gemeld, niet stil weg.
+        var vol = Enumerable.Range(0, Bestandoverdracht.MaximumPerDoel).Select(i => ($"periode-{i}.pdf", new byte[] { 1 })).ToList();
+        fouten = await MemoriaalPagina.Verdeel([.. vol, ("te-veel.pdf", [1])], meteen: false, Lees, (naam, inhoud) => overdracht.Geef(doel, naam, inhoud));
+        Assert.Equal(
+            [.. vol.Skip(Bestandoverdracht.MaximumPerDoel - 3).Select(b => Overalinlezen.TeVeelLoonjournaals(b.Item1)), Overalinlezen.TeVeelLoonjournaals("te-veel.pdf")],
+            fouten);
+    }
+
+    [Fact]
     public async Task Elke_pagina_binnen_een_administratie_heeft_een_veld_voor_bestanden_uit_windows()
     {
         var wie = await app.Beheerder();
