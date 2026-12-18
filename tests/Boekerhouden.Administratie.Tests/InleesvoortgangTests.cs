@@ -197,6 +197,45 @@ public sealed class InleesvoortgangTests
     }
 
     [Fact]
+    public void Een_pagina_die_tijdens_de_ronde_openging_hoort_dat_die_klaar_is()
+    {
+        // De gebruiker ging tijdens het inlezen naar een andere pagina: die laadt na de ronde opnieuw als er iets van de
+        // ronde op staat, en de zijbalk telt opnieuw. Ook als de kaart intussen dicht was.
+        var voortgang = new Inleesvoortgang();
+        var afgerond = new List<Inleesronde>();
+        voortgang.Afgerond += afgerond.Add;
+        Assert.Null(voortgang.Lopend);
+
+        var eerste = voortgang.Begin("inkoopfacturen", ["a.pdf", "b.pdf"]);
+        var ronde = eerste.Ronde;
+        Assert.Same(ronde, voortgang.Lopend);
+        voortgang.Sluit();
+        Assert.Same(ronde, voortgang.Lopend);
+
+        var tweede = voortgang.Begin("verkoopfacturen", ["c.xml"]);
+        voortgang.Klaar(eerste, 0, Inleestoestand.Geboekt, null, "/a/x/inkoop/1");
+        voortgang.Klaar(eerste, 1, Inleestoestand.Mislukt, "b.pdf is leeg en niet ingelezen.");
+        voortgang.Afronden(eerste);
+        Assert.Empty(afgerond);
+        Assert.Same(ronde, voortgang.Lopend);
+
+        voortgang.Klaar(tweede, 0, Inleestoestand.TeVerwerken, null, "/a/x/verkoop/2", "verkoop");
+        voortgang.Afronden(tweede);
+        voortgang.Afronden(tweede);
+        Assert.Equal([ronde], afgerond);
+        Assert.Null(voortgang.Lopend);
+
+        // Welke pagina's het raakt: de werklijst waar een bestand heen ging, niet een pagina die er alleen op lijkt.
+        Assert.True(ronde.Raakt("/a/x/inkoop"));
+        Assert.True(ronde.Raakt("/A/X/Verkoop"));
+        Assert.True(ronde.Raakt("/a/x/inkoop/1"));
+        Assert.False(ronde.Raakt("/a/x/inkoo"));
+        Assert.False(ronde.Raakt("/a/x/bank"));
+        Assert.False(ronde.Raakt("/a/y/inkoop"));
+        Assert.False(ronde.Raakt("/a/x/verkoop/maken"));
+    }
+
+    [Fact]
     public async Task Een_tweede_keer_slepen_tijdens_het_inlezen_komt_op_dezelfde_kaart_en_wacht_op_zijn_beurt()
     {
         var voortgang = new Inleesvoortgang();

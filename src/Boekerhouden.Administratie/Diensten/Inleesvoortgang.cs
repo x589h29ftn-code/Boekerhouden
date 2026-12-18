@@ -99,6 +99,17 @@ public sealed class Inleesronde
         _ => "wacht",
     };
 
+    /// <summary>
+    /// Of er iets uit deze ronde op de pagina met dit adres staat (bijv. "/a/…/inkoop": een factuur die naar Inkoop
+    /// ging), om die pagina na de ronde opnieuw te laden.
+    /// </summary>
+    public bool Raakt(string adres)
+    {
+        ArgumentNullException.ThrowIfNull(adres);
+        return bestanden.Any(b => b.Adres is { } a
+            && (a.Equals(adres, StringComparison.OrdinalIgnoreCase) || a.StartsWith(adres + "/", StringComparison.OrdinalIgnoreCase)));
+    }
+
     internal void Zet(int index, Inleesbestand bestand) => bestanden[index] = bestand;
 
     /// <summary>Bestanden erbij (een nieuwe ronde, of een keer slepen terwijl deze nog loopt).</summary>
@@ -186,7 +197,13 @@ public sealed class Inleesvoortgang
     /// <summary>De ronde op de kaart (leeg als de kaart dicht is; een lopende ronde gaat dan gewoon door).</summary>
     public Inleesronde? Huidig { get; private set; }
 
+    /// <summary>De ronde die nu loopt, ook als de kaart dicht is; leeg als er geen loopt.</summary>
+    public Inleesronde? Lopend => lopend is { IsAfgerond: false } ? lopend : null;
+
     public event Action? Gewijzigd;
+
+    /// <summary>Een ronde is klaar, ook als de kaart dicht was (bijv. om de aantallen in de zijbalk bij te werken).</summary>
+    public event Action<Inleesronde>? Afgerond;
 
     /// <summary>
     /// Een nieuwe ronde (vervangt de vorige kaart), of, als er nog een loopt, bestanden erbij op dezelfde kaart (ook als
@@ -245,6 +262,10 @@ public sealed class Inleesvoortgang
 
         deel.Ronde.Rond(deel);
         Meld(deel.Ronde);
+        if (deel.Ronde.IsAfgerond)
+        {
+            Afgerond?.Invoke(deel.Ronde);
+        }
     }
 
     /// <summary>De kaart sluiten; met een nummer alleen als dat nog de huidige ronde is (bijv. na het vanzelf sluiten).</summary>

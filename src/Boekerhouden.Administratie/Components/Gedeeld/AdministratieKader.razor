@@ -7,6 +7,8 @@
 @inject TimeProvider Tijd
 @inject KantooroverzichtDienst Kantooroverzicht
 @inject Zijbalkstand Zijbalk
+@inject Inleesvoortgang Voortgang
+@implements IDisposable
 
 @if (!geladen)
 {
@@ -253,6 +255,39 @@ else
             aantallen = await Kantooroverzicht.Aantallen(wie, Id);
         }
     }
+
+    /// <summary>De inleesronde die al liep toen deze pagina openging (de gebruiker ging tijdens het inlezen verder).</summary>
+    private int? rondeBijOpenen;
+
+    protected override void OnInitialized()
+    {
+        rondeBijOpenen = Voortgang.Lopend?.Nummer;
+        Voortgang.Afgerond += RondeAfgerond;
+    }
+
+    /// <summary>
+    /// Na een inleesronde de aantallen in de zijbalk bijwerken, en de lijst van deze pagina als de ronde haar raakt en al
+    /// liep toen de pagina openging (de pagina waar de ronde begon, laadt zelf opnieuw).
+    /// </summary>
+    private void RondeAfgerond(Inleesronde ronde) => _ = InvokeAsync(async () =>
+    {
+        try
+        {
+            await VerversAantallen();
+            if (ronde.Nummer == rondeBijOpenen && kop is not null && ronde.Raakt($"/a/{Id}{Actief}"))
+            {
+                await NaInlezen.InvokeAsync();
+            }
+
+            StateHasChanged();
+        }
+        catch (Exception fout)
+        {
+            await DispatchExceptionAsync(fout);
+        }
+    });
+
+    public void Dispose() => Voortgang.Afgerond -= RondeAfgerond;
 
     /// <summary>De titel: bij tabbladen de naam van de groep (Inkoop, Facturen maken), anders die van de pagina.</summary>
     private string Kopnaam => Tabs?.Naam ?? Titel;
