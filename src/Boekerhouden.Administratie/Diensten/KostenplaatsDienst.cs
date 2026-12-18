@@ -230,21 +230,34 @@ public sealed class KostenplaatsDienst(Toegang toegang, AuditDienst audit)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
         var (schema, _) = await GrootboekDienst.Inrichting(db);
-        var regels = await (from r in db.GeldendeRegels
-                            join b in db.Boekingen on r.BoekingId equals b.Id
-                            where r.Kostenplaats == code && b.Datum >= van && b.Datum <= tot
-                            orderby b.Datum, b.Dagboek, b.Boekstuk, r.Regelnummer
-                            select new { r.BoekingId, b.Dagboek, b.Boekstuk, b.Datum, r.Rekeningnummer, Omschrijving = r.Omschrijving ?? b.Omschrijving, r.Relatie, r.Factuurnummer, r.Bedrag })
+        // Eerst de regels van de kostenplaats (de boeking als EXISTS, zie GeldendeRegelsVan), dan hun boekingen: met een
+        // join liet SQLite bij één kostenplaats per boeking in de periode alle regels van die kostenplaats doorlopen.
+        var regels = await db.GeldendeRegelsVan(b => b.Datum >= van && b.Datum <= tot)
+            .Where(r => r.Kostenplaats == code)
+            .Select(r => new { r.BoekingId, r.Regelnummer, r.Rekeningnummer, r.Omschrijving, r.Relatie, r.Factuurnummer, r.Bedrag })
             .ToListAsync();
+        var boekingen = new Dictionary<Guid, (string Dagboek, string Boekstuk, DateOnly Datum, string Omschrijving)>();
+        foreach (var deel in regels.Select(r => r.BoekingId).Distinct().Chunk(500))
+        {
+            foreach (var b in await db.Boekingen.AsNoTracking().Where(b => deel.Contains(b.Id)).Select(b => new { b.Id, b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving }).ToListAsync())
+            {
+                boekingen[b.Id] = (b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving);
+            }
+        }
+
         var dubbel = await DubbeleVerdeelregels(db);
         return
         [
-            .. regels.Where(x => !dubbel.Contains((x.BoekingId, x.Rekeningnummer))).Select(x =>
-            {
-                var rekening = schema.Zoek(x.Rekeningnummer);
-                return new Kostenplaatsboeking(x.Dagboek, x.Boekstuk, x.Datum, x.Rekeningnummer, rekening?.Naam ?? string.Empty, x.Omschrijving, x.Relatie,
-                    x.Factuurnummer, x.Bedrag, rekening?.IsBalans ?? false);
-            }),
+            .. regels.Where(x => !dubbel.Contains((x.BoekingId, x.Rekeningnummer)))
+                .Select(x => (Regel: x, Boeking: boekingen[x.BoekingId]))
+                .OrderBy(x => x.Boeking.Datum).ThenBy(x => x.Boeking.Dagboek, StringComparer.Ordinal).ThenBy(x => x.Boeking.Boekstuk, StringComparer.Ordinal)
+                .ThenBy(x => x.Regel.Regelnummer)
+                .Select(x =>
+                {
+                    var rekening = schema.Zoek(x.Regel.Rekeningnummer);
+                    return new Kostenplaatsboeking(x.Boeking.Dagboek, x.Boeking.Boekstuk, x.Boeking.Datum, x.Regel.Rekeningnummer, rekening?.Naam ?? string.Empty,
+                        x.Regel.Omschrijving ?? x.Boeking.Omschrijving, x.Regel.Relatie, x.Regel.Factuurnummer, x.Regel.Bedrag, rekening?.IsBalans ?? false);
+                }),
         ];
     }
 

@@ -356,10 +356,10 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     alfabet na het ophalen (`Weergave.Namen`, nl-NL). Het zoekvenster wacht 250 ms (`Typpauze`) en breekt een lopende
     zoekopdracht af. Relaties met dezelfde naam staan altijd in dezelfde volgorde (`Weergave.OpNaam`): bij een IBAN
     dat bij twee relaties staat, wint de eerste, en daarmee de sleutel in het leergeheugen. De bankaansluiting haalt
-    van boekingen zonder mutatie alleen die in het venster op. Voor later: SQLite heeft geen statistieken (`PRAGMA
-    optimize` bij de dagelijkse kopie?), en `KostenplaatsDienst.Boekingen` (één kostenplaats en een periode) heeft
-    hetzelfde trage plan als de join die `QueryplanTests` bewaakt; die toets kijkt alleen naar de index op
-    rekeningnummer (verbreden naar elke `IX_Boekingsregels_AdministratieId_*`, en de query naar de EXISTS-vorm).
+    van boekingen zonder mutatie alleen die in het venster op. `QueryplanTests` kijkt naar elke index op de regels
+    (rekening en kostenplaats) en dekt ook kostenplaatsen, grootboekkaart, maandoverzicht, kolommenbalans, openstaande
+    posten en de activastaat; `KostenplaatsDienst.Boekingen` gebruikt daarom de EXISTS-vorm. Voor later: SQLite heeft
+    geen statistieken (`PRAGMA optimize` bij de dagelijkse kopie?).
     *Inlezen los van de pagina*: `sleepvlak.js` houdt de gekozen bestanden vast, `Bestandskeuze` leest ze daaruit
     (`IJSStreamReference`) en `Inleesvoortgang.Lees` draait de ronde: één tegelijk, en wat erbij komt (ook op een
     andere pagina) sluit aan op dezelfde kaart. Navigeren, de zijbalk of Ctrl+K breken de ronde niet meer af; een
