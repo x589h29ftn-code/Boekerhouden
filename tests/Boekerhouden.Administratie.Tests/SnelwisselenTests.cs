@@ -21,6 +21,7 @@ public sealed partial class SnelwisselenTests
         { "factuurviewer.js", "wijsAan", "container" },
         { "factuurviewer.js", "toon", "container" },
         { "factuurviewer.js", "extern", "container" },
+        { "factuurviewer.js", "externLeeg", "container" },
         { "factuurviewer.js", "scheiding", "handvat" },
     };
 

@@ -20,7 +20,8 @@ function totp(sleutel) {
 }
 
 (async () => {
-  const uit = path.resolve(process.argv[2] || '.');
+  // Zonder map in de tijdelijke map: anders kwamen de schermafbeeldingen en facturen in de repository terecht.
+  const uit = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(require('os').tmpdir(), 'inslepen-')));
   const fictief = path.resolve(__dirname, '../../tests/Fictief/administratie');
   const facturen = path.join(uit, 'inslepen-facturen'); fs.mkdirSync(facturen, { recursive: true });
   require('child_process').execFileSync('python3', [path.join(__dirname, 'maak-facturen.py'), facturen]);

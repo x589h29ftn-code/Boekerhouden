@@ -374,7 +374,18 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     ingelezen; een loonjournaal gaat terug in de rij van zijn eigen memoriaal; een auditfile navigeert niet meer weg
     als de gebruiker al verder is. Het sleepvlak houdt alleen bestanden vast als de pagina ze neemt (`data-vasthouden`)
     en herkent ze aan naam en grootte. Nog open: venster sluiten tijdens een ronde kan een boeking zonder regel in het
-    wijzigingslog of een halve kopie in de documentmap achterlaten; Overal inlezen navigeert na een lange wacht.
+    wijzigingslog of een halve kopie in de documentmap achterlaten; Overal inlezen gaat na afloop naar de werklijst
+    als de gebruiker nog op dezelfde pagina staat, ook na een ronde van minuten (bijv. tijdens het typen in een formulier).
+    *Opstarten en viewer*: de OCR-modellen laden pas bij de eerste scan of foto (`UitgesteldeOcr`); bij het starten
+    wordt alleen gemigreerd als er een migratie openstaat; overal inlezen leest en scant een PDF één keer; de
+    Windows-app wordt met ReadyToRun gepubliceerd; kopieën van geopende originelen staan in een eigen map en zijn na
+    een dag weg (`Origineelkopieen`). De losse factuurviewer is één venster: een volgend document komt in hetzelfde
+    venster en dezelfde WebView2 (`Viewerhouder`, `Viewerbron`); is hij geminimaliseerd, dan komt hij terug en vooraan
+    zonder de focus te nemen (een viewer die gemaximaliseerd was, komt terug in normale grootte). factuurviewer.js ruimt
+    bij stoppen het pdf.js-document en de luisteraars op; geen PDF toont `externLeeg`. kolommen.js onthoudt de metingen
+    per kolom, breedte en paginastand (bij een andere vensterbreedte 21 in plaats van 18.136 metingen bij 3000 rijen);
+    controleer met `node scripts/ui/kolommeten.js`. Nog met de hand op Windows: een tweede factuur openen terwijl de
+    viewer geminimaliseerd is of achter het verwerkscherm staat.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
