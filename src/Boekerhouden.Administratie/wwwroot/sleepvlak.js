@@ -1,6 +1,7 @@
 // Het sleepvlak licht op zolang er bestanden boven hangen. Het bestandsveld zelf ligt over het vlak heen, dus het
-// laten vallen en het kiezen doet de browser.
+// laten vallen en het kiezen doet de browser. Is het vlak al weg (snel naar een andere pagina), dan null: niets te koppelen.
 export function koppel(vlak) {
+    if (!vlak) return null;
     let diepte = 0;
     const aan = (e) => {
         if (!e.dataTransfer?.types?.includes('Files') || !vrij(vlak)) return;
@@ -35,6 +36,7 @@ export function koppel(vlak) {
 // Is het veld bezig (uitgeschakeld), of een ander bestandsveld op de pagina, dan geen rand: een uitgeschakeld veld neemt
 // niets aan, en openen.js zet wat er dan wordt losgelaten in de rij voor na het inlezen.
 export function koppelPagina(vlak) {
+    if (!vlak) return null;
     let diepte = 0;
     const doel = document.documentElement;
     const aan = (e) => {
@@ -67,6 +69,7 @@ export function koppelPagina(vlak) {
 
 // Alleen het veld (geen slepen): openen.js zet er bestanden in op een pagina met een eigen sleepvlak of een detailpagina.
 export function koppelVeld(vlak) {
+    if (!vlak) return null;
     gekoppeld(vlak);
     return {
         leeg: () => leegVeld(vlak),

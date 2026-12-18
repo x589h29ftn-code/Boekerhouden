@@ -793,7 +793,10 @@
         await module.InvokeVoidAsync("scheiding", scheiding, viewerPaneel);
 
         viewerKoppeling = await module.InvokeAsync<IJSObjectReference>("toon", viewer, bron, DocumentId.ToString(), zelf);
-        await viewerKoppeling.InvokeVoidAsync("doel", doelNaam);
+        if (viewerKoppeling is not null)
+        {
+            await viewerKoppeling.InvokeVoidAsync("doel", doelNaam);
+        }
 
         // Staat de factuur (van een vorig scherm) nog in een apart venster, dan toont dat venster nu dit document.
         var documentvenster = Diensten.GetService<IDocumentvenster>();

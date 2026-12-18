@@ -112,6 +112,8 @@ class Stapel {
 }
 
 export async function koppel(container, paneel, bron, dotnet) {
+    // Het vlak is al weg (snel naar een andere pagina): niets te koppelen.
+    if (!container || !paneel) return null;
     const stapel = new Stapel(container, paneel, dotnet);
     try {
         await stapel.laad(bron);

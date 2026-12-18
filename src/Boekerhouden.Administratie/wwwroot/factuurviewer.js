@@ -247,6 +247,8 @@ export function externOpen() {
 
 /** Alleen bekijken (bijv. bij een boeking): geen gebied aanwijzen, geen apart venster. */
 export async function bekijk(container, bron, id) {
+    // Het element is al weg (snel naar een andere pagina): niets te tonen.
+    if (!container) return null;
     const viewer = new Viewer(container, bron, { id });
     await viewer.laad();
     return { sluit: () => viewer.waarneming.disconnect() };
@@ -257,6 +259,7 @@ export async function bekijk(container, bron, id) {
  * (data-doel) bepaalt waar het gebied heen gaat; de viewer toont de naam van dat veld.
  */
 export async function wijsAan(container, bron, id, dotnet) {
+    if (!container) return null;
     let veld = null;
     const viewer = new Viewer(container, bron, {
         id,
@@ -280,6 +283,7 @@ export async function wijsAan(container, bron, id, dotnet) {
 
 /** De viewer op het verwerkscherm; een gebied gaat naar .NET (Gebied), ook als het in het externe venster is aangewezen. */
 export async function toon(container, bron, id, dotnet) {
+    if (!container) return null;
     const verbinding = kanaal(id);
     // Het veld met de focus (data-doel) bepaalt hier, in de browser, waar een aangewezen gebied heen gaat.
     let veld = null;
@@ -325,6 +329,7 @@ export async function toon(container, bron, id, dotnet) {
 
 /** Het externe venster: alleen de viewer; een gebied gaat via het kanaal naar het verwerkscherm. */
 export async function extern(container, bron, id) {
+    if (!container) return;
     const verbinding = kanaal(id ?? container.dataset.document);
     const viewer = new Viewer(container, bron ?? container.dataset.url, {
         id: id ?? container.dataset.document,
@@ -366,8 +371,8 @@ const breedteSleutel = 'boekerhouden.inkoop.viewerbreedte';
  * standaardbreedte terug. De breedte wordt per browser onthouden.
  */
 export function scheiding(handvat, paneel) {
-    // Eén keer per element: het scherm kan dit vaker vragen (bijv. na heropenen).
-    if (handvat.dataset.gekoppeld) return;
+    // Eén keer per element: het scherm kan dit vaker vragen (bijv. na heropenen). Niet meer als het al weg is.
+    if (!handvat || !paneel || handvat.dataset.gekoppeld) return;
     handvat.dataset.gekoppeld = '1';
     const zet = (breedte) => {
         if (breedte) paneel.style.width = `${breedte}px`;

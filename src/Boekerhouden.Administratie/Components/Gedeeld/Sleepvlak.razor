@@ -33,6 +33,7 @@
 @code {
     private ElementReference vlak;
     private IJSObjectReference? koppeling;
+    private bool opgeruimd;
 
     [Parameter, EditorRequired]
     public string Id { get; set; } = "";
@@ -73,12 +74,32 @@
     [Parameter]
     public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
 
+    /// <summary>
+    /// Koppelen na de eerste weergave. Bij snel wisselen van pagina kan het vlak intussen al weg zijn (dan geeft het script
+    /// null) of de component al opgeruimd (dan meteen weer los, anders blijven de luisteraars op de pagina hangen).
+    /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
         {
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./sleepvlak.js");
-            koppeling = await module.InvokeAsync<IJSObjectReference>(!Pagina ? "koppel" : Slepen ? "koppelPagina" : "koppelVeld", vlak);
+            var gekoppeld = await module.InvokeAsync<IJSObjectReference?>(!Pagina ? "koppel" : Slepen ? "koppelPagina" : "koppelVeld", vlak);
+            if (opgeruimd)
+            {
+                await Los(gekoppeld);
+                return;
+            }
+
+            koppeling = gekoppeld;
+        }
+        catch (JSDisconnectedException)
+        {
+            // Het circuit is al weg.
         }
     }
 
@@ -110,12 +131,20 @@
 
     public async ValueTask DisposeAsync()
     {
+        opgeruimd = true;
+        var weg = koppeling;
+        koppeling = null;
+        await Los(weg);
+    }
+
+    private static async Task Los(IJSObjectReference? gekoppeld)
+    {
         try
         {
-            if (koppeling is not null)
+            if (gekoppeld is not null)
             {
-                await koppeling.InvokeVoidAsync("los");
-                await koppeling.DisposeAsync();
+                await gekoppeld.InvokeVoidAsync("los");
+                await gekoppeld.DisposeAsync();
             }
         }
         catch (JSDisconnectedException)

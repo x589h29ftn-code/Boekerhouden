@@ -331,6 +331,12 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     `scripts/ui/openen.js <afdruk.xaf>`. Let op: een werkplek met deze versie levert niets af bij een kantoorserver
     met een oudere versie (geen openen.js; na 20 s een melding). Nog open: de rij van openen.js leeft in de pagina,
     dus een volledige herlaadbeurt (verlopen sessie op een werkplek, na het inloggen) raakt wachtende bestanden kwijt.
+    *Snel wisselen*: de proef van de Windows-app in de CI zag een fout in beeld na snel heen en weer tussen pagina's.
+    Een component geeft na de eerste weergave (na een `await`) zijn element aan een script, maar dat element kan dan
+    al weg zijn; `sleepvlak.js` kreeg `null` en gooide (sinds overal inlezen op elke pagina staat, veel vaker). Elk
+    script dat een element van een component krijgt (sleepvlak, factuurviewer, factuurontwerp, stapel) kijkt nu eerst
+    of het er nog is, en `Sleepvlak` laat een koppeling los die pas na het opruimen klaar is. Controle:
+    `scripts/ui/snelwisselen.js` (`SnelwisselenTests` bewaakt de scripts).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

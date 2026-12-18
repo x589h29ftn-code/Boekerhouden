@@ -10,6 +10,8 @@ function mm(waarde) {
 }
 
 export function koppel(vlak, dotnet) {
+    // Het vlak is al weg (snel naar een andere pagina): niets te koppelen.
+    if (!vlak) return null;
     let sleep = null;
     const schaal = () => parseFloat(vlak.dataset.schaal || "1") * pxPerMm;
 
