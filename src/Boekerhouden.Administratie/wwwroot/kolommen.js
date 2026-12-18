@@ -44,36 +44,39 @@ function vul(tabel, koppen, breedtes, rekt) {
 // Gemeten zoals de tabel nu getekend is: past iets niet, dan steekt het uit en zie je hoe breed het is.
 const atomair = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA", "IMG", "svg"]);
 
-function knipt(element, cel) {
-    // Een bedrag kapt nooit af, ook niet in een cel die afkapt (bijv. de grootboekkaart): dan zie je een half bedrag.
-    if (cel.matches(".bedrag, .text-end") || element.closest(".bedrag")) {
-        return false;
+// Kapt dit element af, of een element erboven tot en met de cel? Binnen één meting per element één keer opgezocht
+// (bewaard in "afkappend"), niet opnieuw voor elke tekst eronder.
+function kapt(element, cel, afkappend) {
+    let uitkomst = afkappend.get(element);
+    if (uitkomst === undefined) {
+        uitkomst = getComputedStyle(element).overflowX !== "visible"
+            || (element !== cel && element.parentElement !== null && kapt(element.parentElement, cel, afkappend));
+        afkappend.set(element, uitkomst);
     }
 
-    for (let e = element; e && e !== cel.parentElement; e = e.parentElement) {
-        if (getComputedStyle(e).overflowX !== "visible") {
-            return true;
-        }
-    }
-
-    return false;
+    return uitkomst;
 }
 
-function inhoud(cel) {
+function inhoud(cel, bereik, afkappend) {
+    // Een bedrag kapt nooit af, ook niet in een cel die afkapt (bijv. de grootboekkaart): dan zie je een half bedrag.
+    const bedragcel = cel.matches(".bedrag, .text-end");
+    // De sleepgreep (alleen in een kolomkop) telt niet mee.
+    const greep = cel.querySelector(".kolomgreep") !== null;
     let links = Infinity, rechts = -Infinity;
     const neem = r => { if (r.width > 0) { links = Math.min(links, r.left); rechts = Math.max(rechts, r.right); } };
     const loper = document.createTreeWalker(cel, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let n = loper.nextNode(); n; n = loper.nextNode()) {
         const element = n.nodeType === Node.TEXT_NODE ? n.parentElement : n;
-        if (element.closest(".kolomgreep") || knipt(element, cel)) {
+        if ((greep && element.closest(".kolomgreep")) || (!bedragcel && !element.closest(".bedrag") && kapt(element, cel, afkappend))) {
             continue;
         }
 
         if (n.nodeType === Node.TEXT_NODE) {
             if (n.textContent.trim()) {
-                const bereik = document.createRange();
                 bereik.selectNodeContents(n);
-                [...bereik.getClientRects()].forEach(neem);
+                for (const r of bereik.getClientRects()) {
+                    neem(r);
+                }
             }
         } else if (atomair.has(n.tagName)) {
             neem(n.getBoundingClientRect());
@@ -88,20 +91,146 @@ function inhoud(cel) {
     return Math.ceil(rechts - links + parseFloat(stijl.paddingLeft) + parseFloat(stijl.paddingRight) + 1);
 }
 
+// Wat een kolom nodig heeft, hangt alleen af van de pagina (inhoud, opmaak, lettertypen, zoom, media queries) en van de
+// breedte van de kolom. Elke cel meten kost bij grote tabellen (het journaal, de grootboekkaart: duizenden rijen) veel
+// tijd, en gebeurde bij elke breedtewijziging van het kader opnieuw, elk beeld tijdens het slepen van de vensterrand.
+// Daarom onthoudt elke tabel per kolom wat er bij welke breedte gemeten is, met de stand van de pagina erbij. Elke
+// wijziging in de pagina telt (behalve een breedte die dit script zelf op een kolomkop of de tabel zet, die zit al in
+// de breedte van de kolom, en de sleepgrepen, die niet meetellen), en ook een lettertype of afbeelding die binnenkomt,
+// een andere zoom en een andere uitkomst van een media query. Is er een container query of een stijlblad dat niet te
+// lezen is, dan wordt er altijd gemeten.
+let stand = 0;
+const beheerd = new WeakSet();
+let proef = null;
+
+function zonderBreedte(stijl) {
+    proef ??= document.createElement("div");
+    proef.setAttribute("style", stijl ?? "");
+    proef.style.removeProperty("width");
+    return proef.style.cssText;
+}
+
+function telt(wijziging) {
+    if (wijziging.type === "attributes" && wijziging.attributeName === "style" && beheerd.has(wijziging.target)) {
+        return zonderBreedte(wijziging.oldValue) !== zonderBreedte(wijziging.target.getAttribute("style"));
+    }
+
+    return wijziging.type !== "childList"
+        || ![...wijziging.addedNodes, ...wijziging.removedNodes].every(n => n.classList?.contains("kolomgreep"));
+}
+
+// Ziet elke wijziging in de pagina, zodra het script gekoppeld is (onderaan); zonder waarnemer wordt er altijd gemeten.
+let waarnemer = null;
+let verwerk = null;
+
+let media = null;
+let bladen = [];
+
+// De media queries van alle stijlbladen (met de uitkomst nu), of null als er een container query is of een stijlblad
+// dat niet te lezen is: dan is niet te zeggen wat de opmaak van een cel verandert.
+function verzamel() {
+    const vragen = new Set();
+    const loop = (regels) => {
+        for (const regel of regels) {
+            if (typeof CSSContainerRule !== "undefined" && regel instanceof CSSContainerRule) {
+                return false;
+            }
+
+            if (regel.media?.mediaText) {
+                vragen.add(regel.media.mediaText);
+            }
+
+            if (regel.styleSheet && !blad(regel.styleSheet)) {
+                return false;
+            }
+
+            if (regel.cssRules && !loop(regel.cssRules)) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+    const blad = (b) => {
+        if (b.media?.mediaText) {
+            vragen.add(b.media.mediaText);
+        }
+
+        try {
+            return loop(b.cssRules);
+        } catch {
+            return false;
+        }
+    };
+    for (const b of document.styleSheets) {
+        if (!blad(b)) {
+            return null;
+        }
+    }
+
+    return [...vragen].map(v => matchMedia(v));
+}
+
+// De stand van de pagina, of null als er niet onthouden kan worden.
+function huidig() {
+    if (!waarnemer) {
+        return null;
+    }
+
+    verwerk(waarnemer.takeRecords());
+    // Een ander stijlblad (erbij, weg of vervangen): de media queries opnieuw verzamelen.
+    const nu = [...document.styleSheets];
+    if (nu.length !== bladen.length || nu.some((b, i) => b !== bladen[i])) {
+        bladen = nu;
+        media = verzamel();
+    }
+
+    if (!media) {
+        return null;
+    }
+
+    const lettertypen = document.fonts ? `${document.fonts.status}:${[...document.fonts].filter(f => f.status === "loaded").length}` : "";
+    return `${stand}|${window.devicePixelRatio}|${lettertypen}|${media.map(m => m.matches ? 1 : 0).join("")}`;
+}
+
 // Per kolom (index) wat hij nodig heeft; alleen de gevraagde kolommen. Cellen over meer kolommen tellen niet mee.
+// Een kolom die bij dezelfde breedte en dezelfde stand van de pagina al gemeten is, wordt niet opnieuw gemeten.
 function nodig(tabel, kolommen) {
-    const uitkomst = new Map(kolommen.map(i => [i, 0]));
+    const koppen = [...tabel.tHead.rows[0].cells];
+    // De breedte van een kolom is die van zijn kop, als elke kop één kolom is (zoals maak aanneemt).
+    const nu = koppen.every(k => k.colSpan === 1) ? huidig() : null;
+    const geheugen = tabel.kolommenGeheugen ??= new Map();
+    const uitkomst = new Map();
+    const meten = new Map();
+    for (const i of kolommen) {
+        const breedte = koppen[i] ? koppen[i].getBoundingClientRect().width : -1;
+        const eerder = geheugen.get(i);
+        if (nu !== null && eerder && eerder.stand === nu && eerder.breedte === breedte) {
+            uitkomst.set(i, eerder.waarde);
+        } else {
+            uitkomst.set(i, 0);
+            meten.set(i, breedte);
+        }
+    }
+
+    if (meten.size === 0) {
+        return uitkomst;
+    }
+
+    const bereik = document.createRange();
+    const afkappend = new Map();
     for (const rij of tabel.rows) {
         let kolom = 0;
         for (const cel of rij.cells) {
-            if (cel.colSpan === 1 && uitkomst.has(kolom) && cel.offsetParent !== null) {
-                uitkomst.set(kolom, Math.max(uitkomst.get(kolom), inhoud(cel)));
+            if (cel.colSpan === 1 && meten.has(kolom) && cel.offsetParent !== null) {
+                uitkomst.set(kolom, Math.max(uitkomst.get(kolom), inhoud(cel, bereik, afkappend)));
             }
 
             kolom += cel.colSpan;
         }
     }
 
+    meten.forEach((breedte, i) => geheugen.set(i, { stand: nu, breedte, waarde: uitkomst.get(i) }));
     return uitkomst;
 }
 
@@ -112,6 +241,8 @@ export function maak(tabel, sleutel) {
 
     tabel.dataset.kolommen = sleutel;
     const koppen = [...tabel.tHead.rows[0].cells];
+    beheerd.add(tabel);
+    koppen.forEach(k => beheerd.add(k));
     // Een kolom met data-breedte (bijv. een vakje om te kiezen) houdt die breedte; de andere zoals ze nu getekend zijn.
     // Naar beneden afronden: anders is de som een paar pixels breder dan de ruimte en valt de laatste kolom net af.
     const gemeten = koppen.map(k => Math.floor(k.getBoundingClientRect().width));
@@ -297,12 +428,23 @@ function koppelAlle() {
 if (typeof document !== "undefined" && !window.kolommenGekoppeld) {
     window.kolommenGekoppeld = true;
     let gepland = false;
-    new MutationObserver(() => {
-        if (!gepland) {
+    // Komt er iets bij of gaat er iets weg, dan de nieuwe tabellen koppelen. Elke wijziging (ook van een attribuut of
+    // een tekst) kan de maat van de inhoud veranderen (zie nodig), net als een lettertype of afbeelding die binnenkomt.
+    verwerk = lijst => {
+        if (lijst.some(telt)) {
+            stand++;
+        }
+
+        if (!gepland && lijst.some(w => w.type === "childList")) {
             gepland = true;
             requestAnimationFrame(() => { gepland = false; koppelAlle(); vasteKoppen(); });
         }
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    };
+    waarnemer = new MutationObserver(verwerk);
+    waarnemer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true });
+    document.addEventListener("load", () => stand++, true);
+    document.addEventListener("error", () => stand++, true);
+    document.fonts?.addEventListener("loadingdone", () => stand++);
     window.addEventListener("resize", vasteKoppen);
     koppelAlle();
     vasteKoppen();
