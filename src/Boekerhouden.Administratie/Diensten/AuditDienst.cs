@@ -63,6 +63,8 @@ public static class AuditActies
     public const string WerkplekAangemeld = "Werkplek aangemeld";
     public const string WerkplekGekoppeld = "Werkplek gekoppeld";
     public const string WerkplekVerwijderd = "Werkplek verwijderd";
+    public const string WerkplekGeweigerd = "Werkplek geweigerd";
+    public const string WerkplekToegelaten = "Werkplek toegelaten";
     public const string IngelogdMetWerkplek = "Ingelogd met werkplek";
     public const string LidmaatschapIngetrokken = "Lidmaatschap ingetrokken";
     public const string AdministratieAangemaakt = "Administratie aangemaakt";

@@ -212,6 +212,7 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
             e.Property(a => a.WindowsNaam).HasMaxLength(100);
             e.Property(a => a.Computer).HasMaxLength(100);
             e.Property(a => a.GekoppeldDoor).HasMaxLength(200);
+            e.Property(a => a.GeweigerdDoor).HasMaxLength(200);
             e.HasIndex(a => a.Vingerafdruk).IsUnique();
             e.HasOne<Gebruiker>().WithMany().HasForeignKey(a => a.GebruikerId).OnDelete(DeleteBehavior.Cascade);
         });

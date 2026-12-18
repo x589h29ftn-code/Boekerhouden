@@ -18,7 +18,7 @@ namespace Boekerhouden.Administratie.Data.Migraties
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -622,6 +622,13 @@ namespace Boekerhouden.Administratie.Data.Migraties
                         .HasColumnType("character varying(200)");
 
                     b.Property<DateTimeOffset?>("GekoppeldOp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GeweigerdDoor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("GeweigerdOp")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("LaatstGezien")

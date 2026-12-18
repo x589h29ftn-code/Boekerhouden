@@ -390,7 +390,9 @@ het moment waarop een klant of accountant erom vraagt.
     - **Geen inlogpagina.** Op de kantoorserver bestaan de pagina's voor wachtwoord, tweestap en passkeys niet; een
       gewone browser ziet alleen "deze pc is niet gekoppeld". Melden en inloggen zijn begrensd per adres (60 per
       minuut) en er kunnen hoogstens 25 werkplekken tegelijk wachten; een aanmelding waar niets mee gebeurt, verdwijnt
-      na 14 dagen. Tweestap voor de beheerder (B1) geldt hier niet: de beheerder is de gebruiker van de kantoor-pc en
+      na 14 dagen. Een afgewezen of ontkoppelde werkplek blijft geweigerd (`ApparaatDienst.Weiger`): hij staat niet
+      opnieuw te wachten en telt niet mee voor die 25, tot de beheerder hem weer toelaat (`Toelaten`) of uit de lijst
+      haalt (`Verwijder`; meldt hij zich daarna, dan wacht hij opnieuw). Tweestap voor de beheerder (B1) geldt hier niet: de beheerder is de gebruiker van de kantoor-pc en
       komt alleen daar binnen, met de sleutel van die pc.
     - **Toegang.** Ongewijzigd: per administratie een lidmaatschap met een rol (`Toegang`); de beheerder zet dat per
       gebruiker (*Gebruikers en toegang*). Een gebruiker uitzetten werkt direct voor nieuwe aanmeldingen; zijn lopende

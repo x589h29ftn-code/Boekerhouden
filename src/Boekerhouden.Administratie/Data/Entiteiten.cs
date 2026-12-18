@@ -44,6 +44,14 @@ public sealed class Apparaat
     public string? GekoppeldDoor { get; set; }
 
     public DateTimeOffset? LaatstGezien { get; set; }
+
+    /// <summary>
+    /// Afgewezen of ontkoppeld door de beheerder: de werkplek krijgt bij elke aanmelding "geweigerd" (en staat niet
+    /// opnieuw te wachten) tot de beheerder hem weer toelaat.
+    /// </summary>
+    public DateTimeOffset? GeweigerdOp { get; set; }
+
+    public string? GeweigerdDoor { get; set; }
 }
 
 /// <summary>De rollen in het pakket zelf; de rechten in een administratie staan in <see cref="Lidmaatschap"/>.</summary>

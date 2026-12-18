@@ -17,7 +17,10 @@ public enum Werkplekstand
     /// <summary>Gekoppeld aan een gebruiker: inloggen kan.</summary>
     Gekoppeld,
 
-    /// <summary>Niet aangenomen: te veel werkplekken wachten al, of de gebruiker is niet meer actief.</summary>
+    /// <summary>
+    /// Niet aangenomen: te veel werkplekken wachten al, de gebruiker is niet meer actief, of de beheerder heeft de
+    /// werkplek afgewezen of ontkoppeld (tot hij hem weer toelaat).
+    /// </summary>
     Geweigerd,
 }
 
@@ -27,8 +30,14 @@ public sealed record Werkplekantwoord(Werkplekstand Stand, string Code, string? 
 /// <summary>Wie er binnenkomt met een ondertekende uitdaging, en met welke werkplek (de vingerafdruk van zijn sleutel).</summary>
 public sealed record Werkplekinlog(Gebruiker Gebruiker, string Werkplek);
 
-/// <summary>Een werkplek in de lijst van de beheerder; <paramref name="KantoorPc"/> = de werkplek van de kantoor-pc zelf.</summary>
-public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer, string Code, DateTimeOffset AangevraagdOp, Guid? GebruikerId, string? Gebruiker, DateTimeOffset? LaatstGezien, bool KantoorPc);
+/// <summary>
+/// Een werkplek in de lijst van de beheerder; <paramref name="KantoorPc"/> = de werkplek van de kantoor-pc zelf,
+/// <paramref name="GeweigerdOp"/> = afgewezen of ontkoppeld (wacht niet, tot hij weer is toegelaten).
+/// </summary>
+public sealed record Werkplekregel(Guid Id, string WindowsNaam, string Computer, string Code, DateTimeOffset AangevraagdOp, Guid? GebruikerId, string? Gebruiker, DateTimeOffset? LaatstGezien, bool KantoorPc, DateTimeOffset? GeweigerdOp = null)
+{
+    public bool Geweigerd => GeweigerdOp is not null;
+}
 
 /// <summary>
 /// Werkplekken van de kantoorserver. Een werkplek is één Windows-gebruiker op één pc, met een eigen sleutelpaar dat de
@@ -85,8 +94,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         var apparaat = await db.Apparaten.FirstOrDefaultAsync(a => a.Vingerafdruk == vingerafdruk);
         if (apparaat is null)
         {
-            // Oude aanmeldingen waar niets mee gedaan is, verdwijnen vanzelf.
-            var verlopen = await db.Apparaten.Where(a => a.GebruikerId == null).ToListAsync();
+            // Oude aanmeldingen waar niets mee gedaan is, verdwijnen vanzelf (geweigerde blijven: die houden de werkplek tegen).
+            var verlopen = await db.Apparaten.Where(a => a.GebruikerId == null && a.GeweigerdOp == null).ToListAsync();
             db.Apparaten.RemoveRange(verlopen.Where(a => a.AangevraagdOp < nu - Wachttijd));
             if (verlopen.Count(a => a.AangevraagdOp >= nu - Wachttijd) >= MaximumWachtend)
             {
@@ -106,6 +115,12 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
             await db.SaveChangesAsync();
             await audit.Log(new Uitvoerder(null, "werkplek"), AuditActies.WerkplekAangemeld, $"{Kort(windowsNaam, 100)} op {Kort(computer, 100)}", $"code {code}");
             return new(Werkplekstand.Wacht, code);
+        }
+
+        // Afgewezen of ontkoppeld: niet opnieuw wachten (anders stond hij na een minuut weer in de lijst).
+        if (apparaat.GeweigerdOp is not null)
+        {
+            return new(Werkplekstand.Geweigerd, code);
         }
 
         if (apparaat.GebruikerId is not { } gebruiker)
@@ -197,15 +212,15 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         return await db.Apparaten.AnyAsync(a => a.Vingerafdruk == werkplek && a.GebruikerId == gebruiker);
     }
 
-    /// <summary>Alle werkplekken: eerst die wachten, dan de gekoppelde.</summary>
+    /// <summary>Alle werkplekken: eerst die wachten, dan de gekoppelde, dan de geweigerde.</summary>
     public async Task<IReadOnlyList<Werkplekregel>> Lijst()
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var apparaten = await db.Apparaten.AsNoTracking().ToListAsync();
         var namen = await db.Users.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.Naam);
-        return [.. apparaten.OrderBy(a => a.GebruikerId is not null).ThenBy(a => a.AangevraagdOp)
+        return [.. apparaten.OrderBy(a => a.GeweigerdOp is not null ? 2 : a.GebruikerId is not null ? 1 : 0).ThenBy(a => a.AangevraagdOp)
             .Select(a => new Werkplekregel(a.Id, a.WindowsNaam, a.Computer, Code(a.Sleutel), a.AangevraagdOp, a.GebruikerId,
-                a.GebruikerId is { } g ? namen.GetValueOrDefault(g) : null, a.LaatstGezien, IsKantoorPc(a)))];
+                a.GebruikerId is { } g ? namen.GetValueOrDefault(g) : null, a.LaatstGezien, IsKantoorPc(a), a.GeweigerdOp))];
     }
 
     /// <summary>
@@ -237,16 +252,69 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
             return Uitkomst.Mislukt("Kies een actieve gebruiker.");
         }
 
-        (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor) = (gebruiker, tijd.GetUtcNow(), wie.Naam);
+        (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor, rij.GeweigerdOp, rij.GeweigerdDoor) = (gebruiker, tijd.GetUtcNow(), wie.Naam, null, null);
         await db.SaveChangesAsync();
         await audit.Log(wie, AuditActies.WerkplekGekoppeld, $"{rij.WindowsNaam} op {rij.Computer}", $"aan {persoon.Naam}; code {Code(rij.Sleutel)}");
         return Uitkomst.Gelukt;
     }
 
     /// <summary>
-    /// Een werkplek weghalen: een aanmelding afwijzen, of een gekoppelde werkplek de toegang ontnemen. Dat laatste
-    /// beëindigt ook de lopende sessie (<see cref="HoortBijWerkplek"/>): een open venster op die werkplek werkt niet door.
-    /// De werkplek van de kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
+    /// Een aanmelding afwijzen, of een gekoppelde werkplek de toegang ontnemen (ontkoppelen). Dat laatste beëindigt ook
+    /// de lopende sessie (<see cref="HoortBijWerkplek"/>): een open venster op die werkplek werkt niet door. De werkplek
+    /// blijft daarna geweigerd (hij staat niet opnieuw te wachten) tot de beheerder hem weer toelaat
+    /// (<see cref="Toelaten"/>). De werkplek van de kantoor-pc zelf niet (<see cref="IsKantoorPc"/>).
+    /// </summary>
+    public async Task<Uitkomst> Weiger(Uitvoerder wie, Guid apparaat)
+    {
+        ArgumentNullException.ThrowIfNull(wie);
+        if (!await kantoor.IsBeheerder(wie))
+        {
+            throw new GeenToegangException();
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.Apparaten.FirstOrDefaultAsync(a => a.Id == apparaat) is not { } rij)
+        {
+            return Uitkomst.Mislukt("Deze werkplek bestaat niet (meer).");
+        }
+
+        if (IsKantoorPc(rij))
+        {
+            return Uitkomst.Mislukt(KantoorPcBlijft);
+        }
+
+        var was = rij.GebruikerId is { } g ? await db.Users.AsNoTracking().Where(u => u.Id == g).Select(u => u.Naam).FirstOrDefaultAsync() : null;
+        (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor, rij.GeweigerdOp, rij.GeweigerdDoor) = (null, null, null, tijd.GetUtcNow(), wie.Naam);
+        await db.SaveChangesAsync();
+        await audit.Log(wie, AuditActies.WerkplekGeweigerd, $"{rij.WindowsNaam} op {rij.Computer}", was is null ? "aanmelding afgewezen" : $"ontkoppeld van {was}");
+        return Uitkomst.Gelukt;
+    }
+
+    /// <summary>Een geweigerde werkplek weer toelaten: bij de volgende aanmelding staat hij te wachten op koppelen.</summary>
+    public async Task<Uitkomst> Toelaten(Uitvoerder wie, Guid apparaat)
+    {
+        ArgumentNullException.ThrowIfNull(wie);
+        if (!await kantoor.IsBeheerder(wie))
+        {
+            throw new GeenToegangException();
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.Apparaten.FirstOrDefaultAsync(a => a.Id == apparaat) is not { GeweigerdOp: not null } rij)
+        {
+            return Uitkomst.Mislukt("Deze werkplek is niet geweigerd (meer).");
+        }
+
+        // Opnieuw aangevraagd: anders ruimt de volgende aanmelding van een ander hem als verlopen op.
+        (rij.GeweigerdOp, rij.GeweigerdDoor, rij.AangevraagdOp) = (null, null, tijd.GetUtcNow());
+        await db.SaveChangesAsync();
+        await audit.Log(wie, AuditActies.WerkplekToegelaten, $"{rij.WindowsNaam} op {rij.Computer}", $"code {Code(rij.Sleutel)}");
+        return Uitkomst.Gelukt;
+    }
+
+    /// <summary>
+    /// Een werkplek helemaal weghalen (bijv. een geweigerde van een pc die er niet meer is): meldt hij zich daarna weer,
+    /// dan staat hij opnieuw te wachten. Beëindigt ook een lopende sessie. De werkplek van de kantoor-pc zelf niet.
     /// </summary>
     public async Task<Uitkomst> Verwijder(Uitvoerder wie, Guid apparaat)
     {

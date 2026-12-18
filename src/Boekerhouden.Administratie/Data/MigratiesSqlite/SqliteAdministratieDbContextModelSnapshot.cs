@@ -15,7 +15,7 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Boekerhouden.Administratie.Data.Abonnement", b =>
                 {
@@ -610,6 +610,13 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("GekoppeldOp")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GeweigerdDoor")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("GeweigerdOp")
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("LaatstGezien")
@@ -2883,7 +2890,7 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
 
                             b1.Property<string>("Name");
 
-                            b1.Property<byte[]>("PublicKey")
+                            b1.Property<string>("PublicKey")
                                 .IsRequired();
 
                             b1.Property<uint>("SignCount");

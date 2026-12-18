@@ -343,9 +343,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     (`ApparaatDienst.HoortBijWerkplek`); ontkoppelen of aan een ander koppelen raakt zo alleen die werkplek. Op de
     kantoorserver komt een sessie zonder werkplek niet binnen (een oud cookie na een update: één keer opnieuw
     aanmelden, dat doet het venster zelf). De werkplek van de kantoor-pc zelf is niet te ontkoppelen
-    (`--Kantoorserver:EigenWerkplek`, `Werkomgeving.EigenWerkplek`; in de lijst 'kantoor-pc' zonder knop). Nog open: een
-    ontkoppelde werkplek meldt zich meteen weer als wachtend en Afwijzen houdt hem niet tegen; voorstel: een rij
-    'geweigerd' die Meld als Geweigerd beantwoordt, met een eigen actie om weer toe te laten (vraagt beide migraties).
+    (`--Kantoorserver:EigenWerkplek`, `Werkomgeving.EigenWerkplek`; in de lijst 'kantoor-pc' zonder knop). Afwijzen en
+    Ontkoppelen maken een werkplek 'geweigerd' (`Apparaat.GeweigerdOp`, `ApparaatDienst.Weiger`): Meld antwoordt
+    Geweigerd en hij staat niet meteen weer te wachten; bij aanwijzen Toelaten (wacht dan op koppelen) of Verwijderen.
+    Nog met de hand op Windows te bekijken (alleen zichtbaar op de kantoorserver): de geweigerde regel in Gebruikers en
+    toegang.
     *SQLite en sommen*: dashboard, bankstand, aansluitingen, kantooroverzicht en auditfile tellen op in de database (zie
     de valkuil over SQLite in §5; een mutatie openen bij 10.000 bankboekingen ging van 29 s naar 0,05 s). Na een
     geboekte factuur alleen afletteren, en alleen bij mutaties die erbij kunnen horen (1 s naar 30 ms per factuur).

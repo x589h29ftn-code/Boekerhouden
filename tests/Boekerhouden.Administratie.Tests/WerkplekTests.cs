@@ -212,11 +212,17 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         Assert.Equal(Werkplekstand.Geweigerd, (await apparaten.Meld(sleutel.Publiek, "anna", "PC-04")).Stand);
         Assert.Equal(["Kies een actieve gebruiker."], (await apparaten.Koppel(beheerder, werkplek.Id, anna)).Fouten);
 
-        // Weer aan, dan ontkoppeld: de werkplek staat opnieuw te wachten.
+        // Weer aan, dan ontkoppeld: de werkplek blijft geweigerd (hij staat niet meteen weer te wachten), tot de
+        // beheerder hem toelaat; daarna wacht hij op koppelen.
         Assert.True((await gebruikers.ZetActief(anna, true, beheerder)).IsGelukt);
         Assert.Equal(Werkplekstand.Gekoppeld, (await apparaten.Meld(sleutel.Publiek, "anna", "PC-04")).Stand);
-        Assert.True((await apparaten.Verwijder(beheerder, werkplek.Id)).IsGelukt);
+        Assert.True((await apparaten.Weiger(beheerder, werkplek.Id)).IsGelukt);
+        Assert.Equal(Werkplekstand.Geweigerd, (await apparaten.Meld(sleutel.Publiek, "anna", "PC-04")).Stand);
+        Assert.Equal(Werkplekstand.Geweigerd, (await apparaten.Meld(sleutel.Publiek, "anna", "PC-04")).Stand);
+        Assert.True((await apparaten.Lijst()).Single(a => a.Id == werkplek.Id).Geweigerd);
+        Assert.True((await apparaten.Toelaten(beheerder, werkplek.Id)).IsGelukt);
         Assert.Equal(Werkplekstand.Wacht, (await apparaten.Meld(sleutel.Publiek, "anna", "PC-04")).Stand);
+        Assert.Equal(["Deze werkplek is niet geweigerd (meer)."], (await apparaten.Toelaten(beheerder, werkplek.Id)).Fouten);
 
         // De enige actieve beheerder kan niet uit.
         Assert.Equal(["Dit is de enige actieve beheerder; maak eerst iemand anders beheerder."], (await gebruikers.ZetActief(beheerder.Id!.Value, false, beheerder)).Fouten);
@@ -374,6 +380,50 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         Assert.Null(await toegang.Rol(tom, administratie));
         Assert.Empty(await dienst.Lijst(tom));
         await Assert.ThrowsAsync<GeenToegangException>(() => app.Dienst<GrootboekDienst>().Schema(tom, administratie));
+    }
+
+    [Fact]
+    public async Task Een_afgewezen_aanmelding_komt_niet_terug_tot_hij_is_toegelaten_of_verwijderd()
+    {
+        var beheerder = await app.Beheerder();
+        var apparaten = app.Dienst<ApparaatDienst>();
+        using var sleutel = Werkpleksleutel.Nieuw();
+        Assert.Equal(Werkplekstand.Wacht, (await apparaten.Meld(sleutel.Publiek, "piet", "PC-09")).Stand);
+        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-09");
+
+        Assert.True((await apparaten.Weiger(beheerder, werkplek.Id)).IsGelukt);
+        Assert.Equal(Werkplekstand.Geweigerd, (await apparaten.Meld(sleutel.Publiek, "piet", "PC-09")).Stand);
+        var regel = (await apparaten.Lijst()).Single(a => a.Computer == "PC-09");
+        Assert.True(regel.Geweigerd);
+        Assert.Null(regel.GebruikerId);
+
+        // Koppelen kan ook meteen: dan is hij niet meer geweigerd.
+        var piet = await Gebruiker("Piet Pas");
+        Assert.True((await apparaten.Koppel(beheerder, werkplek.Id, piet)).IsGelukt);
+        Assert.Equal(Werkplekstand.Gekoppeld, (await apparaten.Meld(sleutel.Publiek, "piet", "PC-09")).Stand);
+
+        // Verwijderen haalt hem helemaal weg: meldt hij zich weer, dan wacht hij opnieuw.
+        Assert.True((await apparaten.Weiger(beheerder, werkplek.Id)).IsGelukt);
+        Assert.True((await apparaten.Verwijder(beheerder, werkplek.Id)).IsGelukt);
+        Assert.Equal(Werkplekstand.Wacht, (await apparaten.Meld(sleutel.Publiek, "piet", "PC-09")).Stand);
+
+        // In het wijzigingslog.
+        var log = await app.Dienst<AuditDienst>().Recent("PC-09");
+        Assert.Contains(log, r => r.Actie == AuditActies.WerkplekGeweigerd);
+    }
+
+    [Fact]
+    public async Task Weigeren_en_toelaten_mag_alleen_de_beheerder()
+    {
+        var apparaten = app.Dienst<ApparaatDienst>();
+        using var sleutel = Werkpleksleutel.Nieuw();
+        await apparaten.Meld(sleutel.Publiek, "kees", "PC-11");
+        var werkplek = (await apparaten.Lijst()).Single(a => a.Computer == "PC-11");
+        var medewerker = new Uitvoerder(await Gebruiker("Kees Kantoor"), "Kees Kantoor");
+
+        await Assert.ThrowsAsync<GeenToegangException>(() => apparaten.Weiger(medewerker, werkplek.Id));
+        await Assert.ThrowsAsync<GeenToegangException>(() => apparaten.Toelaten(medewerker, werkplek.Id));
+        await Assert.ThrowsAsync<GeenToegangException>(() => apparaten.Verwijder(medewerker, werkplek.Id));
     }
 
     [Fact]

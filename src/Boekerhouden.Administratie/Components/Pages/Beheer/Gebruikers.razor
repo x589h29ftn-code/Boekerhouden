@@ -86,7 +86,15 @@
                                     <td class="text-nowrap" title="@($"aangemeld {Weergave.DatumTijd(w.AangevraagdOp)}{(w.LaatstGezien is { } gezien ? $", laatst gezien {Weergave.DatumTijd(gezien)}" : null)}")">
                                         @w.WindowsNaam <span class="text-secondary small">op @w.Computer</span>
                                     </td>
-                                    @if (w.GebruikerId is null)
+                                    @if (w.Geweigerd)
+                                    {
+                                        <td><span class="status" title="@($"geweigerd {Weergave.DatumTijd(w.GeweigerdOp!.Value)}; code {w.Code}")">geweigerd</span></td>
+                                        <td class="text-end text-nowrap">
+                                            <button class="btn btn-sm btn-link p-0 rij-actie" title="De werkplek mag zich weer aanmelden en staat dan te wachten op koppelen" @onclick="() => LaatToe(w)">Toelaten</button>
+                                            <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="Uit de lijst; meldt de werkplek zich weer, dan staat hij opnieuw te wachten" @onclick="() => VerwijderWerkplek(w)">Verwijderen</button>
+                                        </td>
+                                    }
+                                    else if (w.GebruikerId is null)
                                     {
                                         <td class="text-nowrap"><span class="status let-op" title="Dezelfde code staat op het scherm van de werkplek">code @w.Code</span></td>
                                         <td class="text-end text-nowrap">
@@ -99,7 +107,7 @@
                                                 }
                                             </select>
                                             <button class="btn btn-sm btn-outline-primary ms-1" @onclick="() => Koppel(w)">Koppelen</button>
-                                            <button class="btn btn-sm btn-link text-secondary p-0 ms-2" @onclick="() => VerwijderWerkplek(w)">Afwijzen</button>
+                                            <button class="btn btn-sm btn-link text-secondary p-0 ms-2" title="De werkplek blijft geweigerd tot je hem weer toelaat" @onclick="() => WeigerWerkplek(w)">Afwijzen</button>
                                         </td>
                                     }
                                     else
@@ -111,7 +119,7 @@
                                         }
                                         else
                                         {
-                                            <td class="text-end"><button class="btn btn-sm btn-link text-secondary p-0 rij-actie" title="Deze werkplek wordt uitgelogd en kan daarna niet meer inloggen" @onclick="() => VerwijderWerkplek(w)">Ontkoppelen</button></td>
+                                            <td class="text-end"><button class="btn btn-sm btn-link text-secondary p-0 rij-actie" title="Deze werkplek wordt uitgelogd en blijft geweigerd tot je hem weer toelaat" @onclick="() => WeigerWerkplek(w)">Ontkoppelen</button></td>
                                         }
                                     }
                                 </tr>
@@ -319,6 +327,24 @@
             keuze.Remove(w.Id);
             toegangVan = gebruiker;
             Meldingen.Toon($"Werkplek {w.Computer} gekoppeld");
+        }
+
+        await Laad();
+    }
+
+    private async Task WeigerWerkplek(Werkplekregel w)
+    {
+        fouten = (await Apparaten.Weiger(await Wie(), w.Id)).Fouten;
+        await Laad();
+    }
+
+    private async Task LaatToe(Werkplekregel w)
+    {
+        var uitkomst = await Apparaten.Toelaten(await Wie(), w.Id);
+        fouten = uitkomst.Fouten;
+        if (uitkomst.IsGelukt)
+        {
+            Meldingen.Toon($"Werkplek {w.Computer} toegelaten");
         }
 
         await Laad();
