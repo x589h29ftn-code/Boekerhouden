@@ -355,15 +355,43 @@
     /// <summary>
     /// Een loonjournaal dat op een andere pagina is losgelaten (overal slepen), of hier vanuit Windows geopend: hier
     /// verder met koppelen. Is er nog een loonjournaal of boeking onderhanden, dan wacht het in de overdracht tot die
-    /// bewaard of geannuleerd is.
+    /// bewaard of geannuleerd is. Is het niet te lezen, dan meteen het volgende (de fout blijft staan).
     /// </summary>
     private async Task NeemLoonjournaal()
     {
-        if (geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null)
-            && Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id)) is { } loonbestand)
+        var fouten = await LeesTotEenOpen(
+            () => geopend?.Kop.Mag(Recht.Boekhouden) == true && KanLoonjournaalOpenen(loon is not null || loonBezig, kopie is not null)
+                ? Overdracht.Neem(Overalinlezen.Memoriaaldoel(Id))
+                : null,
+            async (inhoud, naam) =>
+            {
+                await LeesLoonjournaal(inhoud, naam);
+                return loon is null ? loonfouten ?? [] : null;
+            });
+        if (fouten.Count > 0)
         {
-            await LeesLoonjournaal(loonbestand.Inhoud, loonbestand.Naam);
+            loonfouten = fouten;
         }
+    }
+
+    /// <summary>
+    /// De wachtende loonjournaals lezen tot er een open staat (<paramref name="lees"/> geeft dan leeg; anders de fouten):
+    /// een loonjournaal dat niet te lezen is (bijv. alleen het woord loonjournaal, geen journaal), houdt de volgende niet
+    /// tegen. <paramref name="volgende"/> geeft leeg als er niets meer wacht of er nu niets kan worden geopend.
+    /// </summary>
+    /// <returns>De fouten van de loonjournaals die niet te lezen waren.</returns>
+    internal static async Task<IReadOnlyList<string>> LeesTotEenOpen(Func<(string Naam, byte[] Inhoud)?> volgende,
+        Func<byte[], string, Task<IReadOnlyList<string>?>> lees)
+    {
+        ArgumentNullException.ThrowIfNull(volgende);
+        ArgumentNullException.ThrowIfNull(lees);
+        var fouten = new List<string>();
+        while (volgende() is { } bestand && await lees(bestand.Inhoud, bestand.Naam) is { } nietGelezen)
+        {
+            fouten.AddRange(nietGelezen);
+        }
+
+        return fouten;
     }
 
     /// <summary>

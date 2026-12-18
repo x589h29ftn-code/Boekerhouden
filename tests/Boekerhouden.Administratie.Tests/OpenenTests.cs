@@ -99,6 +99,41 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
     }
 
     [Fact]
+    public async Task Een_loonjournaal_dat_niet_te_lezen_is_houdt_de_volgende_niet_tegen()
+    {
+        // Januari heeft alleen het woord loonjournaal (geen journaal): de fout blijft staan, en februari opent meteen
+        // (niet pas na nog eens openen van het memoriaal). Maart wacht tot februari bewaard is.
+        var overdracht = new Bestandoverdracht();
+        var doel = Overalinlezen.Memoriaaldoel(Guid.NewGuid());
+        overdracht.Geef(doel, "januari.pdf", [1]);
+        overdracht.Geef(doel, "februari.pdf", [2]);
+        overdracht.Geef(doel, "maart.pdf", [3]);
+        string? open = null;
+        var gelezen = new List<string>();
+        var fouten = await MemoriaalPagina.LeesTotEenOpen(
+            () => open is null ? overdracht.Neem(doel) : null,
+            (inhoud, naam) =>
+            {
+                gelezen.Add(naam);
+                if (inhoud[0] == 1)
+                {
+                    return Task.FromResult<IReadOnlyList<string>?>([$"In {naam} is geen loonjournaal gevonden."]);
+                }
+
+                open = naam;
+                return Task.FromResult<IReadOnlyList<string>?>(null);
+            });
+
+        Assert.Equal(["januari.pdf", "februari.pdf"], gelezen);
+        Assert.Equal("februari.pdf", open);
+        Assert.Equal(["In januari.pdf is geen loonjournaal gevonden."], fouten);
+        Assert.Equal(1, overdracht.Aantal(doel));
+
+        // Niets te lezen: geen fouten (wat er stond, blijft staan).
+        Assert.Empty(await MemoriaalPagina.LeesTotEenOpen(() => null, (_, _) => throw new InvalidOperationException("Niets te lezen.")));
+    }
+
+    [Fact]
     public async Task Elke_pagina_binnen_een_administratie_heeft_een_veld_voor_bestanden_uit_windows()
     {
         var wie = await app.Beheerder();
