@@ -19,7 +19,7 @@ scripts/ui/herstart.sh && node scripts/ui/consistentie.js /tmp/afdruk.xaf /tmp/c
 scripts/ui/herstart.sh && node scripts/ui/rgskeuze.js /tmp/rgs werkboek.xlsx   # RGS-werkboek inlezen, RGS-code en margegroep zoeken en kiezen op het rekeningschema
 scripts/ui/herstart.sh && node scripts/ui/zoekkeuze.js /tmp/relaties   # 100 leveranciers en 200 klanten: zoeken in de keuzelijst van leverancier of klant
 scripts/ui/herstart.sh && node scripts/ui/openposten-volume.js /tmp/volume   # 1500 openstaande posten: venster bij het afletteren en de lijst, met tijdsgrenzen (AANTAL=...)
-scripts/ui/herstart.sh && node scripts/ui/inslepen.js /tmp/inslepen   # voortgang bij het inlezen (rechtsonder): inkoop, verkoop en overal; vereist reportlab
+scripts/ui/herstart.sh && node scripts/ui/inslepen.js /tmp/inslepen   # voortgang bij het inlezen (rechtsonder): inkoop, verkoop en overal, doorwerken tijdens het inlezen, 300 bestanden tegelijk; vereist reportlab
 scripts/ui/herstart.sh && node scripts/ui/verschuivingen.js /tmp/afdruk.xaf /tmp/verschuivingen   # verspringen bij laden, 1024 tot 2560 breed, zoom, smalle zijbalk, ruim, live kleiner/groter: niets buiten beeld of over elkaar
 ```
 

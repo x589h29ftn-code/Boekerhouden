@@ -2,7 +2,9 @@
 // vereist reportlab) en bestanden uit tests/Fictief. Gebruik: scripts/ui/herstart.sh && node scripts/ui/inslepen.js <map>
 // (THEMA=donker ervoor voor de donkere weergave). Sleept elf bestanden op Inkoop (waaronder een dubbele en een lege),
 // een verkoopfactuur op Verkoop en twee bestanden op het overzicht, controleert telkens de kaart en bewaart
-// schermafbeeldingen: <map>/inslepen-*.png.
+// schermafbeeldingen: <map>/inslepen-*.png. Daarna doorwerken tijdens het inlezen (een factuur op de kaart openen, naar
+// Verkoop en daar nog een bestand slepen: de ronde leest door, op dezelfde kaart) en 300 bestanden met lange namen
+// tegelijk op het overzicht (de eerste 250 meteen, de rest daarna vanzelf).
 const { chromium } = require('playwright');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -59,7 +61,8 @@ function totp(sleutel) {
   const legenda = (await kaart.locator('.iv-legenda').textContent()).replace(/\s+/g, ' ').trim();
   verwacht(/1 al ingelezen/.test(legenda) && /1 niet ingelezen/.test(legenda), `legenda: ${legenda}`);
   verwacht(await kaart.locator('.iv-bestanden li').count() === 11, 'niet elf bestanden in de kaart');
-  verwacht((await kaart.locator('li', { hasText: 'leeg.pdf' }).textContent()).includes('niet ingelezen'), 'leeg.pdf niet als niet ingelezen');
+  const leeg = (await kaart.locator('li', { hasText: 'leeg.pdf' }).textContent()).replace(/\s+/g, ' ');
+  verwacht(leeg.includes('is leeg'), `leeg.pdf niet als leeg gemeld: ${leeg}`);
   verwacht((await kaart.locator('li', { hasText: 'belnet-kopie.xml' }).textContent()).includes('al ingelezen'), 'de kopie niet als al ingelezen');
   verwacht(await kaart.locator('.iv-segment').count() >= 2, 'de ring heeft geen segmenten');
   await page.screenshot({ path: `${uit}/inslepen-inkoop-na.png` });
@@ -99,6 +102,55 @@ function totp(sleutel) {
   await page.waitForSelector('text=hoogstens 20 bestanden tegelijk', { timeout: 60000 });
   verwacht(await page.locator('#afschriften').isEnabled(), 'de bankpagina blijft op bezig staan');
   await page.screenshot({ path: `${uit}/inslepen-bank-te-veel.png` });
+
+  // Doorwerken tijdens het inlezen: een factuur op de kaart openen, naar Verkoop en daar nog een bestand slepen. De
+  // ronde leest door (niet uit het veld van de pagina, dat is weg) en wat erbij kwam, komt op dezelfde kaart, daarna.
+  await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1500);
+  const pdfs = fs.readdirSync(facturen).filter(f => f.startsWith('factuur-'));
+  await page.setInputFiles('#bestanden', Array.from({ length: 60 }, (_, i) => ({
+    name: `doorlezen-${String(i + 1).padStart(2, '0')}-${pdfs[i % pdfs.length]}`, mimeType: 'application/pdf',
+    buffer: Buffer.concat([fs.readFileSync(path.join(facturen, pdfs[i % pdfs.length])), Buffer.from(`\n% kopie ${i + 1}\n`)]),
+  })));
+  const afgerond = () => kaart.evaluate(k => k.classList.contains('afgerond'));
+  const eerste = kaart.locator('.iv-bestanden li a').first();
+  await eerste.waitFor({ timeout: 60000 });
+  verwacht(!(await afgerond()), 'de ronde was al klaar voor het openen van een factuur (niets gecontroleerd)');
+  await eerste.click();
+  await page.waitForURL(/\/inkoop\/[0-9a-f-]+$/); await page.waitForTimeout(500);
+  await page.evaluate(u => Blazor.navigateTo(u), `/a/${id}/verkoop`);
+  await page.waitForURL(/\/verkoop$/); await page.waitForTimeout(1000);
+  verwacht(!(await afgerond()), 'de ronde was al klaar voor het tweede keer slepen (niets gecontroleerd)');
+  await page.setInputFiles('#verkoopbestanden', [{ name: 'verkoop-erbij.xml', mimeType: 'application/xml',
+    buffer: Buffer.concat([fs.readFileSync(path.join(fictief, 'verkoop-ander-pakket.xml')), Buffer.from('\n<!-- erbij -->\n')]) }]);
+  await page.waitForFunction(() => /van 61$/.test(document.querySelector('section.inleesvoortgang .iv-titel strong')?.textContent || ''), null, { timeout: 10000 })
+    .catch(() => fouten.push('het tweede keer slepen kwam niet op dezelfde kaart'));
+  await page.screenshot({ path: `${uit}/inslepen-doorlezen-tijdens.png` });
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 240000 });
+  await page.waitForTimeout(500);
+  verwacht(await titel() === '61 documenten binnen', `titel na doorwerken: ${await titel()}`);
+  const doorgelezen = (await kaart.locator('.iv-bestanden').textContent()).replace(/\s+/g, ' ');
+  verwacht(!/afgebroken|kon niet worden gelezen/.test(doorgelezen), `de ronde brak af bij het navigeren: ${doorgelezen.slice(0, 300)}`);
+  verwacht((await kaart.locator('.iv-bestanden li').last().textContent()).includes('verkoop-erbij.xml'), 'het tweede keer slepen staat niet achteraan');
+  verwacht(/\/verkoop$/.test(page.url()), `de pagina ging na het inlezen ergens anders heen: ${page.url()}`);
+  await page.screenshot({ path: `${uit}/inslepen-doorlezen-na.png` });
+
+  // 300 bestanden met lange namen tegelijk (zoveel namen gingen op een werkplek niet in één bericht naar de server): de
+  // eerste 250 meteen, de rest wacht (melding linksonder) en volgt vanzelf.
+  await page.goto(`${basis}/a/${id}`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#overal-inlezen', Array.from({ length: 300 }, (_, i) => ({
+    name: `${'lange-naam-'.repeat(18)}${String(i + 1).padStart(3, '0')}.pdf`, mimeType: 'application/pdf', buffer: Buffer.alloc(0),
+  })));
+  await page.waitForFunction(() => /van 250$/.test(document.querySelector('section.inleesvoortgang .iv-titel strong')?.textContent || ''), null, { timeout: 30000 })
+    .catch(() => fouten.push('geen ronde van 250 na 300 bestanden'));
+  await page.locator('.melding-kort', { hasText: '50 bestanden wachten' }).waitFor({ timeout: 5000 })
+    .catch(async () => fouten.push(`geen melding dat er 50 wachten: ${(await page.locator('.melding-kort').allInnerTexts()).join(' ')}`));
+  await page.screenshot({ path: `${uit}/inslepen-300-tijdens.png` });
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond .iv-titel strong')?.textContent === '50 documenten binnen', null, { timeout: 240000 })
+    .catch(async () => fouten.push(`de laatste 50 van de 300 kwamen niet: ${await titel().catch(() => 'geen kaart')}`));
+  verwacht(await page.locator('.melding-kort').count() === 0, 'de melding over wachtende bestanden bleef staan');
+  const laatste = (await kaart.locator('.iv-bestanden').textContent().catch(() => '')).replace(/\s+/g, ' ');
+  verwacht(/is leeg/.test(laatste) && !/kon niet worden gelezen/.test(laatste), `lege bestanden niet als leeg gemeld: ${laatste.slice(0, 300)}`);
+  await page.screenshot({ path: `${uit}/inslepen-300-na.png` });
 
   for (const f of fouten) console.log('FOUT', f);
   console.log(fouten.length === 0 ? 'Alles in orde.' : `${fouten.length} fout(en).`);
