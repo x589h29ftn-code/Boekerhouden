@@ -198,7 +198,11 @@
                 _ = InvokeAsync(StateHasChanged);
             }
         });
-        opnieuw = await Inkoop.VerwerkOpnieuw(geopend!.Wie, Id, voortgang);
+
+        // Alle facturen opnieuw herkennen (en misschien boeken): buiten de draad van het venster, anders bleef de
+        // Windows-app daarop hangen en kwam de stand niet in beeld.
+        var (wie, administratie) = (geopend!.Wie, Id);
+        opnieuw = await Task.Run(() => Inkoop.VerwerkOpnieuw(wie, administratie, voortgang));
         (bezig, stand) = (false, null);
         await Laad();
     }

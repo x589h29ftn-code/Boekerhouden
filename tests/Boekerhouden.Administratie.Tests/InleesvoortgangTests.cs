@@ -368,6 +368,20 @@ public sealed class InleesvoortgangTests
     }
 
     [Fact]
+    public void Opnieuw_herkennen_loopt_niet_op_de_draad_van_het_venster()
+    {
+        // Alle facturen of mutaties in Te verwerken opnieuw herkennen (en boeken): in de Windows-app hing het venster
+        // daar anders op, en de stand ("bezig: 40 van 300") kwam pas na afloop in beeld.
+        var bron = Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "Components", "Pages");
+        var inkoop = File.ReadAllText(Path.Combine(bron, "InkoopPagina.razor"));
+        Assert.Contains("Task.Run(() => Inkoop.VerwerkOpnieuw(", inkoop, StringComparison.Ordinal);
+        Assert.DoesNotContain("await Inkoop.VerwerkOpnieuw(", inkoop, StringComparison.Ordinal);
+        var bank = File.ReadAllText(Path.Combine(bron, "BankPagina.razor"));
+        Assert.Contains("Task.Run(() => Bank.VerwerkOpnieuw(", bank, StringComparison.Ordinal);
+        Assert.DoesNotContain("await Bank.VerwerkOpnieuw(", bank, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Een_leeg_bestand_is_leeg_niet_onleesbaar()
     {
         // Een lege stroom uit de browser gaf een fout: dan meldde de kaart "kon niet worden gelezen" in plaats van "leeg".

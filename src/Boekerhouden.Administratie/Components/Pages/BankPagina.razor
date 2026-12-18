@@ -1296,9 +1296,19 @@
 
         bezig = true;
         gekozen = null;
-        opnieuw = await Bank.VerwerkOpnieuw(geopend!.Wie, Id);
+        opnieuw = await HerkenOpnieuw();
         bezig = false;
         await Laad();
+    }
+
+    /// <summary>
+    /// Alle mutaties in Te verwerken opnieuw herkennen en afletteren: buiten de draad van het venster (in de Windows-app
+    /// bleef het venster daar anders op hangen).
+    /// </summary>
+    private Task<Herverwerking> HerkenOpnieuw()
+    {
+        var (wie, administratie) = (geopend!.Wie, Id);
+        return Task.Run(() => Bank.VerwerkOpnieuw(wie, administratie));
     }
 
     private async Task Toon(Werklijst werklijst)
@@ -1610,7 +1620,7 @@
         if (uitkomst.IsGelukt)
         {
             bewerkRegel = null;
-            opnieuw = await Bank.VerwerkOpnieuw(geopend.Wie, Id);
+            opnieuw = await HerkenOpnieuw();
             gekozen = null;
             await Laad();
         }
