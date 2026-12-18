@@ -24,15 +24,25 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
 
     private readonly RapidOcr ocr;
 
+    private int opgeruimd;
+
     private PaddleOcr(RapidOcr ocr) => this.ocr = ocr;
 
     public bool LeestZacht => true;
 
+    /// <summary>Staan de modellen er (standaard in <c>models/v5</c> naast de app)? Zonder ze te laden.</summary>
+    public static bool ModellenAanwezig(string? map = null) => Paden(map).All(File.Exists);
+
+    private static string[] Paden(string? map)
+    {
+        map ??= Path.Combine(AppContext.BaseDirectory, "models", "v5");
+        return [.. Bestanden.Select(b => Path.Combine(map, b))];
+    }
+
     /// <summary>De motor als de modellen er zijn (standaard in <c>models/v5</c> naast de app), anders leeg.</summary>
     public static PaddleOcr? Zoek(string? map = null)
     {
-        map ??= Path.Combine(AppContext.BaseDirectory, "models", "v5");
-        var paden = Bestanden.Select(b => Path.Combine(map, b)).ToArray();
+        var paden = Paden(map);
         if (!paden.All(File.Exists))
         {
             return null;
@@ -106,9 +116,22 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
         return new OcrWoord(tekst.Trim(), links, boven, Math.Max(1, hoeken.Max(p => p.X) - links), Math.Max(1, hoeken.Max(p => p.Y) - boven), Math.Round(score * 100d, 1));
     }
 
+    /// <summary>
+    /// Een herkenning die nog loopt, mag eerst afmaken: het netwerk opruimen terwijl het rekent, laat het hele proces
+    /// vallen. Duurt dat te lang (bij het afsluiten), dan blijft het netwerk staan tot het proces stopt.
+    /// </summary>
     public void Dispose()
     {
-        ocr.Dispose();
+        if (Interlocked.Exchange(ref opgeruimd, 1) == 1)
+        {
+            return;
+        }
+
+        if (tegelijk.Wait(TimeSpan.FromSeconds(10)))
+        {
+            ocr.Dispose();
+        }
+
         tegelijk.Dispose();
     }
 }

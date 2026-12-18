@@ -121,6 +121,23 @@ public sealed class LokaleAppTests(ITestOutputHelper uitvoer) : IAsyncLifetime
         Assert.Contains(await diensten.GetRequiredService<AuditDienst>().Recent(), r => r.Actie == AuditActies.IbanGewijzigd && r.Gebruiker == "Piet Proef");
     }
 
+    [Fact]
+    public async Task De_tekstherkenning_laadt_pas_bij_de_eerste_scan()
+    {
+        // De diensten die hem gebruiken zijn er, maar de modellen zijn nog niet geladen (dat kost tijd en geheugen bij
+        // elke start, ook als er die dag geen scan komt).
+        Assert.True(PaddleOcr.ModellenAanwezig());
+        var eigen = Bouw();
+        _ = eigen.GetRequiredService<InkoopDienst>();
+        _ = eigen.GetRequiredService<StapelDienst>();
+        var motor = Assert.IsType<UitgesteldeOcr>(Assert.Single(eigen.GetServices<IOcrMotor>()));
+        Assert.False(motor.Geladen);
+
+        // De container ruimt hem op (een geregistreerde instantie zou blijven hangen).
+        await eigen.DisposeAsync();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => motor.LeesAsync([1]));
+    }
+
     private ServiceProvider Bouw()
     {
         var services = new ServiceCollection();

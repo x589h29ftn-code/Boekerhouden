@@ -110,4 +110,96 @@ public sealed class OcrTests
         Assert.Null(resultaat.Factuur);
         Assert.Contains("tekstherkenning (Tesseract)", resultaat.Melding, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Een_uitgestelde_motor_laadt_pas_bij_de_eerste_scan_en_dan_een_keer()
+    {
+        var geladen = 0;
+        var motor = new NepMotor(zacht: true);
+        using var uitgesteld = new UitgesteldeOcr(() =>
+        {
+            Interlocked.Increment(ref geladen);
+            Thread.Sleep(50);
+            return motor;
+        });
+        Assert.False(uitgesteld.Geladen);
+
+        // Tegelijk: toch één keer geladen.
+        var uitkomsten = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => uitgesteld.LeesAsync([1, 2, 3]))));
+
+        Assert.Equal((1, 8), (geladen, motor.Gelezen));
+        Assert.All(uitkomsten, u => Assert.Equal(7, u.Breedte));
+        Assert.True(uitgesteld.Geladen);
+        Assert.True(uitgesteld.LeestZacht);
+        Assert.Equal(1, geladen);
+    }
+
+    [Fact]
+    public async Task Een_uitgestelde_motor_neemt_de_eerste_die_er_is_en_ruimt_hem_op()
+    {
+        var tweede = new NepMotor(zacht: false);
+        var derde = 0;
+        var uitgesteld = new UitgesteldeOcr(() => null, () => tweede, () =>
+        {
+            derde++;
+            return new NepMotor(zacht: true);
+        });
+
+        // Welke motor het wordt, bepaalt of hij de zachte foto wil: dus die laadt al bij die vraag.
+        Assert.False(uitgesteld.LeestZacht);
+        await uitgesteld.LeesAsync([1]);
+        Assert.Equal((1, 0), (tweede.Gelezen, derde));
+
+        uitgesteld.Dispose();
+        uitgesteld.Dispose();
+        Assert.True(tweede.Opgeruimd);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => uitgesteld.LeesAsync([1]));
+    }
+
+    [Fact]
+    public async Task Zonder_motor_geeft_een_uitgestelde_motor_een_melding()
+    {
+        using var uitgesteld = new UitgesteldeOcr(() => null);
+
+        var fout = await Assert.ThrowsAsync<DocumentException>(() => uitgesteld.LeesAsync([1]));
+        Assert.Equal("De tekstherkenning (OCR) kon niet starten.", fout.Message);
+
+        // Als bij een scan die de motor niet kan lezen: de herkenning geeft de melding, de factuur blijft liggen.
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, ocr: new OcrLezer(uitgesteld)).HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
+        Assert.Equal((null, fout.Message), (resultaat.Factuur, resultaat.Melding));
+    }
+
+    [Fact]
+    public void Modellen_van_paddleocr_zoeken_zonder_ze_te_laden()
+    {
+        var leeg = Directory.CreateTempSubdirectory("geen-modellen").FullName;
+        try
+        {
+            Assert.False(PaddleOcr.ModellenAanwezig(leeg));
+            Assert.Null(PaddleOcr.Zoek(leeg));
+        }
+        finally
+        {
+            Directory.Delete(leeg);
+        }
+    }
+
+    private sealed class NepMotor(bool zacht) : IOcrMotor, IDisposable
+    {
+        private int gelezen;
+
+        public int Gelezen => gelezen;
+
+        public bool Opgeruimd { get; private set; }
+
+        public bool LeestZacht => zacht;
+
+        public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, CancellationToken annulering = default)
+        {
+            Interlocked.Increment(ref gelezen);
+            return Task.FromResult(new OcrUitkomst(7, 7, []));
+        }
+
+        public void Dispose() => Opgeruimd = true;
+    }
 }
