@@ -150,6 +150,26 @@ public sealed class PdfHerkenningTests
     }
 
     [Fact]
+    public async Task Een_al_gelezen_pdf_wordt_niet_nog_eens_gelezen()
+    {
+        var bytes = Webwinkelfactuur();
+        var gelezen = PdfTekst.Lees(bytes);
+
+        // Dezelfde woorden en regels als elk apart, ook bij meer pagina's (de regels per pagina op volgorde).
+        Assert.Equal(PdfTekst.Woorden(bytes), gelezen.Woorden);
+        Assert.Equal(PdfTekst.Lees(new MemoryStream(bytes)).Regels, gelezen.Regels);
+        var stapel = FictieveStapel.Pdf();
+        Assert.Equal(PdfTekst.Regels(PdfTekst.Woorden(stapel)), PdfTekst.Lees(stapel).Regels);
+        Assert.Equal(FictieveStapel.AantalPaginas, PdfTekst.Lees(stapel).Paginas);
+
+        // De herkenning neemt de gelezen PDF en leest de stroom (hier leeg) niet.
+        var zelf = await Factuurherkenning.Standaard(EigenGegevens.Geen).HerkenAsync(new MemoryStream(bytes), "factuur.pdf");
+        var al = await Factuurherkenning.Standaard(EigenGegevens.Geen, gelezen: gelezen).HerkenAsync(new MemoryStream("%PDF-"u8.ToArray()), "factuur.pdf");
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(zelf.Factuur), System.Text.Json.JsonSerializer.Serialize(al.Factuur));
+        Assert.Equal("TW-2026-0042", al.Factuur?.Factuurnummer);
+    }
+
+    [Fact]
     public async Task E_factuur_als_xml_bestand()
     {
         await using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fictief", "administratie", "belnet-2026-0411.xml"));

@@ -28,14 +28,15 @@ public sealed class UblHerkenner : IFactuurHerkenner
 /// Een PDF: eerst een ingesloten e-factuur (UBL als bijlage in de PDF), anders de tekstlaag met de tekstanalyse.
 /// Een PDF zonder tekst (een scan) levert niets op; die is voor de OCR-motor.
 /// </summary>
-public sealed class PdfFactuurHerkenner(EigenGegevens eigen) : IFactuurHerkenner
+/// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
+public sealed class PdfFactuurHerkenner(EigenGegevens eigen, PdfInhoud? gelezen = null) : IFactuurHerkenner
 {
     public bool Kan(string bestandsnaam, string? inhoudstype) =>
         Path.GetExtension(bestandsnaam).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || inhoudstype is "application/pdf";
 
     public Task<HerkendeFactuur?> HerkenAsync(Stream inhoud, string bestandsnaam, CancellationToken annulering = default)
     {
-        var pdf = PdfTekst.Lees(inhoud);
+        var pdf = gelezen ?? PdfTekst.Lees(inhoud);
         foreach (var bijlage in pdf.Bijlagen.Where(b => b.Naam.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
         {
             using var xml = new MemoryStream(bijlage.Inhoud);
@@ -65,8 +66,9 @@ public sealed record Herkenningsresultaat(HerkendeFactuur? Factuur, string? Meld
 /// </remarks>
 public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, EigenGegevens? eigen = null)
 {
-    public static Factuurherkenning Standaard(EigenGegevens eigen, IVirusscanner? virusscanner = null, OcrLezer? ocr = null) =>
-        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen)], virusscanner, ocr, eigen);
+    /// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
+    public static Factuurherkenning Standaard(EigenGegevens eigen, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, PdfInhoud? gelezen = null) =>
+        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen, gelezen)], virusscanner, ocr, eigen);
 
     public Task<Herkenningsresultaat> HerkenAsync(Stream inhoud, string bestandsnaam, string? inhoudstype = null, CancellationToken annulering = default) =>
         HerkenAsync(inhoud, bestandsnaam, inhoudstype, null, annulering);

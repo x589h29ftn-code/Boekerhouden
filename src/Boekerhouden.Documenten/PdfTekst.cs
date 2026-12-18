@@ -23,7 +23,8 @@ public sealed record Tekstwoord(int Pagina, string Tekst, double X0, double Y0, 
 }
 
 /// <summary>De tekst van een PDF als regels (per pagina van boven naar beneden), en de ingesloten bestanden.</summary>
-public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen)
+/// <param name="Woorden">Alle woorden met hun plek (zoals <see cref="PdfTekst.Woorden(byte[])"/>), waar de regels van komen.</param>
+public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden)
 {
     public string Tekst => string.Join('\n', Regels);
 
@@ -45,14 +46,25 @@ public static class PdfTekst
     public static PdfInhoud Lees(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Open(LeesBegrensd(stream), document =>
-        {
-            var regels = new List<string>();
-            foreach (var pagina in document.GetPages())
-            {
-                regels.AddRange(Regels(Woorden(pagina)));
-            }
+        return Lees(LeesBegrensd(stream));
+    }
 
+    /// <summary>
+    /// Als <see cref="Lees(Stream)"/>, uit de inhoud zelf. Met de woorden erbij, zodat wie de PDF eenmaal gelezen heeft
+    /// (bijv. om te zien wat het is) hem niet nog eens hoeft te lezen.
+    /// </summary>
+    public static PdfInhoud Lees(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        if (pdf.Length > MaximumBytes)
+        {
+            throw new DocumentException($"Het bestand is groter dan {MaximumBytes / 1024 / 1024} MB.");
+        }
+
+        return Open(pdf, document =>
+        {
+            // De regels per pagina, op volgorde: Regels groepeert de woorden zelf per pagina.
+            List<Tekstwoord> woorden = [.. document.GetPages().SelectMany(Woorden)];
             var bijlagen = new List<PdfBijlage>();
             if (document.Advanced.TryGetEmbeddedFiles(out var bestanden))
             {
@@ -61,7 +73,7 @@ public static class PdfTekst
                     .Select(b => new PdfBijlage(b.Name ?? b.FileSpecification ?? "bijlage", b.Memory.ToArray())));
             }
 
-            return new PdfInhoud(document.NumberOfPages, regels, bijlagen);
+            return new PdfInhoud(document.NumberOfPages, Regels(woorden), bijlagen, woorden);
         });
     }
 

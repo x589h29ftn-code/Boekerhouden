@@ -182,3 +182,59 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
         Assert.False(InleesDienst.IsPdf([]));
     }
 }
+
+/// <summary>Overal slepen met een virusscanner: een PDF wordt één keer gescand en gelezen, ook als hij bij inkoop of verkoop komt.</summary>
+public sealed class InleesDienstScanTests(StapelFixture app) : IClassFixture<StapelFixture>
+{
+    /// <summary>Een verzonnen PDF-factuur van één pagina.</summary>
+    private static byte[] Pdf(params string[] regels)
+    {
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var pagina = builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        var font = builder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        var y = 800.0;
+        foreach (var regel in regels)
+        {
+            pagina.AddText(regel, 10, new UglyToad.PdfPig.Core.PdfPoint(40, y), font);
+            y -= 30;
+        }
+
+        return builder.Build();
+    }
+
+    [Fact]
+    public async Task Een_pdf_wordt_een_keer_gescand_en_komt_herkend_in_de_juiste_werklijst()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Een Keer Scannen B.V.");
+        var inrichting = app.Dienst<InrichtingDienst>();
+        Assert.True((await inrichting.WijzigInstellingen(wie, id, await inrichting.Instellingen(wie, id) with { KvkNummer = "87654321" })).IsGelukt);
+        var inlezen = app.Dienst<InleesDienst>();
+
+        var voor = app.Scanner.Gescand;
+        var inkoop = await inlezen.Lees(wie, id, Pdf("Drukkerij Voorbeeld", "IBAN NL20INGB0001234567", "Factuurnummer: DV-12", "Factuurdatum: 01-03-2026",
+            "Subtotaal EUR 100,00", "BTW 21% EUR 21,00", "Totaal EUR 121,00"), "dv-12.pdf", "application/pdf");
+        Assert.Equal((Inleessoort.Inkoop, true, 1), (inkoop.Soort, inkoop.Gelukt, app.Scanner.Gescand - voor));
+        var herkend = (await app.Dienst<InkoopDienst>().Verwerking(wie, id, inkoop.Document!.Value))!.Herkend!;
+        Assert.Equal(("DV-12", 121m), (herkend.Factuurnummer, herkend.TotaalInclusief));
+
+        voor = app.Scanner.Gescand;
+        var verkoop = await inlezen.Lees(wie, id, Pdf("Een Keer Scannen B.V.", "KvK 87654321", "Factuur 2026-007", "Factuurdatum: 02-03-2026", "Klant B.V.",
+            "Totaal EUR 242,00"), "2026-007.pdf", "application/pdf");
+        Assert.Equal((Inleessoort.Verkoop, 1), (verkoop.Soort, app.Scanner.Gescand - voor));
+        Assert.NotNull(verkoop.Document);
+
+        // Een bestand dat niet schoon gescand is, wordt niet geopend: inkoop scant het zelf nog eens.
+        app.Scanner.NogGoed = 0;
+        try
+        {
+            voor = app.Scanner.Gescand;
+            var niet = await inlezen.Lees(wie, id, Pdf("Drukkerij Voorbeeld", "Factuurnummer: DV-13"), "dv-13.pdf", "application/pdf");
+            Assert.Equal((Inleessoort.Inkoop, false, 2), (niet.Soort, niet.Gelukt, app.Scanner.Gescand - voor));
+        }
+        finally
+        {
+            app.Scanner.NogGoed = null;
+        }
+    }
+}

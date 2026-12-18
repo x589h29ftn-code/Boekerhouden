@@ -337,7 +337,7 @@ public sealed class StapelDienst(
             }
             else
             {
-                var uitkomst = await verkoopimport.Lees(wie, administratie, new MemoryStream(delen[i]), naam, "application/pdf", bekend, annulering);
+                var uitkomst = await verkoopimport.Lees(wie, administratie, new MemoryStream(delen[i]), naam, "application/pdf", bekend, annulering: annulering);
                 (geboekt, dubbel, mislukt) = (geboekt + (uitkomst.Geboekt ? 1 : 0), dubbel + (uitkomst.Dubbel ? 1 : 0), mislukt + (uitkomst.Id is null ? 1 : 0));
                 if (uitkomst.Id is null || uitkomst.Dubbel)
                 {

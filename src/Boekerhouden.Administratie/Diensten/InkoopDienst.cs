@@ -164,9 +164,13 @@ public sealed class InkoopDienst(
     /// wordt het niet bewaard. Daarna herkennen en, als dat veilig kan, meteen boeken.
     /// </summary>
     /// <param name="banktransactie">De bankmutatie waarbij de gebruiker de factuur uploadt: na het boeken worden ze gekoppeld.</param>
+    /// <param name="gelezen">
+    /// De PDF zoals hij al gelezen is (overal inlezen): van precies deze inhoud, en alleen na een schone virusscan (of
+    /// zonder scanner). Dan wordt hij niet nog eens gescand en gelezen.
+    /// </param>
     public async Task<Inleesuitkomst> Lees(
         Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, Guid? banktransactie = null,
-        IReadOnlyList<Tekstwoord>? bekendeTekst = null, CancellationToken annulering = default)
+        IReadOnlyList<Tekstwoord>? bekendeTekst = null, PdfInhoud? gelezen = null, CancellationToken annulering = default)
     {
         ArgumentNullException.ThrowIfNull(wie);
         ArgumentNullException.ThrowIfNull(inhoud);
@@ -215,7 +219,8 @@ public sealed class InkoopDienst(
             BanktransactieId = banktransactie,
         };
 
-        if (virusscanners.FirstOrDefault() is { } scanner)
+        // Een PDF die al gelezen is, is daarvoor al schoon gescand (besluit B3).
+        if (gelezen is null && virusscanners.FirstOrDefault() is { } scanner)
         {
             var scan = await scanner.ScanAsync(new MemoryStream(bytes), annulering);
             if (scan.Uitslag == Scanuitslag.Besmet)
@@ -237,7 +242,7 @@ public sealed class InkoopDienst(
         var gegevens = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie, annulering);
         var eigen = new EigenGegevens(gegevens.Ibans, gegevens.BtwNummer is null ? [] : [gegevens.BtwNummer], [gegevens.Naam]);
         var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
-        var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
+        var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
 
         // Een foto wordt bewaard als PDF (de foto als pagina), zodat de viewer en het aanwijzen werken.
         string? tekstlaag = null;
@@ -253,7 +258,10 @@ public sealed class InkoopDienst(
         var context = await Context(db, administratie);
         if (herkenning.Factuur is { } eerst)
         {
-            herkenning = herkenning with { Factuur = (await PasZoektemplateToe(db, eerst, Woorden(bytes, tekstlaag), context.Relaties)).Factuur };
+            // Een PDF die al gelezen is, niet nog eens.
+            Task<IReadOnlyList<Tekstwoord>?> WoordenVanDocument() =>
+                Task.FromResult(tekstlaag is null && gelezen is not null ? gelezen.Woorden : Woorden(bytes, tekstlaag));
+            herkenning = herkenning with { Factuur = (await PasZoektemplateToe(db, eerst, WoordenVanDocument, context.Relaties)).Factuur };
         }
 
         document.Herkend = herkenning.Factuur is null ? null : JsonSerializer.Serialize(herkenning.Factuur, Json);
@@ -310,7 +318,7 @@ public sealed class InkoopDienst(
             }
 
             bekeken++;
-            (herkend, _) = await PasZoektemplateToe(db, herkend, await Woorden(db, document.Id), context.Relaties);
+            (herkend, _) = await PasZoektemplateToe(db, herkend, () => Woorden(db, document.Id), context.Relaties);
             document.Herkend = JsonSerializer.Serialize(herkend, Json);
             var voorstel = await Voorstel(db, herkend, context);
             if (voorstel.Automatisch)
@@ -392,7 +400,7 @@ public sealed class InkoopDienst(
         if (herkend is not null && d.Status == Documentstatus.TeVerwerken)
         {
             // Een plek die na het inlezen is aangewezen, telt ook voor facturen die al klaarstaan.
-            (herkend, uitTemplate) = await PasZoektemplateToe(db, herkend, await Woorden(db, d.Id), context.Relaties);
+            (herkend, uitTemplate) = await PasZoektemplateToe(db, herkend, () => Woorden(db, d.Id), context.Relaties);
         }
 
         var voorstel = herkend is null ? null : await Voorstel(db, herkend, context);
@@ -840,22 +848,23 @@ public sealed class InkoopDienst(
     /// De tekst op de plekken die de gebruiker eerder bij deze leverancier aanwees, vult aan wat de herkenning mist (of
     /// gaat voor, als de gebruiker de herkenning toen corrigeerde). Alleen bij een PDF van een herkende leverancier.
     /// </summary>
+    /// <param name="woorden">De woorden van het document; pas gelezen als er plekken zijn (een PDF lezen kost tijd).</param>
     private static async Task<(HerkendeFactuur Factuur, IReadOnlyList<Factuurveld> Ingevuld)> PasZoektemplateToe(
-        AdministratieDbContext db, HerkendeFactuur herkend, IReadOnlyList<Tekstwoord>? woorden, IReadOnlyList<Relatie> relaties)
+        AdministratieDbContext db, HerkendeFactuur herkend, Func<Task<IReadOnlyList<Tekstwoord>?>> woorden, IReadOnlyList<Relatie> relaties)
     {
-        if (woorden is not { Count: > 0 } || Leverancierherkenning.Zoek(herkend, relaties) is not { } leverancier)
+        if (Leverancierherkenning.Zoek(herkend, relaties) is not { } leverancier)
         {
             return (herkend, []);
         }
 
         var plekken = await db.Zoekplekken.AsNoTracking().Where(z => z.Relatie == leverancier.Relatie.Code).ToListAsync();
-        if (plekken.Count == 0)
+        if (plekken.Count == 0 || await woorden() is not { Count: > 0 } gelezen)
         {
             return (herkend, []);
         }
 
         // Een pagina die deze factuur niet heeft, levert geen tekst op (en dus niets in te vullen).
-        return Zoektemplate.Pas(herkend, plekken.Select(p => (p.NaarDomein(), string.Join(" ", PdfTekst.InGebied(woorden, p.Pagina, p.X0, p.Y0, p.X1, p.Y1)))));
+        return Zoektemplate.Pas(herkend, plekken.Select(p => (p.NaarDomein(), string.Join(" ", PdfTekst.InGebied(gelezen, p.Pagina, p.X0, p.Y0, p.X1, p.Y1)))));
     }
 
     /// <summary>

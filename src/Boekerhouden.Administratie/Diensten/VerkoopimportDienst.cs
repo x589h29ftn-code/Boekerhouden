@@ -36,11 +36,16 @@ public sealed class VerkoopimportDienst(
     IEnumerable<IOcrMotor> ocrMotoren)
 {
     public Task<Verkoopinleesuitkomst> Lees(Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, CancellationToken annulering = default) =>
-        Lees(wie, administratie, inhoud, bestandsnaam, inhoudstype, null, annulering);
+        Lees(wie, administratie, inhoud, bestandsnaam, inhoudstype, null, annulering: annulering);
 
     /// <param name="bekendeTekst">De woorden van een scan die al gelezen zijn (bij het splitsen van een stapel).</param>
+    /// <param name="gelezen">
+    /// De PDF zoals hij al gelezen is (overal inlezen): van precies deze inhoud, en alleen na een schone virusscan (of
+    /// zonder scanner). Dan wordt hij niet nog eens gescand en gelezen.
+    /// </param>
     public async Task<Verkoopinleesuitkomst> Lees(
-        Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, IReadOnlyList<Tekstwoord>? bekendeTekst, CancellationToken annulering = default)
+        Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, IReadOnlyList<Tekstwoord>? bekendeTekst,
+        PdfInhoud? gelezen = null, CancellationToken annulering = default)
     {
         ArgumentNullException.ThrowIfNull(inhoud);
         var naam = Path.GetFileName(bestandsnaam);
@@ -76,7 +81,8 @@ public sealed class VerkoopimportDienst(
                 return new(eerder.VerkoopdocumentId, false, $"Dubbele factuur: {naam} is al eerder ingelezen.", Dubbel: true);
             }
 
-            if (virusscanners.FirstOrDefault() is { } scanner)
+            // Een PDF die al gelezen is, is daarvoor al schoon gescand (besluit B3).
+            if (gelezen is null && virusscanners.FirstOrDefault() is { } scanner)
             {
                 var scan = await scanner.ScanAsync(new MemoryStream(bytes), annulering);
                 if (scan.Uitslag != Scanuitslag.Schoon)
@@ -95,7 +101,7 @@ public sealed class VerkoopimportDienst(
             var a = await db.Administraties.AsNoTracking().SingleAsync(x => x.Id == administratie, annulering);
             var eigen = new EigenGegevens(a.Ibans, a.BtwNummer is null ? [] : [a.BtwNummer], [a.Naam]);
             var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
-            var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
+            var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
             var herkend = ZonderEigenKvk(herkenning.Factuur ?? new HerkendeFactuur(Herkenningsbron.Tekst), a.KvkNummer);
 
             var context = await verkoop.Context(wie, administratie);

@@ -33,11 +33,17 @@ public sealed class StapelFixture : AdministratieFixture
     /// <summary>Een virusscanner die op commando onbereikbaar is vanaf het n-de bestand.</summary>
     public sealed class NepScanner : IVirusscanner
     {
+        private int gescand;
+
         /// <summary>Zoveel bestanden gaan nog goed; daarna is de scanner onbereikbaar. Leeg = altijd bereikbaar.</summary>
         public int? NogGoed { get; set; }
 
+        /// <summary>Hoeveel keer er een bestand gescand is.</summary>
+        public int Gescand => gescand;
+
         public Task<Scanresultaat> ScanAsync(Stream inhoud, CancellationToken annulering = default)
         {
+            Interlocked.Increment(ref gescand);
             if (NogGoed is { } n)
             {
                 NogGoed = n - 1;

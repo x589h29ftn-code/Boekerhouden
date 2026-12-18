@@ -71,7 +71,25 @@ public sealed class InleesDienst(
             return new(naam, Inleessoort.Inkoop, false, $"{naam}: {Auditfilemelding}");
         }
 
-        var soort = Herken(naam, inhoud, eigen, await MagOpenen(inhoud, naam, annulering) ? PdfTekst.Woorden : null);
+        // Een PDF wordt hier één keer gelezen (na de scan); inkoop en verkoop krijgen hem zo mee en lezen of scannen hem
+        // niet nog eens.
+        PdfInhoud? pdf = null;
+        IReadOnlyList<Tekstwoord> LeesPdf(byte[] bytes)
+        {
+            try
+            {
+                pdf = PdfTekst.Lees(bytes);
+                return pdf.Woorden;
+            }
+            catch (DocumentException)
+            {
+                // Bijv. een kapotte bijlage: dan alleen de woorden om te zien wat het is; inkoop of verkoop leest hem dan
+                // zelf (en meldt wat er mis is).
+                return PdfTekst.Woorden(bytes);
+            }
+        }
+
+        var soort = Herken(naam, inhoud, eigen, await MagOpenen(inhoud, naam, annulering) ? LeesPdf : null);
         switch (soort)
         {
             case Inleessoort.Bank:
@@ -86,12 +104,12 @@ public sealed class InleesDienst(
                     ? new(naam, soort, false, $"{naam}: de mutaties zijn al eerder ingelezen.", Dubbel: true)
                     : new(naam, soort, true, Afschriftmelding(naam, l), Geboekt: l.Nieuw > 0 && l.Automatisch == l.Nieuw);
             case Inleessoort.Verkoop:
-                var v = await verkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, annulering);
+                var v = await verkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, null, pdf, annulering);
                 return new(naam, soort, v.Id is not null && !v.Dubbel, v.Melding, Geboekt: v.Geboekt, Dubbel: v.Dubbel, Document: v.Id);
             case Inleessoort.Loonjournaal:
                 return new(naam, soort, true, "loonjournaal: de rekeningen koppelen in het memoriaal");
             default:
-                var i = await inkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, annulering: annulering);
+                var i = await inkoop.Lees(wie, administratie, new MemoryStream(inhoud), naam, inhoudstype, gelezen: pdf, annulering: annulering);
                 return new(naam, Inleessoort.Inkoop, i.DocumentId is not null && i.Status != Documentstatus.Quarantaine && !i.Dubbel, i.Melding, i.NietHerkend,
                     i.IsGeboekt && !i.Dubbel, i.Dubbel, i.DocumentId);
         }
