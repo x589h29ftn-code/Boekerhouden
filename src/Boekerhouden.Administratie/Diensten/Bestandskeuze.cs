@@ -24,6 +24,13 @@ public sealed class Bestandskeuze(IReadOnlyList<IBrowserFile> bestanden, IJSObje
             return null;
         }
 
+        // Een leeg bestand (bijv. een mislukte download): niets te lezen, de dienst meldt dat het leeg is. Een lege
+        // stroom uit de browser gaf een fout, en dan heette het "kon niet worden gelezen".
+        if (bestand.Size == 0)
+        {
+            return [];
+        }
+
         try
         {
             using var geheugen = new MemoryStream();

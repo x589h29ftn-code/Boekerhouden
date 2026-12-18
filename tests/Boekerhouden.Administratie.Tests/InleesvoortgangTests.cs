@@ -328,6 +328,18 @@ public sealed class InleesvoortgangTests
         Assert.Contains("Task.Run(() => Loonjournaal.Lees(", File.ReadAllText(Path.Combine(bron, "MemoriaalPagina.razor")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Een_leeg_bestand_is_leeg_niet_onleesbaar()
+    {
+        // Een lege stroom uit de browser gaf een fout: dan meldde de kaart "kon niet worden gelezen" in plaats van "leeg".
+        await using var keuze = new Bestandskeuze([new Bestand("leeg.pdf"), new Bestand("factuur.pdf", 10)], new Browserbestanden());
+        var leeg = await keuze.Lees(0, 100);
+        Assert.NotNull(leeg);
+        Assert.Empty(leeg);
+        Assert.Null(await keuze.Lees(1, 100));
+        Assert.Null(await keuze.Lees(1, 5));
+    }
+
     private static string Repository()
     {
         var map = new DirectoryInfo(AppContext.BaseDirectory);
@@ -359,6 +371,18 @@ public sealed class InleesvoortgangTests
         public Task<byte[]?> Lees(int index, long maximum) => Fout(index) is { } fout
             ? Task.FromException<byte[]?>(fout)
             : Task.FromResult(Bestanden[index].Size > maximum ? null : bestanden[index].Inhoud);
+    }
+
+    /// <summary>De bestanden die de browser vasthield; lezen lukt hier niet (zoals een lege stroom of een weggehaald bestand).</summary>
+    private sealed class Browserbestanden : IJSObjectReference
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            identifier == "los" ? ValueTask.FromResult(default(TValue)!) : ValueTask.FromException<TValue>(new JSException("Niet te lezen."));
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>Eén draad met een berichtenlus, zoals het venster van de Windows-app (de dispatcher van de schermen).</summary>
