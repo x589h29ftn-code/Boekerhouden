@@ -478,12 +478,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return null;
         }
 
-        // SQLite telt geen decimals op: eerst ophalen, dan optellen.
         var eindeJaar = new DateOnly(t.Datum.Year, 12, 31);
-        var grootboek = (await (from r in db.GeldendeRegels
-                                join b in db.Boekingen on r.BoekingId equals b.Id
-                                where r.Rekeningnummer == rekening && b.Datum <= eindeJaar
-                                select r.Bedrag).ToListAsync()).Sum();
+        var grootboek = await db.GeldendeRegelsVan(b => b.Datum <= eindeJaar).Where(r => r.Rekeningnummer == rekening).SumAsync(r => r.Bedrag);
         // Mutaties die bij het inlezen al bekend waren, staan niet bij dit afschrift. Ontbreken er vooraan (een bestand
         // dat overlapt met het vorige), dan terugrekenen vanaf het eindsaldo; anders vooruit vanaf het beginsaldo.
         var mutaties = await db.Banktransacties.AsNoTracking().Where(x => x.AfschriftId == t.AfschriftId).Select(x => new { x.Volgorde, x.Bedrag }).ToListAsync();
@@ -812,7 +808,6 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
                select new { p.Id, b.Omschrijving })
             .ToDictionaryAsync(x => x.Id, x => x.Omschrijving ?? "");
 
-    /// <summary>Het saldo van de vraagposten (wat bij afletteren niet op een factuur paste), met het rekeningnummer.</summary>
     /// <summary>
     /// Per bankdagboek: de datum en het eindsaldo van het laatste ingelezen afschrift, hoeveel mutaties er nog te
     /// verwerken zijn, en de aansluiting met het grootboek: de beginstand (het grootboek vóór het eerste afschrift van
@@ -825,12 +820,6 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         var afschriften = await db.Afschriften.AsNoTracking().Where(a => a.Einddatum != null).ToListAsync();
         var open = (await db.Banktransacties.AsNoTracking().Where(t => t.Status == Banktransactiestatus.TeVerwerken).Select(t => t.Dagboek).ToListAsync())
             .CountBy(d => d).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
-        var rekeningen = dagboeken.Select(d => d.Rekeningnummer).OfType<string>().ToList();
-        // Optellen in het geheugen: SQLite telt geen decimals op.
-        var regels = await (from r in db.GeldendeRegels
-                            join b in db.Geldend on r.BoekingId equals b.Id
-                            where rekeningen.Contains(r.Rekeningnummer)
-                            select new { r.Rekeningnummer, b.Datum, b.Dagboek, r.Bedrag }).ToListAsync();
         var lijst = new List<Bankstand>();
         foreach (var d in dagboeken)
         {
@@ -839,8 +828,6 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             // Het eerste afschrift van het jaar van het laatste (op de einddatum: bij MT940 is de begindatum vaak de
             // laatste dag van het jaar ervoor).
             var eerste = laatste is null ? null : eigen.Where(a => a.Einddatum!.Value.Year == laatste.Einddatum!.Value.Year).OrderBy(a => a.Begindatum ?? a.Einddatum).FirstOrDefault();
-            decimal? Saldo(Func<DateOnly, string, bool> wanneer) =>
-                d.Rekeningnummer is { } rekening ? regels.Where(r => r.Rekeningnummer == rekening && wanneer(r.Datum, r.Dagboek)).Sum(r => r.Bedrag) : null;
 
             // De beginstand: het grootboek vóór de eerste mutatie van dat afschrift. De begindatum betekent niet bij elke
             // bank hetzelfde (MT940 :60F: en CAMT PRCD = het slot van de dag ervoor, CAMT OPBD = het begin van de dag),
@@ -853,11 +840,17 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
                 grens = eersteMutatie ?? eerste.Einddatum!.Value.AddDays(1);
             }
 
+            // Twee sommen in de database. Op de dag van de eerste mutatie telt wat niet uit de bank komt wel mee (de
+            // beginbalans op 1 januari).
+            var (rekening, code) = (d.Rekeningnummer, d.Code);
+            decimal? begin = rekening is not null && grens is { } g
+                ? await db.GeldendeRegelsVan(b => b.Datum < g || (b.Datum == g && b.Dagboek != code)).Where(r => r.Rekeningnummer == rekening).SumAsync(r => r.Bedrag)
+                : null;
+            decimal? eind = rekening is not null && laatste?.Einddatum is { } tot
+                ? await db.GeldendeRegelsVan(b => b.Datum <= tot).Where(r => r.Rekeningnummer == rekening).SumAsync(r => r.Bedrag)
+                : null;
             lijst.Add(new Bankstand(d.Code, d.Naam, d.Iban, laatste?.Einddatum, laatste?.Eindsaldo, open.GetValueOrDefault(d.Code), d.Rekeningnummer,
-                eerste?.Begindatum, eerste?.Beginsaldo,
-                // Op de dag van de eerste mutatie telt wat niet uit de bank komt wel mee (de beginbalans op 1 januari).
-                grens is { } g ? Saldo((x, dagboek) => x < g || (x == g && dagboek != d.Code)) : null,
-                laatste?.Einddatum is { } tot ? Saldo((x, _) => x <= tot) : null));
+                eerste?.Begindatum, eerste?.Beginsaldo, begin, eind));
         }
 
         return lijst;
@@ -1069,6 +1062,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return Uitkomst<string>.Met(code);
     }
 
+    /// <summary>Het saldo van de vraagposten (wat bij afletteren niet op een factuur paste), met het rekeningnummer.</summary>
     public async Task<(string? Rekening, decimal Saldo)> Vraagposten(Uitvoerder wie, Guid administratie)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
@@ -1078,8 +1072,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return (null, 0m);
         }
 
-        var bedragen = await db.GeldendeRegels.AsNoTracking().Where(r => r.Rekeningnummer == rekening.Nummer).Select(r => r.Bedrag).ToListAsync();
-        return (rekening.Nummer, bedragen.Sum());
+        return (rekening.Nummer, await db.GeldendeRegels.Where(r => r.Rekeningnummer == rekening.Nummer).SumAsync(r => r.Bedrag));
     }
 
     /// <param name="context">Bij automatisch verwerken: het schema, de dagboeken en de btw-tabel die al geladen zijn.</param>

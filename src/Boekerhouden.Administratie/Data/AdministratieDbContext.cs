@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -63,6 +64,29 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
 
     /// <summary>De regels van de boekingen die gelden.</summary>
     public IQueryable<Boekingsregel> GeldendeRegels => Boekingsregels.Where(r => !Boekingen.Any(v => v.Vervangt == r.BoekingId));
+
+    /// <summary>
+    /// De geldende regels van de boekingen die aan <paramref name="boeking"/> voldoen, om op te tellen per rekening over
+    /// de hele historie tot een datum (een saldo). De voorwaarde staat in een EXISTS en niet in een join, zodat de
+    /// database begint bij de regels van de rekening en per regel de boeking opzoekt. Met een join kiest SQLite (zonder
+    /// statistieken) bij één rekening een plan dat voor elke boeking alle regels van die rekening doorloopt: 10.000
+    /// bankboekingen kostten zo 28 seconden. Voor een korte periode: <see cref="GeldendeRegelsInPeriode"/>.
+    /// </summary>
+    public IQueryable<Boekingsregel> GeldendeRegelsVan(Expression<Func<Boeking, bool>> boeking) =>
+        GeldendeRegels.Where(r => Boekingen.Where(boeking).Any(b => b.Id == r.BoekingId));
+
+    /// <summary>
+    /// De geldende regels van de boekingen van <paramref name="van"/> (of het begin) tot en met <paramref name="tot"/>,
+    /// om op te tellen per rekening over een korte periode, of over alle rekeningen tegelijk. De database maakt één keer
+    /// de lijst van de boekingen in de periode (IN) en toetst elke regel daaraan, in plaats van per regel de boeking op te
+    /// zoeken: in SQLite bij een kwartaal 5 in plaats van 19 ms, bij alle rekeningen 34 in plaats van 56 ms (10.000
+    /// boekingen); in PostgreSQL even snel.
+    /// </summary>
+    public IQueryable<Boekingsregel> GeldendeRegelsInPeriode(DateOnly? van, DateOnly tot)
+    {
+        var boekingen = van is { } begin ? Boekingen.Where(b => b.Datum >= begin && b.Datum <= tot) : Boekingen.Where(b => b.Datum <= tot);
+        return GeldendeRegels.Where(r => boekingen.Select(b => b.Id).Contains(r.BoekingId));
+    }
 
     public DbSet<Handelsrelatie> Relaties => Set<Handelsrelatie>();
 

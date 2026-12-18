@@ -70,10 +70,12 @@ public sealed class AansluitingDienst(Toegang toegang)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
         var (schema, dagboeken) = await GrootboekDienst.Inrichting(db);
-        // Optellen in het geheugen: SQLite telt geen decimals op.
+        // De saldi van de rekeningen met een functie (bank, debiteuren, crediteuren, btw, vraagposten); de database telt op.
         var nodig = schema.Alle.Where(r => r.Functie is not Rekeningfunctie.Geen).Select(r => r.Nummer).ToList();
-        var saldi = (await db.GeldendeRegels.AsNoTracking().Where(r => nodig.Contains(r.Rekeningnummer)).Select(r => new { r.Rekeningnummer, r.Bedrag }).ToListAsync())
-            .GroupBy(r => r.Rekeningnummer, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(r => r.Bedrag), StringComparer.Ordinal);
+        var saldi = await (from r in db.GeldendeRegels
+                           where nodig.Contains(r.Rekeningnummer)
+                           group r.Bedrag by r.Rekeningnummer into g
+                           select new { Rekening = g.Key, Saldo = g.Sum() }).ToDictionaryAsync(g => g.Rekening, g => g.Saldo, StringComparer.Ordinal);
         decimal Saldo(IEnumerable<Rekening> rekeningen) => rekeningen.Sum(r => saldi.GetValueOrDefault(r.Nummer));
         string? Nummers(IEnumerable<Rekening> rekeningen) => string.Join(", ", rekeningen.Select(r => r.Nummer)) is { Length: > 0 } t ? t : null;
         var lijst = new List<Aansluiting>();
@@ -90,19 +92,20 @@ public sealed class AansluitingDienst(Toegang toegang)
             }
 
             var tot = laatste.Einddatum!.Value;
-            var grootboek = await (from r in db.GeldendeRegels
-                                   join b in db.Geldend on r.BoekingId equals b.Id
-                                   where r.Rekeningnummer == rekening && b.Datum <= tot
-                                   select r.Bedrag).ToListAsync();
+            var grootboek = await db.GeldendeRegelsVan(b => b.Datum <= tot).Where(r => r.Rekeningnummer == rekening).SumAsync(r => r.Bedrag);
             var open = await db.Banktransacties.AsNoTracking().CountAsync(t => t.Dagboek == dagboek.Code && t.Status == Banktransactiestatus.TeVerwerken && t.Datum <= tot);
             var verschillen = await Bankcontrole(db, dagboek.Code, rekening,
                 afschriften.Where(a => a.Dagboek == dagboek.Code).Min(a => a.Begindatum) ?? DateOnly.MinValue, tot);
             var toelichting = $"afschrift t/m {Weergave.Datum(tot)}" + (open > 0 ? $", {open} {(open == 1 ? "mutatie" : "mutaties")} te verwerken" : "")
                 + (verschillen.Count(v => v.Soort != Bankverschilsoort.ZonderMutatie) is > 0 and var mis ? $", {mis} {(mis == 1 ? "mutatie" : "mutaties")} niet in het bankdagboek" : "");
-            lijst.Add(new Aansluiting(Aansluitingsoort.Bank, dagboek.Naam, rekening, grootboek.Sum(), laatste.Eindsaldo, toelichting, dagboek.Code, verschillen));
+            lijst.Add(new Aansluiting(Aansluitingsoort.Bank, dagboek.Naam, rekening, grootboek, laatste.Eindsaldo, toelichting, dagboek.Code, verschillen));
         }
 
-        // Crediteuren en debiteuren op de openstaande posten (in de tekenconventie van het grootboek).
+        // Crediteuren en debiteuren op de openstaande posten (in de tekenconventie van het grootboek): per soort het aantal
+        // dat nog open staat en het totaal, opgeteld in de database.
+        var perSoort = await db.OpenstaandePosten.GroupBy(p => p.Soort)
+            .Select(g => new { Soort = g.Key, Open = g.Count(p => p.Openstaand != 0), Totaal = g.Sum(p => p.Openstaand) })
+            .ToDictionaryAsync(g => g.Soort);
         foreach (var (soort, functie, factuursoort, naam) in new[]
                  {
                      (Aansluitingsoort.Crediteuren, Rekeningfunctie.Crediteuren, Factuursoort.Inkoop, "Crediteuren"),
@@ -110,14 +113,14 @@ public sealed class AansluitingDienst(Toegang toegang)
                  })
         {
             var rekeningen = schema.MetFunctie(functie).ToList();
-            var posten = await db.OpenstaandePosten.AsNoTracking().Where(p => p.Soort == factuursoort).Select(p => p.Openstaand).ToListAsync();
-            if (rekeningen.Count == 0 && posten.Count == 0)
+            var posten = perSoort.GetValueOrDefault(factuursoort);
+            if (rekeningen.Count == 0 && posten is null)
             {
                 continue;
             }
 
-            var aantal = posten.Count(p => p != 0);
-            lijst.Add(new Aansluiting(soort, naam, Nummers(rekeningen), Saldo(rekeningen), posten.Sum(),
+            var aantal = posten?.Open ?? 0;
+            lijst.Add(new Aansluiting(soort, naam, Nummers(rekeningen), Saldo(rekeningen), posten?.Totaal ?? 0m,
                 $"{aantal} openstaande {(aantal == 1 ? "post" : "posten")}"));
         }
 
@@ -125,8 +128,8 @@ public sealed class AansluitingDienst(Toegang toegang)
         // cumulatieve afschrijving (na afschrijvingen en desinvesteringen).
         foreach (var r in await ActivaDienst.Aansluiting(db, schema))
         {
-            var bedragen = await db.GeldendeRegels.AsNoTracking().Where(x => x.Rekeningnummer == r.Rekening).Select(x => x.Bedrag).ToListAsync();
-            lijst.Add(new Aansluiting(Aansluitingsoort.Activa, r.Onderwerp, r.Rekening, bedragen.Sum(), r.Bron, r.Toelichting));
+            var saldo = await db.GeldendeRegels.Where(x => x.Rekeningnummer == r.Rekening).SumAsync(x => x.Bedrag);
+            lijst.Add(new Aansluiting(Aansluitingsoort.Activa, r.Onderwerp, r.Rekening, saldo, r.Bron, r.Toelichting));
         }
 
         if (schema.MetFunctie(Rekeningfunctie.Vraagposten).ToList() is { Count: > 0 } vraag)
@@ -156,33 +159,36 @@ public sealed class AansluitingDienst(Toegang toegang)
         var mutaties = await db.Banktransacties.AsNoTracking()
             .Where(t => t.Dagboek == dagboek && t.Status == Banktransactiestatus.Geboekt && t.Datum <= tot)
             .Select(t => new { t.Id, t.Datum, t.Bedrag, t.TegenNaam, t.Omschrijving, t.BoekingId }).ToListAsync();
-        var gekoppeld = mutaties.Where(m => m.BoekingId is not null).Select(m => m.BoekingId!.Value).Distinct().ToList();
-        // Op de bank: per geldende boeking het saldo van de bankregels (optellen in het geheugen; SQLite telt geen decimals op).
-        var opBank = (await (from r in db.GeldendeRegels
-                             join b in db.Boekingen on r.BoekingId equals b.Id
-                             where r.Rekeningnummer == rekening && (gekoppeld.Contains(b.Id) || (b.Datum > begin && b.Datum <= tot))
-                             select new { b.Id, b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving, r.Bedrag }).ToListAsync())
-            .GroupBy(r => r.Id).ToDictionary(g => g.Key, g => (g.First().Dagboek, g.First().Boekstuk, g.First().Datum, g.First().Omschrijving, Bedrag: g.Sum(r => r.Bedrag)));
-        var stukken = (await db.Boekingen.AsNoTracking().Where(b => gekoppeld.Contains(b.Id)).Select(b => new { b.Id, b.Dagboek, b.Boekstuk }).ToListAsync())
-            .ToDictionary(b => b.Id, b => $"{b.Dagboek} {b.Boekstuk}");
+        // Op de bank: per geldende boeking het saldo van de bankregels, opgeteld in de database (alleen de regels van de
+        // rekening, zonder join; zie GeldendeRegelsVan).
+        var opBank = await (from r in db.GeldendeRegels
+                            where r.Rekeningnummer == rekening
+                            group r.Bedrag by r.BoekingId into g
+                            select new { Boeking = g.Key, Bedrag = g.Sum() }).ToDictionaryAsync(b => b.Boeking, b => b.Bedrag);
 
-        var verschillen = new List<Bankverschil>();
-        foreach (var groep in mutaties.GroupBy(m => m.BoekingId))
+        var afwijkend = mutaties.GroupBy(m => m.BoekingId)
+            .Select(g => (Boeking: g.Key, Mutaties: g.ToList(), Gevonden: g.Key is { } id ? opBank.GetValueOrDefault(id) : 0m))
+            .Where(g => g.Gevonden != g.Mutaties.Sum(m => m.Bedrag))
+            .ToList();
+        var bijMutatie = mutaties.Select(m => m.BoekingId).OfType<Guid>().ToHashSet();
+        var zonder = opBank.Where(b => !bijMutatie.Contains(b.Key) && b.Value != 0).Select(b => b.Key);
+
+        // De gegevens van de boekingen alleen voor wat in de lijst komt (ook een vervallen versie: die staat niet op de bank).
+        var boekingen = new Dictionary<Guid, (string Dagboek, string Boekstuk, DateOnly Datum, string Omschrijving)>();
+        foreach (var deel in afwijkend.Select(g => g.Boeking).OfType<Guid>().Concat(zonder).Chunk(500))
         {
-            var gevonden = groep.Key is { } id && opBank.TryGetValue(id, out var b) ? b.Bedrag : 0m;
-            if (gevonden == groep.Sum(m => m.Bedrag))
+            foreach (var b in await db.Boekingen.AsNoTracking().Where(b => deel.Contains(b.Id)).Select(b => new { b.Id, b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving }).ToListAsync())
             {
-                continue;
+                boekingen[b.Id] = (b.Dagboek, b.Boekstuk, b.Datum, b.Omschrijving);
             }
-
-            var stuk = groep.Key is { } sleutel ? stukken.GetValueOrDefault(sleutel) : null;
-            verschillen.AddRange(groep.Select(m => new Bankverschil(gevonden == 0 ? Bankverschilsoort.NietInGrootboek : Bankverschilsoort.Afwijkend, m.Datum, m.Bedrag,
-                gevonden, Tekst(m.TegenNaam, m.Omschrijving), stuk, m.Id)));
         }
 
-        var bijMutatie = gekoppeld.ToHashSet();
-        verschillen.AddRange(opBank.Where(b => !bijMutatie.Contains(b.Key) && b.Value.Bedrag != 0)
-            .Select(b => new Bankverschil(Bankverschilsoort.ZonderMutatie, b.Value.Datum, b.Value.Bedrag, b.Value.Bedrag, b.Value.Omschrijving, $"{b.Value.Dagboek} {b.Value.Boekstuk}", null)));
+        var verschillen = afwijkend.SelectMany(g => g.Mutaties.Select(m => new Bankverschil(g.Gevonden == 0 ? Bankverschilsoort.NietInGrootboek : Bankverschilsoort.Afwijkend,
+            m.Datum, m.Bedrag, g.Gevonden, Tekst(m.TegenNaam, m.Omschrijving),
+            g.Boeking is { } id && boekingen.TryGetValue(id, out var b) ? $"{b.Dagboek} {b.Boekstuk}" : null, m.Id))).ToList();
+        // Boekingen op de bank zonder mutatie, na het begin van het eerste afschrift (de beginbalans valt daarvoor).
+        verschillen.AddRange(zonder.Select(id => (Bedrag: opBank[id], Boeking: boekingen[id])).Where(x => x.Boeking.Datum > begin && x.Boeking.Datum <= tot)
+            .Select(x => new Bankverschil(Bankverschilsoort.ZonderMutatie, x.Boeking.Datum, x.Bedrag, x.Bedrag, x.Boeking.Omschrijving, $"{x.Boeking.Dagboek} {x.Boeking.Boekstuk}", null)));
         return [.. verschillen.OrderBy(v => v.Datum).ThenBy(v => v.Bedrag)];
     }
 
