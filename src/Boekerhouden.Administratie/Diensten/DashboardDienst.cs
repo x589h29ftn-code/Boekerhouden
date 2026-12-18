@@ -344,14 +344,15 @@ public sealed class DashboardDienst(
         return dashboard;
     }
 
-    private static async Task<Dictionary<string, decimal>> Saldi(AdministratieDbContext db, IReadOnlyCollection<string> rekeningen, DateOnly? van, DateOnly tot)
-    {
-        var regels = await (from r in db.GeldendeRegels
-                            join b in db.Boekingen on r.BoekingId equals b.Id
-                            where rekeningen.Contains(r.Rekeningnummer) && b.Datum <= tot && (van == null || b.Datum >= van)
-                            select new { r.Rekeningnummer, r.Bedrag }).ToListAsync();
-        return regels.GroupBy(r => r.Rekeningnummer, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(r => r.Bedrag), StringComparer.Ordinal);
-    }
+    /// <summary>
+    /// Het saldo per rekening tot en met <paramref name="tot"/>, of over de periode vanaf <paramref name="van"/>, alleen
+    /// van rekeningen waarop geboekt is. De database telt op.
+    /// </summary>
+    private static async Task<Dictionary<string, decimal>> Saldi(AdministratieDbContext db, IReadOnlyCollection<string> rekeningen, DateOnly? van, DateOnly tot) =>
+        await (from r in van is null ? db.GeldendeRegelsVan(b => b.Datum <= tot) : db.GeldendeRegelsInPeriode(van, tot)
+               where rekeningen.Contains(r.Rekeningnummer)
+               group r.Bedrag by r.Rekeningnummer into g
+               select new { Rekening = g.Key, Saldo = g.Sum() }).ToDictionaryAsync(g => g.Rekening, g => g.Saldo, StringComparer.Ordinal);
 
     /// <summary>De bank- en kasdagboeken met hun rekening.</summary>
     private static List<Dagboek> Liquidedagboeken(IReadOnlyList<Dagboek> dagboeken) =>
@@ -426,25 +427,36 @@ public sealed class DashboardDienst(
         var rekeningen = Liquidedagboeken(dagboeken).Select(d => d.Rekeningnummer!)
             .Concat(schema.Alle.Where(r => r.Functie is Rekeningfunctie.Bank or Rekeningfunctie.Kas).Select(r => r.Nummer))
             .Distinct(StringComparer.Ordinal).ToList();
-        var regels = await (from r in db.GeldendeRegels
-                            join b in db.Boekingen on r.BoekingId equals b.Id
-                            where rekeningen.Contains(r.Rekeningnummer) && b.Datum <= vandaag
-                            select new { r.Rekeningnummer, b.Datum, r.Bedrag }).ToListAsync();
+        // De database telt op: per rekening alles vóór de eerste maand, en per rekening en maand de twaalf maanden zelf
+        // (tot en met vandaag). De standen aan het eind van elke maand lopen daaruit op. De maanden zoals in het
+        // maandoverzicht: vanuit de boekingen van de periode, voor alle rekeningen (een filter op één rekening laat SQLite
+        // anders bij elke boeking alle regels van die rekening doorlopen, zie GeldendeRegelsVan).
         var eerste = new DateOnly(vandaag.Year, vandaag.Month, 1).AddMonths(-11);
+        var stand = await Saldi(db, rekeningen, null, eerste.AddDays(-1));
+        var liquide = rekeningen.ToHashSet(StringComparer.Ordinal);
+        var perMaand = (await (from r in db.GeldendeRegels
+                               join b in db.Boekingen on r.BoekingId equals b.Id
+                               where b.Datum >= eerste && b.Datum <= vandaag
+                               group r.Bedrag by new { r.Rekeningnummer, b.Datum.Year, b.Datum.Month } into g
+                               select new { g.Key.Rekeningnummer, g.Key.Year, g.Key.Month, Saldo = g.Sum() }).ToListAsync())
+            .Where(m => liquide.Contains(m.Rekeningnummer))
+            .ToLookup(m => new DateOnly(m.Year, m.Month, 1));
         var namen = rekeningen.ToDictionary(r => r, r => schema.Zoek(r)?.Naam ?? r, StringComparer.Ordinal);
-        return
-        [
-            .. Enumerable.Range(0, 12).Select(i =>
+        var maanden = new List<Liquiditeitsmaand>();
+        for (var i = 0; i < 12; i++)
+        {
+            var maand = eerste.AddMonths(i);
+            foreach (var m in perMaand[maand])
             {
-                var maand = eerste.AddMonths(i);
-                var tot = i == 11 ? vandaag : maand.AddMonths(1).AddDays(-1);
-                var per = rekeningen
-                    .Where(r => regels.Any(x => x.Rekeningnummer == r && x.Datum <= tot))
-                    .Select(r => (Naam: namen[r], Saldo: regels.Where(x => x.Rekeningnummer == r && x.Datum <= tot).Sum(x => x.Bedrag)))
-                    .ToList();
-                return new Liquiditeitsmaand(maand, tot, per.Sum(r => r.Saldo), per);
-            }),
-        ];
+                stand[m.Rekeningnummer] = stand.GetValueOrDefault(m.Rekeningnummer) + m.Saldo;
+            }
+
+            // Een rekening telt mee zodra er tot en met deze maand op geboekt is (ook als het saldo 0 is).
+            var per = rekeningen.Where(stand.ContainsKey).Select(r => (Naam: namen[r], Saldo: stand[r])).ToList();
+            maanden.Add(new Liquiditeitsmaand(maand, i == 11 ? vandaag : maand.AddMonths(1).AddDays(-1), per.Sum(r => r.Saldo), per));
+        }
+
+        return maanden;
     }
 
     /// <summary>

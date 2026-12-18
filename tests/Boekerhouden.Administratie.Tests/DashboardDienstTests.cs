@@ -147,6 +147,53 @@ public sealed class DashboardDienstTests(VasteDagFixture app) : IClassFixture<Va
     }
 
     [Fact]
+    public async Task Bank_kas_liquiditeit_en_btw_tellen_alleen_de_geldende_versie_van_een_boeking_en_de_randen_van_de_periode()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Dashboard Geldend B.V.");
+        var grootboek = app.Dienst<GrootboekDienst>();
+        Journaalpost[] posten =
+        [
+            Memoriaal("2026-0001", new(2026, 1, 5), ("1100", 5000m), ("0500", -5000m)),
+            Memoriaal("2026-0002", new(2026, 3, 10), ("1000", 300m), ("8000", -300m)),
+            Memoriaal("2026-0003", new(2026, 4, 2), ("1100", 300m), ("1000", -300m)),
+            Memoriaal("2026-0004", new(2026, 6, 15), ("1000", 100m), ("8000", -100m)),
+            Memoriaal("2026-0005", new(2026, 9, 30), ("1300", 605m), ("8000", -500m), ("1510", -105m)),
+            Memoriaal("2026-0006", new(2026, 10, 1), ("1300", 1210m), ("8000", -1000m), ("1510", -210m)),
+            Memoriaal("2026-0007", new(2026, 10, 14), ("1300", 121m), ("8000", -100m), ("1510", -21m)),
+            Memoriaal("2026-0008", new(2026, 10, 20), ("1100", 1000m), ("8000", -1000m)),
+            Memoriaal("2026-0009", new(2026, 12, 31), ("1300", 60.50m), ("8000", -50m), ("1510", -10.50m)),
+        ];
+        foreach (var post in posten)
+        {
+            Assert.True((await grootboek.Boek(wie, id, post)).IsGelukt);
+        }
+
+        // Drie boekingen aangepast: alleen de nieuwe versie telt, in het verleden, de afgelopen en de lopende btw-periode.
+        Assert.True((await grootboek.PasAan(wie, id, "MEM", "2026-0004", Memoriaal("2026-0004", new(2026, 6, 15), ("1000", 50m), ("8000", -50m)))).IsGelukt);
+        Assert.True((await grootboek.PasAan(wie, id, "MEM", "2026-0005", Memoriaal("2026-0005", new(2026, 9, 30), ("1300", 726m), ("8000", -600m), ("1510", -126m)))).IsGelukt);
+        Assert.True((await grootboek.PasAan(wie, id, "MEM", "2026-0007", Memoriaal("2026-0007", new(2026, 10, 14), ("1300", 242m), ("8000", -200m), ("1510", -42m)))).IsGelukt);
+
+        var dienst = app.Dienst<DashboardDienst>();
+        var dashboard = await dienst.Laad(wie, id, Alles);
+
+        // Per vandaag (15 oktober): de bank zonder de boeking van 20 oktober, de kas met de aangepaste 50.
+        Assert.Equal([("1000", 50m), ("1100", 5300m)], dashboard.Liquide!.Select(l => (l.Rekening, l.Saldo)).OrderBy(l => l.Rekening, StringComparer.Ordinal));
+
+        // De kas telt mee vanaf maart (de eerste boeking), ook in april en mei met een saldo van 0.
+        var liquiditeit = dashboard.Liquiditeit!;
+        Assert.Equal([0m, 0m, 5000m, 5000m, 5300m, 5300m, 5300m, 5350m, 5350m, 5350m, 5350m, 5350m], liquiditeit.Select(m => m.Saldo));
+        Assert.Equal([0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2], liquiditeit.Select(m => m.PerRekening.Count));
+        Assert.Equal([("Bank", 5300m), ("Kas", 0m)], liquiditeit[5].PerRekening.OrderBy(r => r.Naam, StringComparer.Ordinal));
+
+        // Btw: t/m 30 september de aangepaste 126; het lopende kwartaal van 1 oktober tot en met 31 december 210 + 42 + 10,50.
+        var btw = dashboard.Btw!;
+        Assert.Equal(("3e kwartaal 2026", 126m, "4e kwartaal 2026", 262.50m), (btw.Afgelopen.Naam, btw.TeBetalen, btw.Lopend.Naam, btw.Lopende));
+        var perMaand = (await dienst.Laad(wie, id, [new Widgetkeuze(Widget.Btw, Widgetkeuze.Maand)])).Btw!;
+        Assert.Equal(("september 2026", 126m, 252m), (perMaand.Afgelopen.Naam, perMaand.TeBetalen, perMaand.Lopende));
+    }
+
+    [Fact]
     public async Task Brutomarge_per_margegroep_tegen_vorig_jaar_en_per_kwartaal()
     {
         var wie = await app.Beheerder();
