@@ -16,11 +16,28 @@ public sealed partial class UitstralingTests
             .SelectMany(f => IcoonNaam().Matches(File.ReadAllText(f)).Select(m => (Bestand: Path.GetFileName(f), Naam: m.Groups[1].Value)))
             .Concat(GroepsIcoon().Matches(File.ReadAllText(Path.Combine(src, "Boekerhouden.Administratie", "Components", "Gedeeld", "AdministratieKader.razor")))
                 .Select(m => (Bestand: "AdministratieKader.razor", Naam: m.Groups[1].Value)))
+            .Concat(Scripts().SelectMany(f => ScriptIcoon().Matches(File.ReadAllText(f)).Select(m => (Bestand: Path.GetFileName(f), Naam: m.Groups[1].Value))))
             .ToList();
 
         Assert.NotEmpty(gebruikt);
         Assert.Empty(gebruikt.Where(g => !iconen.Contains(g.Naam)).Select(g => $"{g.Bestand}: {g.Naam}"));
     }
+
+    /// <summary>Een knop die een script maakt, heeft tekst of een icoon uit iconen.svg, geen los teken (zoals − + ↔ ⟳).</summary>
+    [Fact]
+    public void Een_knop_in_een_script_heeft_geen_los_teken()
+    {
+        var los = Scripts()
+            .SelectMany(f => LosTekenInKnop().Matches(File.ReadAllText(f)).Select(m => $"{Path.GetFileName(f)}: {m.Value}"))
+            .ToList();
+
+        Assert.Empty(los);
+        Assert.Contains("icoon('arrow-clockwise')", File.ReadAllText(Scripts().Single(f => Path.GetFileName(f) == "factuurviewer.js")), StringComparison.Ordinal);
+    }
+
+    /// <summary>De eigen scripts van het administratiepakket (niet pdf.js in lib/).</summary>
+    private static IEnumerable<string> Scripts() =>
+        Directory.EnumerateFiles(Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "wwwroot"), "*.js", SearchOption.TopDirectoryOnly);
 
     private static string Repository()
     {
@@ -38,4 +55,11 @@ public sealed partial class UitstralingTests
 
     [GeneratedRegex("""=> "([a-z0-9-]+)",""")]
     private static partial Regex GroepsIcoon();
+
+    [GeneratedRegex(@"\bicoon\('([a-z0-9-]+)'\)")]
+    private static partial Regex ScriptIcoon();
+
+    // knop('-', ...) of maak('button', klasse, '+'): één teken dat geen letter of cijfer is.
+    [GeneratedRegex(@"\bknop\('[^\p{L}\p{N}\s']'|maak\('button',[^)]*,\s*'[^\p{L}\p{N}\s']'\)")]
+    private static partial Regex LosTekenInKnop();
 }

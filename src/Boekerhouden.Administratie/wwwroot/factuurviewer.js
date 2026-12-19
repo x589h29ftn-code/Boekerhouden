@@ -14,6 +14,18 @@ function maak(tag, klasse, tekst) {
     return element;
 }
 
+/** Een icoon uit de lijnset van de huisstijl (iconen.svg), zoals <Icoon> in de schermen; alleen als versiering. */
+function icoon(naam) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icoon');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const gebruik = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    gebruik.setAttribute('href', `_content/Boekerhouden.Huisstijl/iconen.svg#${naam}`);
+    svg.append(gebruik);
+    return svg;
+}
+
 class Viewer {
     /** @param bron het adres van de PDF, of (Windows-app) een stroom uit .NET met de inhoud. */
     constructor(container, bron, opties) {
@@ -39,18 +51,24 @@ class Viewer {
         this.container.classList.add('factuurviewer');
 
         const balk = maak('div', 'viewerbalk');
-        const knop = (tekst, titel, actie) => {
-            const b = maak('button', 'btn btn-sm btn-light', tekst);
+        // Een knop met tekst, of met een icoon (dan is de titel ook de naam voor een schermlezer).
+        const knop = (inhoud, titel, actie) => {
+            const b = maak('button', 'btn btn-sm btn-light');
             b.type = 'button';
             b.title = titel;
+            if (typeof inhoud === 'string') b.textContent = inhoud;
+            else {
+                b.append(inhoud);
+                b.setAttribute('aria-label', titel);
+            }
             b.addEventListener('click', actie);
             balk.append(b);
             return b;
         };
-        knop('-', 'Kleiner', () => this.zoomNaar(this.zoom / 1.2));
-        knop('+', 'Groter', () => this.zoomNaar(this.zoom * 1.2));
-        knop('↔', 'Passend', () => this.zoomNaar(1));
-        knop('⟳', 'Draaien (een kwartslag met de klok mee)', () => this.draaiKwart());
+        knop(icoon('magnifying-glass-minus'), 'Kleiner', () => this.zoomNaar(this.zoom / 1.2));
+        knop(icoon('magnifying-glass-plus'), 'Groter', () => this.zoomNaar(this.zoom * 1.2));
+        knop(icoon('arrows-out-line-horizontal'), 'Passend', () => this.zoomNaar(1));
+        knop(icoon('arrow-clockwise'), 'Draaien (een kwartslag met de klok mee)', () => this.draaiKwart());
         this.doel = maak('span', 'viewerdoel small text-secondary ms-2');
         balk.append(this.doel);
         if (opties.extern) {
