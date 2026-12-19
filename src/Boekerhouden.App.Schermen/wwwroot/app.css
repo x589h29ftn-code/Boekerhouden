@@ -2907,6 +2907,28 @@ a.regel:active, button.regel:active {
     }
 }
 
+/* ---------- Donker: wat op inkt staat, moet los blijven van de donkere achtergrond ---------- */
+
+@media (prefers-color-scheme: dark) {
+    .chip.aan {
+        background: #e4e8ec;
+        color: #12161c;
+    }
+
+    .chip.aan .chip-aantal {
+        color: #b4532a;
+    }
+
+    .tab-hoofd .tab-icoon {
+        background: var(--knop);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, .45), 0 0 0 4px var(--vlak);
+    }
+
+    .held, .rekeningkaart {
+        box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .1);
+    }
+}
+
 /* ---------- Bewegingen bij het openen van een scherm ---------- */
 
 /* De inhoud komt trapsgewijs binnen: elk blok iets later, 12 px omhoog en vervagend. Niet op de pagina zelf en niet op
