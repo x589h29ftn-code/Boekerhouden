@@ -4,6 +4,16 @@
 // Hoeveel bestanden het veld per keer aan de pagina geeft (zoals openen.js en de pagina's); de rest volgt daarna.
 const PerKeer = 250;
 
+// Hoe vaak de gebruiker iets invulde of koos, behalve bestanden (typen, een keuzelijst, een vinkje). Na een inleesronde
+// gaat de pagina alleen naar de werklijst als dit sinds het loslaten gelijk bleef: anders is wat er intussen is
+// ingevuld weg (een ronde met scans kan minuten duren).
+let invoer = 0;
+for (const soort of ['input', 'change']) {
+    document.addEventListener(soort, (e) => {
+        if (!(e.target instanceof HTMLInputElement && e.target.type === 'file')) invoer++;
+    }, true);
+}
+
 export function koppel(vlak) {
     if (!vlak) return null;
     let diepte = 0;
@@ -27,6 +37,7 @@ export function koppel(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        invoer: () => invoer,
         neem: (gekozen) => neem(vlak, gekozen),
         los: () => {
             vlak.removeEventListener('dragenter', aan);
@@ -65,6 +76,7 @@ export function koppelPagina(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        invoer: () => invoer,
         neem: (gekozen) => neem(vlak, gekozen),
         los: () => {
             doel.removeEventListener('dragenter', aan);
@@ -82,6 +94,7 @@ export function koppelVeld(vlak) {
     return {
         leeg: () => leegVeld(vlak),
         geleverd: () => geleverd(vlak),
+        invoer: () => invoer,
         neem: (gekozen) => neem(vlak, gekozen),
         los: () => ontkoppeld(vlak),
     };

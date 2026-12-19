@@ -19,7 +19,7 @@ scripts/ui/herstart.sh && node scripts/ui/consistentie.js /tmp/afdruk.xaf /tmp/c
 scripts/ui/herstart.sh && node scripts/ui/rgskeuze.js /tmp/rgs werkboek.xlsx   # RGS-werkboek inlezen, RGS-code en margegroep zoeken en kiezen op het rekeningschema
 scripts/ui/herstart.sh && node scripts/ui/zoekkeuze.js /tmp/relaties   # 100 leveranciers en 200 klanten: zoeken in de keuzelijst van leverancier of klant
 scripts/ui/herstart.sh && node scripts/ui/openposten-volume.js /tmp/volume   # 1500 openstaande posten: venster bij het afletteren en de lijst, met tijdsgrenzen (AANTAL=...)
-scripts/ui/herstart.sh && node scripts/ui/inslepen.js /tmp/inslepen   # voortgang bij het inlezen (rechtsonder): inkoop, verkoop en overal, doorwerken tijdens het inlezen, 300 bestanden tegelijk; vereist reportlab
+scripts/ui/herstart.sh && node scripts/ui/inslepen.js /tmp/inslepen   # voortgang bij het inlezen (rechtsonder): inkoop, verkoop en overal (en intussen invullen: de pagina blijft staan), doorwerken tijdens het inlezen, 300 bestanden tegelijk; vereist reportlab
 scripts/ui/herstart.sh && node scripts/ui/verschuivingen.js /tmp/afdruk.xaf /tmp/verschuivingen   # verspringen bij laden, 1024 tot 2560 breed, zoom, smalle zijbalk, ruim, live kleiner/groter: niets buiten beeld of over elkaar
 node scripts/ui/kolommeten.js [rijen]   # kolommen.js zonder de app: nooit smaller dan de inhoud, slepen neemt van de omschrijving, venster groter/kleiner meet niet opnieuw
 node scripts/ui/viewerwissel.js [wissels]   # factuurviewer.js zonder de app: een volgende factuur tijdens het openen komt altijd terug, geen worker, kanaal of luisteraar blijft achter

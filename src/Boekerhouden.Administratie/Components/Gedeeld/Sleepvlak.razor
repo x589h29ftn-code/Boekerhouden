@@ -73,6 +73,28 @@
     /// </summary>
     public bool Geleverd { get; private set; }
 
+    /// <summary>
+    /// Hoe vaak de gebruiker op de pagina iets had ingevuld of gekozen toen de bestanden van de laatste keer kwamen (zie
+    /// <see cref="IngevuldSinds"/>).
+    /// </summary>
+    public int Invoerstand { get; private set; }
+
+    /// <summary>
+    /// Of de gebruiker sinds <paramref name="stand"/> (een <see cref="Invoerstand"/>) iets heeft ingevuld of gekozen. Bij
+    /// twijfel (het vlak of het circuit is weg) ja: dan blijft de pagina staan.
+    /// </summary>
+    public async Task<bool> IngevuldSinds(int stand)
+    {
+        try
+        {
+            return koppeling is null || await koppeling.InvokeAsync<int>("invoer") != stand;
+        }
+        catch (Exception fout) when (fout is JSException or JSDisconnectedException or ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
     [Parameter]
     public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
 
@@ -122,6 +144,16 @@
         catch (JSDisconnectedException)
         {
             Geleverd = false;
+        }
+
+        try
+        {
+            Invoerstand = koppeling is null ? -1 : await koppeling.InvokeAsync<int>("invoer");
+        }
+        catch (Exception fout) when (fout is JSException or JSDisconnectedException)
+        {
+            // Onbekend: dan geldt het na het inlezen als ingevuld en blijft de pagina staan.
+            Invoerstand = -1;
         }
 
         if (BijKeuze.HasDelegate)

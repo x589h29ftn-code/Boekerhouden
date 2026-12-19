@@ -3,7 +3,8 @@
    erheen. Een loonjournaal gaat via de bestandsoverdracht naar het memoriaal, waar de rekeningen gekoppeld worden.
    Zonder Slepen (een pagina met een eigen sleepvlak, of een detailpagina) alleen het veld voor openen.js, en net als
    bij bestanden van openen.js blijft de pagina dan staan: wat er half is ingevuld, gaat niet verloren. Gaat de
-   gebruiker tijdens het inlezen zelf naar een andere pagina, dan leest de ronde door en blijft hij daar. *@
+   gebruiker tijdens het inlezen zelf naar een andere pagina, dan leest de ronde door en blijft hij daar; vult hij
+   intussen iets in op deze pagina, dan blijft de pagina ook staan. *@
 @using Boekerhouden.Administratie.Diensten
 @implements IDisposable
 @inject InleesDienst Inlezen
@@ -86,6 +87,7 @@
     {
         const int maximum = 250;
         var geleverd = vlak?.Geleverd ?? false;
+        var stand = vlak?.Invoerstand ?? 0;
         var (wie, administratie, adres) = (Wie, Administratie, Navigatie.Uri);
         bezig = true;
         var uitkomsten = new List<Overalingelezen>();
@@ -116,7 +118,8 @@
             return;
         }
 
-        if (Navigatie.Uri == adres && Naar(administratie, uitkomsten, Slepen && !geleverd) is { } naar)
+        // Vulde de gebruiker intussen iets in op deze pagina (een ronde met scans kan minuten duren), dan blijft hij staan.
+        if (Navigatie.Uri == adres && Naar(administratie, uitkomsten, Slepen && !geleverd) is { } naar && vlak is not null && !await vlak.IngevuldSinds(stand))
         {
             Navigatie.NavigateTo(naar);
         }

@@ -2,7 +2,8 @@
 // vereist reportlab) en bestanden uit tests/Fictief. Gebruik: scripts/ui/herstart.sh && node scripts/ui/inslepen.js <map>
 // (THEMA=donker ervoor voor de donkere weergave). Sleept elf bestanden op Inkoop (waaronder een dubbele en een lege),
 // een verkoopfactuur op Verkoop en twee bestanden op het overzicht, controleert telkens de kaart en bewaart
-// schermafbeeldingen: <map>/inslepen-*.png. Daarna doorwerken tijdens het inlezen (een factuur op de kaart openen, naar
+// schermafbeeldingen: <map>/inslepen-*.png. Overal inlezen op Instellingen en intussen een veld invullen (de pagina
+// blijft staan), en zonder invullen op het overzicht (de pagina gaat naar Inkoop). Daarna doorwerken tijdens het inlezen (een factuur op de kaart openen, naar
 // Verkoop en daar nog een bestand slepen: de ronde leest door, op dezelfde kaart) en 300 bestanden met lange namen
 // tegelijk op het overzicht (de eerste 250 meteen, de rest daarna vanzelf).
 const { chromium } = require('playwright');
@@ -95,6 +96,24 @@ function totp(sleutel) {
   const regels = (await kaart.locator('.iv-bestanden').textContent()).replace(/\s+/g, ' ');
   verwacht(/bank ·/.test(regels), `afschrift niet naar de bank: ${regels}`);
   await page.screenshot({ path: `${uit}/inslepen-overal.png` });
+
+  // Overal inlezen en intussen iets invullen (Instellingen): de pagina blijft staan, met wat er is ingetypt (een ronde
+  // met scans kan minuten duren). Zonder invullen gaat hij na het inlezen naar de werklijst (overzicht, naar Inkoop).
+  const uniek = (naam, i) => ({ name: `${naam}-${String(i + 1).padStart(2, '0')}.pdf`, mimeType: 'application/pdf',
+    buffer: Buffer.concat([fs.readFileSync(path.join(facturen, 'factuur-KS-4410.pdf')), Buffer.from(`\n% ${naam} ${i + 1}\n`)]) });
+  await page.goto(`${basis}/a/${id}/instellingen`); await page.waitForSelector('#plaats'); await page.waitForTimeout(1500);
+  await page.setInputFiles('#overal-inlezen', Array.from({ length: 40 }, (_, i) => uniek('invullen', i)));
+  await kaart.waitFor({ timeout: 10000 });
+  await page.fill('#plaats', 'Tijdens het inlezen');
+  verwacht(!(await kaart.evaluate(k => k.classList.contains('afgerond'))), 'de ronde was al klaar voor het invullen (niets gecontroleerd)');
+  await page.waitForFunction(() => document.querySelector('section.inleesvoortgang.afgerond'), null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  verwacht(/\/instellingen$/.test(page.url()), `na invullen tijdens het inlezen naar een andere pagina: ${page.url()}`);
+  verwacht(await page.inputValue('#plaats').catch(() => '') === 'Tijdens het inlezen', 'wat er tijdens het inlezen is ingetypt, is weg');
+  await page.screenshot({ path: `${uit}/inslepen-invullen.png` });
+  await page.goto(`${basis}/a/${id}`); await page.waitForTimeout(1500);
+  await page.setInputFiles('#overal-inlezen', Array.from({ length: 2 }, (_, i) => uniek('zonder-invullen', i)));
+  await page.waitForURL(/\/inkoop$/, { timeout: 60000 }).catch(() => fouten.push(`zonder invullen niet naar Inkoop: ${page.url()}`));
 
   // Bank: meer afschriften dan er tegelijk in mogen. De rest wordt gemeld, de pagina blijft bruikbaar (gooide eerst).
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);

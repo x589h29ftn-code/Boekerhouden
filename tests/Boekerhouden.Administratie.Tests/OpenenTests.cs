@@ -227,6 +227,31 @@ public sealed partial class OpenenTests(AdministratieFixture app) : IClassFixtur
         Assert.DoesNotContain("navigateTo", venster, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Een ronde met scans kan minuten duren. Vult de gebruiker intussen iets in op de pagina, dan gaat die na het
+    /// inlezen niet naar de werklijst: anders is het ingetypte weg. In de browser: <c>scripts/ui/inslepen.js</c>.
+    /// </summary>
+    [Fact]
+    public void Na_het_inlezen_blijft_de_pagina_staan_als_de_gebruiker_intussen_iets_invulde()
+    {
+        // sleepvlak.js telt typen en kiezen (input en change), maar geen bestanden; elke koppeling geeft de teller.
+        var script = File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "wwwroot", "sleepvlak.js"));
+        Assert.Contains("for (const soort of ['input', 'change'])", script, StringComparison.Ordinal);
+        Assert.Contains("if (!(e.target instanceof HTMLInputElement && e.target.type === 'file')) invoer++;", script, StringComparison.Ordinal);
+        Assert.Equal(3, Regex.Count(script, @"invoer: \(\) => invoer,"));
+
+        // Het sleepvlak leest de stand bij het kiezen, vóór de pagina de bestanden krijgt; overal inlezen navigeert
+        // alleen als die stand na de ronde nog gelijk is.
+        var vlak = File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "Components", "Gedeeld", "Sleepvlak.razor"));
+        Assert.True(vlak.IndexOf("InvokeAsync<int>(\"invoer\")", StringComparison.Ordinal) is > 0 and var stand
+            && stand < vlak.IndexOf("await BijKeuze.InvokeAsync(keuze)", StringComparison.Ordinal), "de stand wordt niet vóór het inlezen gelezen");
+        var overal = File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "Components", "Gedeeld", "Overalinlezen.razor"));
+        var navigeren = overal.IndexOf("Navigatie.NavigateTo(naar);", StringComparison.Ordinal);
+        var voorwaarde = overal.LastIndexOf("if (", navigeren, StringComparison.Ordinal);
+        Assert.Contains("!await vlak.IngevuldSinds(stand)", overal[voorwaarde..navigeren], StringComparison.Ordinal);
+        Assert.Contains("var stand = vlak?.Invoerstand", overal, StringComparison.Ordinal);
+    }
+
     private static string Repository()
     {
         var map = new DirectoryInfo(AppContext.BaseDirectory);

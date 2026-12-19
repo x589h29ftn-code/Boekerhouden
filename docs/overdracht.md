@@ -379,9 +379,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     transactie als de boeking (`AuditDienst.Voeg`; `WijzigingslogSamenTests` laat het losse `Log` falen alsof het proces
     direct na de commit stopt, en controleert dat er in de diensten geen `audit.Log(` meer volgt op opslaan of commit),
     en een kopie in de documentmap komt er in één keer (`InkoopDienst.SchrijfNieuw`: eerst `~….sifer-deel`, dan
-    verplaatsen; een achtergebleven deel ouder dan een uur gaat weg). Nog open: Overal inlezen gaat na afloop naar de
-    werklijst als de gebruiker nog op dezelfde pagina staat, ook na een ronde van minuten (bijv. tijdens het typen in
-    een formulier).
+    verplaatsen; een achtergebleven deel ouder dan een uur gaat weg). Overal inlezen gaat na afloop alleen naar de
+    werklijst als de gebruiker intussen niets invulde of koos: sleepvlak.js telt `input` en `change` (geen
+    bestandsvelden), het sleepvlak leest de stand bij het kiezen (`Invoerstand`) en vraagt na de ronde
+    `IngevuldSinds`; bij twijfel blijft de pagina staan. Controle: `scripts/ui/inslepen.js` (Instellingen invullen
+    tijdens 40 facturen).
     *Opstarten en viewer*: de OCR-modellen laden pas bij de eerste scan of foto (`UitgesteldeOcr`); bij het starten
     wordt alleen gemigreerd als er een migratie openstaat; overal inlezen leest en scant een PDF één keer; de
     Windows-app wordt met ReadyToRun gepubliceerd; kopieën van geopende originelen staan in een eigen map en zijn na
