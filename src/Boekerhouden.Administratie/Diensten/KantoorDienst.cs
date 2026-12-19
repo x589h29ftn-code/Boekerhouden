@@ -62,8 +62,8 @@ public sealed class KantoorDienst(IDbContextFactory<AdministratieDbContext> dbFa
         rij.Verschilrekening = string.IsNullOrWhiteSpace(nieuw.Verschilrekening) ? null : nieuw.Verschilrekening.Trim();
         rij.Standaardomschrijving = string.IsNullOrWhiteSpace(nieuw.Omschrijving) ? null : nieuw.Omschrijving.Trim();
         rij.StandaardomschrijvingVerkoop = string.IsNullOrWhiteSpace(nieuw.OmschrijvingVerkoop) ? null : nieuw.OmschrijvingVerkoop.Trim();
+        audit.Voeg(db, wie, AuditActies.KantoorinstellingenGewijzigd, "Kantoor", Verschil(oud, rij.NaarDomein()));
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.KantoorinstellingenGewijzigd, "Kantoor", Verschil(oud, rij.NaarDomein()));
         return Uitkomst.Gelukt;
     }
 
@@ -99,9 +99,9 @@ public sealed class KantoorDienst(IDbContextFactory<AdministratieDbContext> dbFa
 
         var oud = $"letter {rij.OverzichtLetter}%, hele euro's {(rij.OverzichtHeleEuros ? "aan" : "uit")}";
         (rij.OverzichtLetter, rij.OverzichtHeleEuros) = (nieuw.Lettergrootte, nieuw.HeleEuros);
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.KantoorinstellingenGewijzigd, "Weergave overzichten",
+        audit.Voeg(db, wie, AuditActies.KantoorinstellingenGewijzigd, "Weergave overzichten",
             $"{oud} → letter {nieuw.Lettergrootte}%, hele euro's {(nieuw.HeleEuros ? "aan" : "uit")}");
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 

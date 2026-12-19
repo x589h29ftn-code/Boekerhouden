@@ -91,9 +91,9 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             RgsCode = rekening.RgsCode,
             BtwCode = rekening.BtwCode,
         });
-        await db.SaveChangesAsync();
         var details = string.Join("; ", new[] { rekening.RgsCode, rekening.BtwCode is { } b ? $"btw {b}" : null }.Where(x => x is not null));
-        await audit.Log(wie, AuditActies.RekeningToegevoegd, $"{rekening.Nummer} {rekening.Naam}", details.Length > 0 ? details : null, administratie);
+        audit.Voeg(db, wie, AuditActies.RekeningToegevoegd, $"{rekening.Nummer} {rekening.Naam}", details.Length > 0 ? details : null, administratie);
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -139,8 +139,8 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
 
         var oud = $"{rekening.Naam}; {rekening.RgsCode ?? "-"}; btw {rekening.BtwCode ?? "variabel"}";
         (rekening.Naam, rekening.RgsCode, rekening.BtwCode) = (naam.Trim(), rgs, btw);
+        audit.Voeg(db, wie, AuditActies.RekeningGewijzigd, nummer, $"{oud} → {rekening.Naam}; {rgs ?? "-"}; btw {btw ?? "variabel"}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RekeningGewijzigd, nummer, $"{oud} → {rekening.Naam}; {rgs ?? "-"}; btw {btw ?? "variabel"}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -174,8 +174,8 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
 
         var oud = rekening.Margegroep;
         rekening.Margegroep = nieuw;
+        audit.Voeg(db, wie, AuditActies.RekeningGewijzigd, nummer, $"margegroep {oud ?? "-"} → {nieuw ?? "-"}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RekeningGewijzigd, nummer, $"margegroep {oud ?? "-"} → {nieuw ?? "-"}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -205,8 +205,8 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
         }
 
         db.Dagboeken.Add(new Dagboekdefinitie { Id = Guid.NewGuid(), AdministratieId = administratie, Code = dagboek.Code, Naam = dagboek.Naam, Soort = dagboek.Soort });
+        audit.Voeg(db, wie, AuditActies.DagboekToegevoegd, $"{dagboek.Code} {dagboek.Naam}", "memoriaal", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DagboekToegevoegd, $"{dagboek.Code} {dagboek.Naam}", "memoriaal", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -253,8 +253,8 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
         }
 
         db.Dagboeken.Remove(dagboek);
+        audit.Voeg(db, wie, AuditActies.DagboekVerwijderd, $"{dagboek.Code} {dagboek.Naam}", dagboek.Soort.ToString().ToLowerInvariant(), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DagboekVerwijderd, $"{dagboek.Code} {dagboek.Naam}", dagboek.Soort.ToString().ToLowerInvariant(), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -317,6 +317,7 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             await using var transactie = await db.Database.BeginTransactionAsync();
             boeking = await VoegToeAanKeten(db, administratie, post, wie);
             await WerkOpenstaandePostenBij(db, post, schema, boeking, memoriaal: dagboek?.Soort == Dagboeksoort.Memoriaal);
+            audit.Voeg(db, wie, AuditActies.Geboekt, $"{post.Dagboek} {boeking.Boekstuk}", $"{boeking.Omschrijving}; {post.TotaalDebet:0.00}", administratie);
             await db.SaveChangesAsync();
             await transactie.CommitAsync();
         }
@@ -331,7 +332,6 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             return Uitkomst<long>.Mislukt(fout.Message);
         }
 
-        await audit.Log(wie, AuditActies.Geboekt, $"{post.Dagboek} {boeking.Boekstuk}", $"{boeking.Omschrijving}; {post.TotaalDebet:0.00}", administratie);
         return Uitkomst<long>.Met(boeking.Volgnummer);
     }
 
@@ -748,9 +748,9 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
         }
 
         var versie = await NieuweVersie(db, administratie, oud, post, wie);
+        audit.Voeg(db, wie, AuditActies.BoekingAangepast, $"{dagboek} {boekstuk}", $"versie {versie.Versie}; {versie.Omschrijving}; {post.TotaalDebet:0.00}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.BoekingAangepast, $"{dagboek} {boekstuk}", $"versie {versie.Versie}; {versie.Omschrijving}; {post.TotaalDebet:0.00}", administratie);
         return Uitkomst<int>.Met(versie.Versie);
     }
 
@@ -785,7 +785,7 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
         var dagboeken = await LaadDagboeken(db);
         await using var transactie = await db.Database.BeginTransactionAsync();
         await db.Vergrendel(administratie);
-        var herboekt = new List<(string Boeking, int Versie, int Aantal)>();
+        var herboekt = 0;
         foreach (var groep in regels.GroupBy(r => (r.Dagboek, r.Boekstuk)))
         {
             if (await db.Geldend.AsNoTracking().Include(b => b.Regels).FirstOrDefaultAsync(b => b.Dagboek == groep.Key.Dagboek && b.Boekstuk == groep.Key.Boekstuk) is not { } oud)
@@ -832,17 +832,15 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             }
 
             var versie = await NieuweVersie(db, administratie, oud, nieuw, wie);
+            var aantal = groep.Count();
+            audit.Voeg(db, wie, AuditActies.Herboekt, $"{oud.Dagboek} {oud.Boekstuk}", $"versie {versie.Versie}; {aantal} {(aantal == 1 ? "regel" : "regels")} naar {naar.Nummer}", administratie);
             await db.SaveChangesAsync();
-            herboekt.Add(($"{oud.Dagboek} {oud.Boekstuk}", versie.Versie, groep.Count()));
+            herboekt += aantal;
         }
 
         await transactie.CommitAsync();
-        foreach (var (boeking, versie, aantal) in herboekt)
-        {
-            await audit.Log(wie, AuditActies.Herboekt, boeking, $"versie {versie}; {aantal} {(aantal == 1 ? "regel" : "regels")} naar {naar.Nummer}", administratie);
-        }
 
-        return Uitkomst<int>.Met(herboekt.Sum(h => h.Aantal));
+        return Uitkomst<int>.Met(herboekt);
     }
 
     /// <summary>

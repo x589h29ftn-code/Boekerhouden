@@ -190,10 +190,6 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         await using var inleestransactie = await db.Database.BeginTransactionAsync(annulering);
         await db.Vergrendel(administratie);
 
-        // Het wijzigingslog schrijft via een eigen verbinding: pas na de commit, anders wacht het op deze transactie
-        // (SQLite heeft één schrijver tegelijk) en staat er niets in het log van wat niet is ingelezen.
-        var logregels = new List<(string Actie, string Onderwerp, string? Toelichting)>();
-
         // Eerst bij elke rekening het dagboek, zodat een onbekende rekening niets half inleest.
         // Een nieuw IBAN wordt pas aan zijn dagboek gekoppeld (en opgeslagen) als alle rekeningen in het bestand kloppen.
         var bankdagboeken = new Dictionary<string, Dagboekdefinitie>(StringComparer.Ordinal);
@@ -213,13 +209,15 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             }
         }
 
+        // Het wijzigingslog in dezelfde transactie: wat niet is ingelezen staat er niet in, en wat is ingelezen altijd.
         if (gekoppeld.Count > 0)
         {
-            await db.SaveChangesAsync(annulering);
             foreach (var (dagboek, iban) in gekoppeld)
             {
-                logregels.Add((AuditActies.BankdagboekGekoppeld, $"{dagboek.Code} {dagboek.Naam}", Iban.Toon(iban)));
+                audit.Voeg(db, wie, AuditActies.BankdagboekGekoppeld, $"{dagboek.Code} {dagboek.Naam}", Iban.Toon(iban), administratie);
             }
+
+            await db.SaveChangesAsync(annulering);
         }
 
         var meldingen = new List<string>();
@@ -301,16 +299,12 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
                 nieuw.Add(transactie);
             }
 
+            audit.Voeg(db, wie, AuditActies.AfschriftIngelezen, $"{dagboek.Code} {Iban.Toon(iban)} {afschrift.Nummer}".Trim(),
+                $"{naam}; {regels.Count} mutaties; eindsaldo {afschrift.Eindsaldo:0.00}", administratie);
             await db.SaveChangesAsync(annulering);
-            logregels.Add((AuditActies.AfschriftIngelezen, $"{dagboek.Code} {Iban.Toon(iban)} {afschrift.Nummer}".Trim(),
-                $"{naam}; {regels.Count} mutaties; eindsaldo {afschrift.Eindsaldo:0.00}"));
         }
 
         await inleestransactie.CommitAsync(annulering);
-        foreach (var (actie, onderwerp, toelichting) in logregels)
-        {
-            await audit.Log(wie, actie, onderwerp, toelichting, administratie);
-        }
 
         var automatisch = await VerwerkAutomatisch(db, administratie, nieuw, wie, annulering);
         return Uitkomst<Bankinlezing>.Met(new Bankinlezing(gelezen, nieuw.Count, dubbel, automatisch, meldingen, mogelijkDubbel));
@@ -666,10 +660,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         t.Melding = null;
         t.Verwerking = Verwerkingswijze.Handmatig;
         db.Banktransacties.Update(t);
+        audit.Voeg(db, wie, AuditActies.Geboekt, $"{dagboek.Code} {boekstuk}",
+            $"{t.Bedrag:0.00} verdeeld: {string.Join(", ", open.Select(p => $"{p.Relatie} {p.Factuurnummer}").Concat(verdeling.Select(v => $"{v.Item2.Rekeningnummer} {v.Item1:0.00}")))}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.Geboekt, $"{dagboek.Code} {boekstuk}",
-            $"{t.Bedrag:0.00} verdeeld: {string.Join(", ", open.Select(p => $"{p.Relatie} {p.Factuurnummer}").Concat(verdeling.Select(v => $"{v.Item2.Rekeningnummer} {v.Item1:0.00}")))}", administratie);
         if (open.Count > 0)
         {
             await LeerIban(db, administratie, t, [.. ids.Distinct()], wie);
@@ -952,8 +946,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             adm.Ibans = [.. adm.Ibans, nieuwIban];
         }
 
+        audit.Voeg(db, wie, AuditActies.DagboekGewijzigd, $"{d.Code} {d.Naam}", string.Join("; ", wijzigingen), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DagboekGewijzigd, $"{d.Code} {d.Naam}", string.Join("; ", wijzigingen), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -1057,8 +1051,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             }
         }
 
+        audit.Voeg(db, wie, AuditActies.DagboekToegevoegd, $"{code} {naam}", $"bank, rekening {rekening}{(genormaliseerd is null ? null : $", {Iban.Toon(genormaliseerd)}")}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DagboekToegevoegd, $"{code} {naam}", $"bank, rekening {rekening}{(genormaliseerd is null ? null : $", {Iban.Toon(genormaliseerd)}")}", administratie);
         return Uitkomst<string>.Met(code);
     }
 
@@ -1174,10 +1168,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         t.Melding = reden;
         t.Verwerking = reden is null ? Verwerkingswijze.Handmatig : Verwerkingswijze.Afgeletterd;
         db.Banktransacties.Update(t);
+        audit.Voeg(db, wie, reden is null ? AuditActies.Afgeletterd : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
+            $"{t.Bedrag:0.00} op {string.Join(", ", bijgewerkt.Select(p => $"{p.Relatie} {p.Factuurnummer}"))}{(afboeking is null ? null : $"; verschil op {afboeking.Rekeningnummer}")}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, reden is null ? AuditActies.Afgeletterd : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
-            $"{t.Bedrag:0.00} op {string.Join(", ", bijgewerkt.Select(p => $"{p.Relatie} {p.Factuurnummer}"))}{(afboeking is null ? null : $"; verschil op {afboeking.Rekeningnummer}")}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -1278,6 +1272,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             });
         }
 
+        audit.Voeg(db, wie, reden is null ? AuditActies.Geboekt : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
+            $"{t.Bedrag:0.00} op {gekozen.Nummer}{(btw is null ? null : $" ({btw.Code})")}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
         // Ook in het leergeheugen van de aanroeper: de volgende mutatie van dezelfde relatie telt deze keuze dan mee,
@@ -1287,8 +1283,6 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             context?.Geheugen.Onthoud(sleutel, bevestiging);
         }
 
-        await audit.Log(wie, reden is null ? AuditActies.Geboekt : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
-            $"{t.Bedrag:0.00} op {gekozen.Nummer}{(btw is null ? null : $" ({btw.Code})")}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -1311,8 +1305,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         }
 
         relatie.Ibans = [.. relatie.Ibans, iban];
+        audit.Voeg(db, wie, AuditActies.IbanGeleerd, relatie.Code, $"{Iban.Toon(iban)} uit bankmutatie van {Weergave.Datum(t.Datum)}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.IbanGeleerd, relatie.Code, $"{Iban.Toon(iban)} uit bankmutatie van {Weergave.Datum(t.Datum)}", administratie);
     }
 
     /// <summary>
@@ -1398,14 +1392,14 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             t.Melding = Kort($"Verwijderd door {wie.Naam} op {Weergave.Datum(DateOnly.FromDateTime(tijd.GetLocalNow().Date))}.", 1000);
         }
 
-        await db.SaveChangesAsync();
-        await transactie.CommitAsync();
         if (weg.Count > 0)
         {
-            await audit.Log(wie, AuditActies.BankmutatiesVerwijderd, $"{weg.Count} {(weg.Count == 1 ? "mutatie" : "mutaties")}",
+            audit.Voeg(db, wie, AuditActies.BankmutatiesVerwijderd, $"{weg.Count} {(weg.Count == 1 ? "mutatie" : "mutaties")}",
                 string.Join("; ", weg.OrderBy(t => t.Datum).Select(t => $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00} {t.TegenNaam}".TrimEnd())), administratie);
         }
 
+        await db.SaveChangesAsync();
+        await transactie.CommitAsync();
         return Uitkomst<int>.Met(weg.Count);
     }
 
@@ -1433,8 +1427,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         var stuk = t.BoekingId is { } vorige ? await db.Boekingen.AsNoTracking().Where(b => b.Id == vorige).Select(b => b.Dagboek + " " + b.Boekstuk).FirstOrDefaultAsync() : null;
         (t.Status, t.BoekingId, t.Verwerking, t.Melding) = (Banktransactiestatus.TeVerwerken, null, Verwerkingswijze.Onbekend, Kort($"De boeking{(stuk is null ? null : $" {stuk}")} stond niet meer op de bank; opnieuw te verwerken.", 1000));
+        audit.Voeg(db, wie, AuditActies.BankmutatieTerug, $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", stuk, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BankmutatieTerug, $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", stuk, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -1478,10 +1472,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         var stuk = boeking is null ? null : $"{boeking.Dagboek} {boeking.Boekstuk}";
         (t.Status, t.BoekingId, t.Verwerking) = (Banktransactiestatus.TeVerwerken, null, Verwerkingswijze.Onbekend);
         t.Melding = Kort(stuk is null ? "Teruggedraaid; opnieuw te verwerken." : $"Boeking {stuk} is teruggedraaid; opnieuw te verwerken.", 1000);
+        audit.Voeg(db, wie, AuditActies.BoekingTeruggedraaid, stuk ?? $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}",
+            tegenstuk is null ? "mutatie terug naar te verwerken" : $"tegenboeking {t.Dagboek} {tegenstuk}; mutatie {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.BoekingTeruggedraaid, stuk ?? $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}",
-            tegenstuk is null ? "mutatie terug naar te verwerken" : $"tegenboeking {t.Dagboek} {tegenstuk}; mutatie {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -1502,8 +1496,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         t.MogelijkDubbel = false;
         t.Melding = null;
+        audit.Voeg(db, wie, AuditActies.GeenDubbeleBankmutatie, $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", t.TegenNaam, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.GeenDubbeleBankmutatie, $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", t.TegenNaam, administratie);
         await VerwerkAutomatisch(db, administratie, [t], wie, CancellationToken.None);
         return Uitkomst.Gelukt;
     }

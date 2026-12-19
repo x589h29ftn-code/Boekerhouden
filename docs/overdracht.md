@@ -375,9 +375,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     een melding met een link (`Meldinglink`). Een omgezet PDF-afschrift wordt alleen bij zijn eigen administratie
     ingelezen; een loonjournaal gaat terug in de rij van zijn eigen memoriaal; een auditfile navigeert niet meer weg
     als de gebruiker al verder is. Het sleepvlak houdt alleen bestanden vast als de pagina ze neemt (`data-vasthouden`)
-    en herkent ze aan naam en grootte. Nog open: venster sluiten tijdens een ronde kan een boeking zonder regel in het
-    wijzigingslog of een halve kopie in de documentmap achterlaten; Overal inlezen gaat na afloop naar de werklijst
-    als de gebruiker nog op dezelfde pagina staat, ook na een ronde van minuten (bijv. tijdens het typen in een formulier).
+    en herkent ze aan naam en grootte. Venster sluiten tijdens een ronde: de regel in het wijzigingslog zit in dezelfde
+    transactie als de boeking (`AuditDienst.Voeg`; `WijzigingslogSamenTests` laat het losse `Log` falen alsof het proces
+    direct na de commit stopt, en controleert dat er in de diensten geen `audit.Log(` meer volgt op opslaan of commit),
+    en een kopie in de documentmap komt er in één keer (`InkoopDienst.SchrijfNieuw`: eerst `~….sifer-deel`, dan
+    verplaatsen; een achtergebleven deel ouder dan een uur gaat weg). Nog open: Overal inlezen gaat na afloop naar de
+    werklijst als de gebruiker nog op dezelfde pagina staat, ook na een ronde van minuten (bijv. tijdens het typen in
+    een formulier).
     *Opstarten en viewer*: de OCR-modellen laden pas bij de eerste scan of foto (`UitgesteldeOcr`); bij het starten
     wordt alleen gemigreerd als er een migratie openstaat; overal inlezen leest en scant een PDF één keer; de
     Windows-app wordt met ReadyToRun gepubliceerd; kopieën van geopende originelen staan in een eigen map en zijn na

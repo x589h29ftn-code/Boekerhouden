@@ -176,9 +176,9 @@ public sealed class AbonnementDienst(Toegang toegang, VerkoopDienst verkoop, Aud
         (abonnement.Referentie, abonnement.Tekst, abonnement.LayoutId) = (Leeg(invoer.Referentie), Leeg(invoer.Tekst), invoer.LayoutId);
         (abonnement.Verdelen, abonnement.Verdeelrekening) = (invoer.Verdelen, invoer.Verdelen ? invoer.Verdeelrekening : null);
         (abonnement.Automatisch, abonnement.Actief) = (invoer.Automatisch, invoer.Actief);
-        await db.SaveChangesAsync();
-        await audit.Log(wie, id is null ? AuditActies.AbonnementToegevoegd : AuditActies.AbonnementGewijzigd, abonnement.Naam,
+        audit.Voeg(db, wie, id is null ? AuditActies.AbonnementToegevoegd : AuditActies.AbonnementGewijzigd, abonnement.Naam,
             $"{abonnement.Relatie}; {abonnement.Herhaling} vanaf {abonnement.Begin:dd-MM-yyyy}{(abonnement.Actief ? null : "; gestopt")}", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst<Guid>.Met(abonnement.Id);
     }
 
@@ -197,8 +197,8 @@ public sealed class AbonnementDienst(Toegang toegang, VerkoopDienst verkoop, Aud
         }
 
         db.Abonnementen.Remove(abonnement);
+        audit.Voeg(db, wie, AuditActies.AbonnementVerwijderd, abonnement.Naam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.AbonnementVerwijderd, abonnement.Naam, null, administratie);
         return Uitkomst.Gelukt;
     }
 

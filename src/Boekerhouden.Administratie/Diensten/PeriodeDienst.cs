@@ -103,9 +103,9 @@ public sealed class PeriodeDienst(Toegang toegang, AuditDienst audit, TimeProvid
 
         var vorige = a.AfgeslotenTot;
         (a.AfgeslotenTot, a.AfgeslotenOp, a.AfgeslotenDoor) = (eind, tijd.GetUtcNow(), wie.Naam);
+        audit.Voeg(db, wie, AuditActies.PeriodeAfgesloten, $"t/m {Weergave.Datum(eind)}", vorige is { } v ? $"was t/m {Weergave.Datum(v)}" : "was alles open", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.PeriodeAfgesloten, $"t/m {Weergave.Datum(eind)}", vorige is { } v ? $"was t/m {Weergave.Datum(v)}" : "was alles open", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -137,11 +137,11 @@ public sealed class PeriodeDienst(Toegang toegang, AuditDienst audit, TimeProvid
         }
 
         (a.AfgeslotenTot, a.AfgeslotenOp, a.AfgeslotenDoor) = (begin?.AddDays(-1), tijd.GetUtcNow(), wie.Naam);
+        var kort = reden.Trim();
+        audit.Voeg(db, wie, AuditActies.PeriodeHeropend, begin is { } b ? $"vanaf {Weergave.Datum(b)}" : "alles",
+            $"was t/m {Weergave.Datum(was)}; reden: {(kort.Length > 300 ? kort[..300] : kort)}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        var kort = reden.Trim();
-        await audit.Log(wie, AuditActies.PeriodeHeropend, begin is { } b ? $"vanaf {Weergave.Datum(b)}" : "alles",
-            $"was t/m {Weergave.Datum(was)}; reden: {(kort.Length > 300 ? kort[..300] : kort)}", administratie);
         return Uitkomst.Gelukt;
     }
 }

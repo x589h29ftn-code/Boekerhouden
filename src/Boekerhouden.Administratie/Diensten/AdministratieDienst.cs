@@ -141,8 +141,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
             Soort = d.Soort,
             Rekeningnummer = d.Rekeningnummer,
         }));
+        audit.Voeg(db, wie, AuditActies.AdministratieAangemaakt, invoer.Naam.Trim(), $"{invoer.Ondernemingsvorm}; rekeningschema {Rekeningschemas.Naam(invoer.Schema)}", id);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.AdministratieAangemaakt, invoer.Naam.Trim(), $"{invoer.Ondernemingsvorm}; rekeningschema {Rekeningschemas.Naam(invoer.Schema)}", id);
         return Uitkomst<Guid>.Met(id);
     }
 
@@ -189,8 +189,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
             bestaand.Rol = rol;
         }
 
+        audit.Voeg(db, wie, AuditActies.LidToegevoegd, lid.Email, rol.ToString(), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.LidToegevoegd, lid.Email, rol.ToString(), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -203,8 +203,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         {
             var naam = (await db.Users.FindAsync(gebruiker))?.Naam;
             db.Lidmaatschappen.Remove(bestaand);
+            audit.Voeg(db, wie, AuditActies.LidmaatschapIngetrokken, naam, bestaand.Rol.ToString(), administratie);
             await db.SaveChangesAsync();
-            await audit.Log(wie, AuditActies.LidmaatschapIngetrokken, naam, bestaand.Rol.ToString(), administratie);
         }
 
         return Uitkomst.Gelukt;
@@ -230,8 +230,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         }
 
         (a.GearchiveerdOp, a.GearchiveerdDoor) = (tijd.GetUtcNow(), wie.Naam);
+        audit.Voeg(db, wie, AuditActies.AdministratieGearchiveerd, a.Naam, null, id);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.AdministratieGearchiveerd, a.Naam, null, id);
         return Uitkomst.Gelukt;
     }
 
@@ -252,8 +252,8 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         }
 
         (a.GearchiveerdOp, a.GearchiveerdDoor) = (null, null);
+        audit.Voeg(db, wie, AuditActies.AdministratieHersteld, a.Naam, null, id);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.AdministratieHersteld, a.Naam, null, id);
         return Uitkomst.Gelukt;
     }
 
@@ -303,6 +303,7 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         db.Geopend = id;
         await using var transactie = await db.Database.BeginTransactionAsync();
         db.VerwijderdeAdministraties.Add(new VerwijderdeAdministratie { AdministratieId = id, Naam = voorwaarden.Naam, VerwijderdOp = tijd.GetUtcNow(), VerwijderdDoor = wie.Naam });
+        audit.Voeg(db, wie, AuditActies.AdministratieVerwijderd, voorwaarden.Naam, $"{voorwaarden.Boekingen} boekingen", id);
         await db.SaveChangesAsync();
         foreach (var type in Verwijdervolgorde(db))
         {
@@ -313,7 +314,6 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         await db.Lidmaatschappen.Where(l => l.AdministratieId == id).ExecuteDeleteAsync();
         await db.Administraties.Where(a => a.Id == id).ExecuteDeleteAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.AdministratieVerwijderd, voorwaarden.Naam, $"{voorwaarden.Boekingen} boekingen", id);
         return Uitkomst.Gelukt;
     }
 

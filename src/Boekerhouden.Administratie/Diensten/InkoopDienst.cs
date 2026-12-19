@@ -228,8 +228,8 @@ public sealed class InkoopDienst(
                 document.Status = Documentstatus.Quarantaine;
                 document.Melding = $"Kwaadaardige inhoud gevonden: {scan.Toelichting}.";
                 db.Documenten.Add(document);
+                audit.Voeg(db, wie, AuditActies.DocumentQuarantaine, naam, scan.Toelichting, administratie);
                 await db.SaveChangesAsync(annulering);
-                await audit.Log(wie, AuditActies.DocumentQuarantaine, naam, scan.Toelichting, administratie);
                 return new(document.Id, document.Status, $"{naam} bevat kwaadaardige inhoud en staat in quarantaine.");
             }
 
@@ -269,8 +269,8 @@ public sealed class InkoopDienst(
         document.Melding = herkenning.Melding;
         db.Documenten.Add(document);
         db.DocumentInhouden.Add(new DocumentInhoud { DocumentId = document.Id, AdministratieId = administratie, Inhoud = bytes, Tekstlaag = tekstlaag });
+        audit.Voeg(db, wie, AuditActies.DocumentIngelezen, naam, null, administratie);
         await db.SaveChangesAsync(annulering);
-        await audit.Log(wie, AuditActies.DocumentIngelezen, naam, null, administratie);
 
         if (herkenning.Factuur is not { } herkend)
         {
@@ -339,7 +339,8 @@ public sealed class InkoopDienst(
             await db.SaveChangesAsync(annulering);
         }
 
-        await audit.Log(wie, AuditActies.OpnieuwVerwerkt, "Inkoop", $"{bekeken} bekeken, {geboekt} automatisch geboekt", administratie);
+        audit.Voeg(db, wie, AuditActies.OpnieuwVerwerkt, "Inkoop", $"{bekeken} bekeken, {geboekt} automatisch geboekt", administratie);
+        await db.SaveChangesAsync(CancellationToken.None);
         return new Herverwerking(bekeken, geboekt);
     }
 
@@ -427,8 +428,8 @@ public sealed class InkoopDienst(
         d.Status = Documentstatus.Gearchiveerd;
         d.Soort = soort;
         d.Melding = string.IsNullOrWhiteSpace(notitie) ? null : Kort(notitie.Trim());
+        audit.Voeg(db, wie, AuditActies.DocumentGearchiveerd, d.Bestandsnaam, $"{(soort == Documentsoort.Prive ? "privé" : "geen boeking")}{(d.Melding is null ? null : $": {d.Melding}")}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DocumentGearchiveerd, d.Bestandsnaam, $"{(soort == Documentsoort.Prive ? "privé" : "geen boeking")}{(d.Melding is null ? null : $": {d.Melding}")}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -444,8 +445,8 @@ public sealed class InkoopDienst(
         d.Status = Documentstatus.TeVerwerken;
         d.Soort = Documentsoort.Factuur;
         d.Melding = null;
+        audit.Voeg(db, wie, AuditActies.DocumentTeruggezet, d.Bestandsnaam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DocumentTeruggezet, d.Bestandsnaam, null, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -579,9 +580,9 @@ public sealed class InkoopDienst(
         d.BoekingId = null;
         d.Melding = $"Boeking {boeking.Dagboek} {boeking.Boekstuk} is teruggedraaid.";
         d.Verwerking = Verwerkingswijze.Onbekend;
+        audit.Voeg(db, wie, AuditActies.BoekingTeruggedraaid, $"{boeking.Dagboek} {boeking.Boekstuk}", $"tegenboeking {boeking.Dagboek} {boekstuk}; {d.Bestandsnaam}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.BoekingTeruggedraaid, $"{boeking.Dagboek} {boeking.Boekstuk}", $"tegenboeking {boeking.Dagboek} {boekstuk}; {d.Bestandsnaam}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -628,9 +629,9 @@ public sealed class InkoopDienst(
 
         context.DocumentInhouden.RemoveRange(await context.DocumentInhouden.Where(i => i.DocumentId == document).ToListAsync());
         context.Documenten.Remove(weg);
+        audit.Voeg(context, wie, AuditActies.DocumentVerwijderd, weg.Bestandsnaam, teruggedraaid, administratie);
         await context.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.DocumentVerwijderd, weg.Bestandsnaam, teruggedraaid, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -826,8 +827,8 @@ public sealed class InkoopDienst(
 
         if (geleerd.Count > 0)
         {
+            audit.Voeg(db, wie, AuditActies.ZoektemplateBijgewerkt, relatie, $"zelf geleerd: {string.Join(", ", geleerd)}", administratie);
             await db.SaveChangesAsync();
-            await audit.Log(wie, AuditActies.ZoektemplateBijgewerkt, relatie, $"zelf geleerd: {string.Join(", ", geleerd)}", administratie);
         }
     }
 
@@ -898,8 +899,8 @@ public sealed class InkoopDienst(
                 (aanwijzing.Pagina, aanwijzing.X0, aanwijzing.Y0, aanwijzing.X1, aanwijzing.Y1, voorrang, tijd.GetUtcNow());
         }
 
+        audit.Voeg(db, wie, AuditActies.ZoektemplateBijgewerkt, relatie, string.Join(", ", aanwijzingen.Select(a => a.Veld).Distinct()), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ZoektemplateBijgewerkt, relatie, string.Join(", ", aanwijzingen.Select(a => a.Veld).Distinct()), administratie);
     }
 
     /// <summary>De inhoud van een document, om te bekijken of te downloaden.</summary>
@@ -1290,21 +1291,29 @@ public sealed class InkoopDienst(
             });
         }
 
+        // Het log gaat in dezelfde transactie als de boeking: samen erin of samen niet.
+        if (vorige is not null)
+        {
+            audit.Voeg(db, wie, AuditActies.BoekingAangepast, $"{dagboek.Code} {boekstuk}",
+                $"versie {boeking.Versie}; {(credit ? "creditnota " : null)}{factuur.Relatie} {factuur.Factuurnummer}; {factuur.Totaal(codes):0.00}", administratie);
+        }
+        else
+        {
+            audit.Voeg(db, wie, automatisch ? AuditActies.AutomatischGeboekt : AuditActies.Geboekt,
+                $"{dagboek.Code} {boekstuk}", $"{(credit ? "creditnota " : null)}{factuur.Relatie} {factuur.Factuurnummer}; {factuur.Totaal(codes):0.00}", administratie);
+            if (verrekend is not null)
+            {
+                audit.Voeg(db, wie, AuditActies.CreditnotaVerrekend, $"{factuur.Relatie} {factuur.Factuurnummer}", $"met {verrekend}", administratie);
+            }
+        }
+
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
         if (vorige is not null)
         {
-            await audit.Log(wie, AuditActies.BoekingAangepast, $"{dagboek.Code} {boekstuk}",
-                $"versie {boeking.Versie}; {(credit ? "creditnota " : null)}{factuur.Relatie} {factuur.Factuurnummer}; {factuur.Totaal(codes):0.00}", administratie);
             return Uitkomst.Gelukt;
         }
 
-        await audit.Log(wie, automatisch ? AuditActies.AutomatischGeboekt : AuditActies.Geboekt,
-            $"{dagboek.Code} {boekstuk}", $"{(credit ? "creditnota " : null)}{factuur.Relatie} {factuur.Factuurnummer}; {factuur.Totaal(codes):0.00}", administratie);
-        if (verrekend is not null)
-        {
-            await audit.Log(wie, AuditActies.CreditnotaVerrekend, $"{factuur.Relatie} {factuur.Factuurnummer}", $"met {verrekend}", administratie);
-        }
         await ZetInDocumentmap(db, administratie, document, factuur, relatie?.Naam ?? nieuw?.Naam, wie);
         await bank.NaFactuur(wie, administratie, open.Id, document.BanktransactieId);
         return Uitkomst.Gelukt;
@@ -1338,33 +1347,94 @@ public sealed class InkoopDienst(
         {
             document.Melding = $"Geboekt, maar niet in de documentmap gezet: {fout.Message}";
             db.Documenten.Update(document);
+            audit.Voeg(db, wie, AuditActies.DocumentNietOpgeslagen, document.Bestandsnaam, $"{pad ?? sjabloon}: {fout.Message}", administratie);
             await db.SaveChangesAsync();
-            await audit.Log(wie, AuditActies.DocumentNietOpgeslagen, document.Bestandsnaam, $"{pad ?? sjabloon}: {fout.Message}", administratie);
         }
     }
 
-    /// <summary>Schrijft het bestand zonder iets te overschrijven: staat er al een ander bestand, dan "naam (2).pdf".</summary>
+    /// <summary>De extensie van een bestand dat nog wordt geschreven (zie <see cref="SchrijfNieuw"/>).</summary>
+    internal const string Deelextensie = ".sifer-deel";
+
+    /// <summary>
+    /// Schrijft het bestand zonder iets te overschrijven: staat er al een ander bestand, dan "naam (2).pdf". Eerst naar een
+    /// deelbestand ("~….sifer-deel") en pas als dat helemaal op schijf staat in één keer onder de echte naam: stopt het
+    /// proces halverwege (venster dicht, stroom eraf), dan staat er nooit een half bestand met de naam van de factuur en komt
+    /// er de volgende keer geen "naam (2).pdf" naast. Een deelbestand dat zo is blijven staan, ruimt de volgende keer op.
+    /// </summary>
     internal static async Task<string> SchrijfNieuw(string pad, byte[] inhoud)
     {
         var map = Path.GetDirectoryName(pad)!;
         var naam = Path.GetFileNameWithoutExtension(pad);
         var extensie = Path.GetExtension(pad);
-        for (var n = 1; ; n++)
+        RuimDelenOp(map);
+        var deel = Path.Combine(map, $"~{Guid.NewGuid():N}{Deelextensie}");
+        try
         {
-            var poging = n == 1 ? pad : Path.Combine(map, $"{naam} ({n}){extensie}");
-            if (File.Exists(poging))
+            await using (var bestand = new FileStream(deel, FileMode.CreateNew, FileAccess.Write))
             {
-                if ((await File.ReadAllBytesAsync(poging)).AsSpan().SequenceEqual(inhoud))
-                {
-                    return poging;
-                }
-
-                continue;
+                await bestand.WriteAsync(inhoud);
+                bestand.Flush(flushToDisk: true);
             }
 
-            await using var bestand = new FileStream(poging, FileMode.CreateNew, FileAccess.Write);
-            await bestand.WriteAsync(inhoud);
-            return poging;
+            for (var n = 1; ; n++)
+            {
+                var poging = n == 1 ? pad : Path.Combine(map, $"{naam} ({n}){extensie}");
+                if (File.Exists(poging))
+                {
+                    if ((await File.ReadAllBytesAsync(poging)).AsSpan().SequenceEqual(inhoud))
+                    {
+                        return poging;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    File.Move(deel, poging, overwrite: false);
+                    return poging;
+                }
+                catch (IOException) when (File.Exists(poging))
+                {
+                    // Net op dit moment door een ander geschreven: dezelfde naam nog eens bekijken.
+                    n--;
+                }
+            }
+        }
+        finally
+        {
+            Weg(deel);
+        }
+    }
+
+    /// <summary>Deelbestanden van een schrijfronde die niet afkwam (ouder dan een uur; een ronde die nu loopt blijft staan).</summary>
+    private static void RuimDelenOp(string map)
+    {
+        try
+        {
+            foreach (var oud in Directory.EnumerateFiles(map, "~*" + Deelextensie))
+            {
+                if (File.GetLastWriteTimeUtc(oud) < DateTime.UtcNow.AddHours(-1))
+                {
+                    Weg(oud);
+                }
+            }
+        }
+        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException)
+        {
+            // Opruimen is bijzaak: het schrijven zelf meldt het als de map niet bereikbaar is.
+        }
+    }
+
+    private static void Weg(string bestand)
+    {
+        try
+        {
+            File.Delete(bestand);
+        }
+        catch (Exception fout) when (fout is IOException or UnauthorizedAccessException)
+        {
+            // Blijft staan: de volgende ronde ruimt het op.
         }
     }
 

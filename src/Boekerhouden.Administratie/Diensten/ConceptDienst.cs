@@ -34,8 +34,8 @@ public sealed class ConceptDienst(Toegang toegang, AuditDienst audit, TimeProvid
         }
 
         (concept.Inhoud, concept.BewaardOp, concept.BewaardDoor) = (JsonSerializer.Serialize(inhoud, Json), tijd.GetUtcNow(), wie.Naam);
+        audit.Voeg(db, wie, AuditActies.ConceptBewaard, onderwerp, soort, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ConceptBewaard, onderwerp, soort, administratie);
     }
 
     public async Task<Conceptinhoud<T>?> Lees<T>(Uitvoerder wie, Guid administratie, string soort, Guid sleutel)

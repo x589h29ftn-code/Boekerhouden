@@ -265,9 +265,9 @@ public sealed class VerkoopDienst(Toegang toegang, GrootboekDienst grootboek, Au
         }
 
         Neem(document, invoer, relatie);
-        await db.SaveChangesAsync();
-        await audit.Log(wie, id is null ? AuditActies.VerkoopconceptGemaakt : AuditActies.VerkoopconceptGewijzigd, $"{relatie.Code} {relatie.Naam}",
+        audit.Voeg(db, wie, id is null ? AuditActies.VerkoopconceptGemaakt : AuditActies.VerkoopconceptGewijzigd, $"{relatie.Code} {relatie.Naam}",
             $"{invoer.Datum:dd-MM-yyyy}; {invoer.Regels.Sum(r => r.Bedrag):0.00} excl. btw", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst<Guid>.Met(document.Id);
     }
 
@@ -338,9 +338,9 @@ public sealed class VerkoopDienst(Toegang toegang, GrootboekDienst grootboek, Au
         }
 
         db.Verkoopdocumenten.Remove(document);
+        audit.Voeg(db, wie, AuditActies.VerkoopconceptVerwijderd, document.Relatie, $"{document.Datum:dd-MM-yyyy} {document.Omschrijving}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.VerkoopconceptVerwijderd, document.Relatie, $"{document.Datum:dd-MM-yyyy} {document.Omschrijving}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -576,14 +576,15 @@ public sealed class VerkoopDienst(Toegang toegang, GrootboekDienst grootboek, Au
         document.DefinitiefOp = tijd.GetUtcNow();
         document.DefinitiefDoor = wie.Naam;
         (document.ExternNummer, document.Melding) = (null, null);
-        await db.SaveChangesAsync();
-        await transactie.CommitAsync();
-        await audit.Log(wie, document.Ingelezen ? AuditActies.VerkoopfactuurIngelezenGeboekt : AuditActies.VerkoopfactuurDefinitief, $"{dagboek!.Code} {boekstuk}",
+        audit.Voeg(db, wie, document.Ingelezen ? AuditActies.VerkoopfactuurIngelezenGeboekt : AuditActies.VerkoopfactuurDefinitief, $"{dagboek!.Code} {boekstuk}",
             $"{relatie.Code} {nummer}; {factuur.Totaal(codes):0.00}", administratie);
         if (verrekend is not null)
         {
-            await audit.Log(wie, AuditActies.CreditnotaVerrekend, $"{relatie.Code} {nummer}", $"met {verrekend}", administratie);
+            audit.Voeg(db, wie, AuditActies.CreditnotaVerrekend, $"{relatie.Code} {nummer}", $"met {verrekend}", administratie);
         }
+
+        await db.SaveChangesAsync();
+        await transactie.CommitAsync();
 
         // Een ontvangst die al op de bank stond (bijv. een vooruitbetaling met het nummer), lettert nu af.
         await bank.NaFactuur(wie, administratie, open.Id, null);

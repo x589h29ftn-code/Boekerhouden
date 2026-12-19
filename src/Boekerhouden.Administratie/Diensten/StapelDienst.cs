@@ -120,8 +120,8 @@ public sealed class StapelDienst(
         };
         db.Stapels.Add(stapel);
         db.StapelInhouden.Add(new StapelInhoud { StapelId = stapel.Id, AdministratieId = administratie, Inhoud = bytes });
+        audit.Voeg(db, wie, AuditActies.StapelIngelezen, naam, $"{Naam(soort)}, {paginas.Count} pagina's", administratie);
         await db.SaveChangesAsync(annulering);
-        await audit.Log(wie, AuditActies.StapelIngelezen, naam, $"{Naam(soort)}, {paginas.Count} pagina's", administratie);
         return Uitkomst<Guid>.Met(stapel.Id);
     }
 
@@ -363,11 +363,11 @@ public sealed class StapelDienst(
                 (bewaard.Status, bewaard.VerwerktOp, bewaard.Facturen) = (Stapelstatus.Verwerkt, tijd.GetUtcNow(), delen.Count);
             }
 
+            audit.Voeg(db, wie, AuditActies.StapelGesplitst, stapel.Bestandsnaam,
+                $"{Naam(stapel.Soort)}: {delen.Count} facturen uit {stapel.Paginas} pagina's, {paginas.Count(p => p.Weg)} weggelaten{(mislukt > 0 ? $", {mislukt} niet ingelezen" : null)}", administratie);
             await db.SaveChangesAsync(annulering);
         }
 
-        await audit.Log(wie, AuditActies.StapelGesplitst, stapel.Bestandsnaam,
-            $"{Naam(stapel.Soort)}: {delen.Count} facturen uit {stapel.Paginas} pagina's, {paginas.Count(p => p.Weg)} weggelaten{(mislukt > 0 ? $", {mislukt} niet ingelezen" : null)}", administratie);
         return Uitkomst<Stapelverslag>.Met(verslag);
     }
 
@@ -386,8 +386,8 @@ public sealed class StapelDienst(
         }
 
         db.Stapels.Remove(stapel);
+        audit.Voeg(db, wie, AuditActies.StapelVerwijderd, stapel.Bestandsnaam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.StapelVerwijderd, stapel.Bestandsnaam, null, administratie);
         return Uitkomst.Gelukt;
     }
 

@@ -270,8 +270,8 @@ public sealed class DashboardDienst(
 
         indeling.Widgets = tekst;
         indeling.GewijzigdOp = tijd.GetUtcNow();
+        audit.Voeg(db, wie, AuditActies.DashboardGewijzigd, details: tekst, administratie: administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.DashboardGewijzigd, details: tekst, administratie: administratie);
         return Uitkomst.Gelukt;
     }
 

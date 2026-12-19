@@ -106,9 +106,9 @@ public sealed class LoonjournaalDienst(Toegang toegang, GrootboekDienst grootboe
 
         if (gewijzigd.Count > 0)
         {
-            await db.SaveChangesAsync();
             var details = string.Join("; ", gewijzigd.Take(20)) + (gewijzigd.Count > 20 ? $"; en {gewijzigd.Count - 20} meer" : null);
-            await audit.Log(wie, AuditActies.LoonkoppelingGewijzigd, "Loonjournaal", details, administratie);
+            audit.Voeg(db, wie, AuditActies.LoonkoppelingGewijzigd, "Loonjournaal", details, administratie);
+            await db.SaveChangesAsync();
         }
 
         return Uitkomst.Gelukt;
@@ -145,8 +145,8 @@ public sealed class LoonjournaalDienst(Toegang toegang, GrootboekDienst grootboe
         }
 
         db.Loonkoppelingen.Remove(k);
+        audit.Voeg(db, wie, AuditActies.LoonkoppelingGewijzigd, "Loonjournaal", $"{k.Loonrekening} {k.Loonnaam} weggehaald (was {k.Rekeningnummer})", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.LoonkoppelingGewijzigd, "Loonjournaal", $"{k.Loonrekening} {k.Loonnaam} weggehaald (was {k.Rekeningnummer})", administratie);
         return Uitkomst.Gelukt;
     }
 }

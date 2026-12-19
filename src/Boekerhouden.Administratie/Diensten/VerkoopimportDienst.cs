@@ -150,8 +150,8 @@ public sealed class VerkoopimportDienst(
                 Sha256 = hash,
                 Inhoud = bytes,
             });
+            audit.Voeg(db, wie, AuditActies.VerkoopfactuurIngelezen, naam, $"{herkend.Factuurnummer} {klant.Naam}".Trim(), administratie);
             await db.SaveChangesAsync(annulering);
-            await audit.Log(wie, AuditActies.VerkoopfactuurIngelezen, naam, $"{herkend.Factuurnummer} {klant.Naam}".Trim(), administratie);
             (id, zonderBelemmering, melding) = (document.Id, belemmeringen.Count == 0, document.Melding ?? "");
         }
 

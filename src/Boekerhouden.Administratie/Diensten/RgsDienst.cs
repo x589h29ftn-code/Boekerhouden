@@ -71,9 +71,9 @@ public sealed class RgsDienst(IDbContextFactory<AdministratieDbContext> dbFactor
         }
 
         (k.RgsVersie, k.RgsBestand, k.RgsIngelezenOp, k.RgsIngelezenDoor) = (Kort(werkboek.Versie, 20), Kort(Path.GetFileName(bestandsnaam), 260), tijd.GetUtcNow(), Kort(wie.Naam, 200));
+        audit.Voeg(db, wie, AuditActies.RgsIngelezen, Path.GetFileName(bestandsnaam), $"versie {werkboek.Versie ?? "onbekend"}; {codes.Count} codes");
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.RgsIngelezen, Path.GetFileName(bestandsnaam), $"versie {werkboek.Versie ?? "onbekend"}; {codes.Count} codes");
         return Uitkomst<int>.Met(codes.Count);
     }
 

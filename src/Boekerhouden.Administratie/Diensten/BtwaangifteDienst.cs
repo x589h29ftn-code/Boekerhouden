@@ -43,8 +43,8 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
 
         var oud = a.Btwfrequentie;
         a.Btwfrequentie = frequentie;
+        audit.Voeg(db, wie, AuditActies.BtwfrequentieGewijzigd, a.Naam, $"{Naam(oud)} → {Naam(frequentie)}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwfrequentieGewijzigd, a.Naam, $"{Naam(oud)} → {Naam(frequentie)}", administratie);
     }
 
     /// <summary>Het btw-overzicht van een jaar, met per periode de aansluiting van 1 januari tot en met het eind van die periode.</summary>
@@ -105,9 +105,9 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
             (oud.Bedrag, oud.GewijzigdOp, oud.GewijzigdDoor) = (bedrag.Value, tijd.GetUtcNow(), wie.Naam);
         }
 
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwjaaropstellingAangepast, $"{jaar} {sleutel}",
+        audit.Voeg(db, wie, AuditActies.BtwjaaropstellingAangepast, $"{jaar} {sleutel}",
             bedrag is { } b ? $"{vorig?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "berekend"} → {b.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}" : "terug naar berekend", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -150,6 +150,13 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
             vastlegging.Afrondingsboeking = afronding.Stuk;
         }
 
+        if (afronding.Nieuw is { } nieuw)
+        {
+            audit.Voeg(db, wie, AuditActies.RekeningToegevoegd, $"{nieuw.Nummer} {nieuw.Naam}", $"{nieuw.RgsCode}; voor het afronden van de btw-aangifte", administratie);
+        }
+
+        audit.Voeg(db, wie, AuditActies.BtwaangifteVastgelegd, Periodenaam(van, tot),
+            $"te betalen {aangifte.TeBetalen:0.00}" + (afronding.Stuk is { } stuk ? $"; afronding {berekend.Afronding:0.00} geboekt ({stuk})" : ""), administratie);
         try
         {
             await db.SaveChangesAsync();
@@ -161,13 +168,6 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
         }
 
         await transactie.CommitAsync();
-        if (afronding.Nieuw is { } nieuw)
-        {
-            await audit.Log(wie, AuditActies.RekeningToegevoegd, $"{nieuw.Nummer} {nieuw.Naam}", $"{nieuw.RgsCode}; voor het afronden van de btw-aangifte", administratie);
-        }
-
-        await audit.Log(wie, AuditActies.BtwaangifteVastgelegd, Periodenaam(van, tot),
-            $"te betalen {aangifte.TeBetalen:0.00}" + (afronding.Stuk is { } stuk ? $"; afronding {berekend.Afronding:0.00} geboekt ({stuk})" : ""), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -240,9 +240,9 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
             await grootboek.LaatVervallen(db, administratie, [afronding], wie);
         }
 
+        audit.Voeg(db, wie, AuditActies.BtwaangifteIngetrokken, Periodenaam(van, tot), $"te betalen was {NaarDomein(aangifte).TeBetalen:0.00}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.BtwaangifteIngetrokken, Periodenaam(van, tot), $"te betalen was {NaarDomein(aangifte).TeBetalen:0.00}", administratie);
         return Uitkomst.Gelukt;
     }
 

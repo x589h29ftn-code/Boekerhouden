@@ -52,8 +52,8 @@ public sealed class BtwDienst(IDbContextFactory<AdministratieDbContext> dbFactor
         }
 
         db.Btwtarieven.Add(new Btwtariefrecord { Tarief = tarief, Vanaf = vanaf, Percentage = percentage });
+        audit.Voeg(db, wie, AuditActies.BtwtariefToegevoegd, $"Tarief {Naam(tarief)}", $"{Btwpercentage.Tekst(percentage)} vanaf {vanaf.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwtariefToegevoegd, $"Tarief {Naam(tarief)}", $"{Btwpercentage.Tekst(percentage)} vanaf {vanaf.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}");
         return Uitkomst.Gelukt;
     }
 
@@ -73,9 +73,9 @@ public sealed class BtwDienst(IDbContextFactory<AdministratieDbContext> dbFactor
         }
 
         db.Btwtarieven.Remove(tarief);
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwtariefVerwijderd, $"Tarief {Naam(tarief.Tarief)}",
+        audit.Voeg(db, wie, AuditActies.BtwtariefVerwijderd, $"Tarief {Naam(tarief.Tarief)}",
             $"{Btwpercentage.Tekst(tarief.Percentage)} vanaf {tarief.Vanaf.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}");
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -110,8 +110,8 @@ public sealed class BtwDienst(IDbContextFactory<AdministratieDbContext> dbFactor
 
         var volgorde = (await db.Btwcodes.MaxAsync(c => (int?)c.Volgorde) ?? 0) + 10;
         db.Btwcodes.Add(new Btwcodedefinitie { Code = code, Omschrijving = omschrijving, Soort = soort, Tarief = tarief, Actief = true, Volgorde = volgorde });
+        audit.Voeg(db, wie, AuditActies.BtwcodeToegevoegd, code, $"{omschrijving}; {Btwsoorten.Van(soort).Naam}, tarief {Naam(tarief)}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwcodeToegevoegd, code, $"{omschrijving}; {Btwsoorten.Van(soort).Naam}, tarief {Naam(tarief)}");
         return Uitkomst.Gelukt;
     }
 
@@ -132,8 +132,8 @@ public sealed class BtwDienst(IDbContextFactory<AdministratieDbContext> dbFactor
 
         var oud = $"{rij.Omschrijving}{(rij.Actief ? null : " (inactief)")}";
         (rij.Omschrijving, rij.Actief) = (omschrijving.Trim(), actief);
+        audit.Voeg(db, wie, AuditActies.BtwcodeGewijzigd, code, $"{oud} → {rij.Omschrijving}{(actief ? null : " (inactief)")}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.BtwcodeGewijzigd, code, $"{oud} → {rij.Omschrijving}{(actief ? null : " (inactief)")}");
         return Uitkomst.Gelukt;
     }
 

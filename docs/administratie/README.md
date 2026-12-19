@@ -463,7 +463,9 @@ bovenaan, geen enkele verkeerd en geen afleider vanzelf.
 - In het pakket zelf zijn er twee rollen: **kantoor** (mag administraties aanmaken en wordt daar lid met de rol
   kantoor) en **beheerder** (gebruikers en leden, wijzigingslog; ziet géén cijfers zonder lidmaatschap).
 - Elke handeling die gegevens wijzigt, staat in het **wijzigingslog** (wie, wat, onderwerp), zoals in de
-  samenstel-app.
+  samenstel-app. De regel gaat met de wijziging mee in dezelfde transactie (`AuditDienst.Voeg` vóór het opslaan):
+  stopt het proces direct na een boeking, dan staat de boeking er nooit zonder regel. Alleen wat zelf niets in de
+  database schrijft (inloggen, een reservekopie, een e-mail, een kopie in de documentmap) logt los (`AuditDienst.Log`).
 - **Einde van de klantrelatie** (beveiliging §4.12): het kantoor **archiveert** een administratie (op
   *Administraties*, bij aanwijzen van de regel). Een gearchiveerde administratie is alleen nog in te zien (`Toegang`
   weigert elk ander recht, ook `Toegang.MagIn`; de paginakop toont *gearchiveerd, alleen inzien*) en staat alleen

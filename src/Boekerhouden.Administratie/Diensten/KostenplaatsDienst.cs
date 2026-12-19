@@ -90,8 +90,8 @@ public sealed class KostenplaatsDienst(Toegang toegang, AuditDienst audit)
 
         var kostenplaats = new Kostenplaats { Id = Guid.NewGuid(), AdministratieId = administratie, Code = c, Naam = n };
         db.Kostenplaatsen.Add(kostenplaats);
+        audit.Voeg(db, wie, AuditActies.KostenplaatsToegevoegd, $"{c} {n}", null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.KostenplaatsToegevoegd, $"{c} {n}", null, administratie);
         return Uitkomst<Guid>.Met(kostenplaats.Id);
     }
 
@@ -121,8 +121,8 @@ public sealed class KostenplaatsDienst(Toegang toegang, AuditDienst audit)
             kostenplaats.Afgesloten == afgesloten ? null : afgesloten ? "afgesloten" : "heropend",
         }.Where(d => d is not null));
         (kostenplaats.Naam, kostenplaats.Afgesloten) = (n, afgesloten);
+        audit.Voeg(db, wie, AuditActies.KostenplaatsGewijzigd, kostenplaats.Code, details, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.KostenplaatsGewijzigd, kostenplaats.Code, details, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -169,8 +169,8 @@ public sealed class KostenplaatsDienst(Toegang toegang, AuditDienst audit)
         }
 
         db.Kostenplaatsen.Remove(kostenplaats);
+        audit.Voeg(db, wie, AuditActies.KostenplaatsVerwijderd, $"{kostenplaats.Code} {kostenplaats.Naam}", null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.KostenplaatsVerwijderd, $"{kostenplaats.Code} {kostenplaats.Naam}", null, administratie);
         return Uitkomst.Gelukt;
     }
 

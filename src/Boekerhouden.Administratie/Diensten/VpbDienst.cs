@@ -106,9 +106,9 @@ public sealed class VpbDienst(Toegang toegang, GrootboekDienst grootboek, AuditD
             (oud.Bedrag, oud.GewijzigdOp, oud.GewijzigdDoor) = (bedrag.Value, tijd.GetUtcNow(), wie.Naam);
         }
 
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.FiscalepositieAangepast, $"{jaar} {sleutel}",
+        audit.Voeg(db, wie, AuditActies.FiscalepositieAangepast, $"{jaar} {sleutel}",
             bedrag is { } b ? $"{vorig?.ToString("0.00", CultureInfo.InvariantCulture) ?? "berekend"} → {b.ToString("0.00", CultureInfo.InvariantCulture)}" : "terug naar berekend", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -131,9 +131,9 @@ public sealed class VpbDienst(Toegang toegang, GrootboekDienst grootboek, AuditD
 
         var oud = Fiscaleindeling.Van(rekening.NaarDomein());
         rekening.Fiscaal = soort;
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.FiscaleindelingGewijzigd, $"{rekening.Nummer} {rekening.Naam}",
+        audit.Voeg(db, wie, AuditActies.FiscaleindelingGewijzigd, $"{rekening.Nummer} {rekening.Naam}",
             $"{Naam(oud)} → {(soort is { } s ? Naam(s) : $"automatisch ({Naam(Fiscaleindeling.Van(rekening.NaarDomein()))})")}", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 

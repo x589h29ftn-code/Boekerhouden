@@ -112,8 +112,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
                 Computer = Kort(computer, 100),
                 AangevraagdOp = nu,
             });
+            audit.Voeg(db, new Uitvoerder(null, "werkplek"), AuditActies.WerkplekAangemeld, $"{Kort(windowsNaam, 100)} op {Kort(computer, 100)}", $"code {code}");
             await db.SaveChangesAsync();
-            await audit.Log(new Uitvoerder(null, "werkplek"), AuditActies.WerkplekAangemeld, $"{Kort(windowsNaam, 100)} op {Kort(computer, 100)}", $"code {code}");
             return new(Werkplekstand.Wacht, code);
         }
 
@@ -187,8 +187,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         apparaat.LaatstGezien = tijd.GetUtcNow();
+        audit.Voeg(db, new Uitvoerder(gebruiker.Id, gebruiker.Naam), AuditActies.IngelogdMetWerkplek, $"{apparaat.WindowsNaam} op {apparaat.Computer}");
         await db.SaveChangesAsync();
-        await audit.Log(new Uitvoerder(gebruiker.Id, gebruiker.Naam), AuditActies.IngelogdMetWerkplek, $"{apparaat.WindowsNaam} op {apparaat.Computer}");
         return new(gebruiker, apparaat.Vingerafdruk);
     }
 
@@ -253,8 +253,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor, rij.GeweigerdOp, rij.GeweigerdDoor) = (gebruiker, tijd.GetUtcNow(), wie.Naam, null, null);
+        audit.Voeg(db, wie, AuditActies.WerkplekGekoppeld, $"{rij.WindowsNaam} op {rij.Computer}", $"aan {persoon.Naam}; code {Code(rij.Sleutel)}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.WerkplekGekoppeld, $"{rij.WindowsNaam} op {rij.Computer}", $"aan {persoon.Naam}; code {Code(rij.Sleutel)}");
         return Uitkomst.Gelukt;
     }
 
@@ -285,8 +285,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
         var was = rij.GebruikerId is { } g ? await db.Users.AsNoTracking().Where(u => u.Id == g).Select(u => u.Naam).FirstOrDefaultAsync() : null;
         (rij.GebruikerId, rij.GekoppeldOp, rij.GekoppeldDoor, rij.GeweigerdOp, rij.GeweigerdDoor) = (null, null, null, tijd.GetUtcNow(), wie.Naam);
+        audit.Voeg(db, wie, AuditActies.WerkplekGeweigerd, $"{rij.WindowsNaam} op {rij.Computer}", was is null ? "aanmelding afgewezen" : $"ontkoppeld van {was}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.WerkplekGeweigerd, $"{rij.WindowsNaam} op {rij.Computer}", was is null ? "aanmelding afgewezen" : $"ontkoppeld van {was}");
         return Uitkomst.Gelukt;
     }
 
@@ -307,8 +307,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
 
         // Opnieuw aangevraagd: anders ruimt de volgende aanmelding van een ander hem als verlopen op.
         (rij.GeweigerdOp, rij.GeweigerdDoor, rij.AangevraagdOp) = (null, null, tijd.GetUtcNow());
+        audit.Voeg(db, wie, AuditActies.WerkplekToegelaten, $"{rij.WindowsNaam} op {rij.Computer}", $"code {Code(rij.Sleutel)}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.WerkplekToegelaten, $"{rij.WindowsNaam} op {rij.Computer}", $"code {Code(rij.Sleutel)}");
         return Uitkomst.Gelukt;
     }
 
@@ -336,8 +336,8 @@ public sealed class ApparaatDienst(IDbContextFactory<AdministratieDbContext> dbF
         }
 
         db.Apparaten.Remove(rij);
+        audit.Voeg(db, wie, AuditActies.WerkplekVerwijderd, $"{rij.WindowsNaam} op {rij.Computer}");
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.WerkplekVerwijderd, $"{rij.WindowsNaam} op {rij.Computer}");
         return Uitkomst.Gelukt;
     }
 

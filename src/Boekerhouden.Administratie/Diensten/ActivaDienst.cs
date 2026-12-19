@@ -211,8 +211,8 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
             return Uitkomst.Mislukt([.. fouten]);
         }
 
+        audit.Voeg(db, wie, AuditActies.ActivumHerzien, $"{a.Nummer} {a.Omschrijving}", $"vanaf {herziening.Maand:MM-yyyy} {Tekst(herziening)}", administratie);
         await BewaarHerziening(db, a, herziening);
-        await audit.Log(wie, AuditActies.ActivumHerzien, $"{a.Nummer} {a.Omschrijving}", $"vanaf {herziening.Maand:MM-yyyy} {Tekst(herziening)}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -251,8 +251,8 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
             return Uitkomst.Mislukt($"De restwaarde is hoger dan de boekwaarde aan het begin van {herziening.Maand.ToString("MMMM yyyy", Nederlands)} ({Weergave.Bedrag(boekwaarde)}).");
         }
 
+        audit.Voeg(db, wie, AuditActies.ActivumHerzien, $"{a.Nummer} {a.Omschrijving}", $"vanaf {herziening.Maand:MM-yyyy} {Tekst(herziening)}", administratie);
         await BewaarHerziening(db, a, herziening);
-        await audit.Log(wie, AuditActies.ActivumHerzien, $"{a.Nummer} {a.Omschrijving}", $"vanaf {herziening.Maand:MM-yyyy} {Tekst(herziening)}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -358,10 +358,10 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
                 GeboektOp = tijd.GetUtcNow(),
                 GeboektDoor = wie.Naam,
             });
+            audit.Voeg(db, wie, AuditActies.ActivumExtraAfgeschreven, $"{a.Nummer} {a.Omschrijving}",
+                $"{Weergave.Datum(invoer.Datum)} {bedrag:0.00} op {kosten}; {memoriaal.Code} {boekstuk}", administratie);
             await db.SaveChangesAsync();
             await transactie.CommitAsync();
-            await audit.Log(wie, AuditActies.ActivumExtraAfgeschreven, $"{a.Nummer} {a.Omschrijving}",
-                $"{Weergave.Datum(invoer.Datum)} {bedrag:0.00} op {kosten}; {memoriaal.Code} {boekstuk}", administratie);
             return Uitkomst.Gelukt;
         }
 
@@ -409,9 +409,9 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
         (await grootboek.VoegToeAanKeten(db, administratie, tegen, wie)).Herstelt = boeking.Id;
         x.Tegenboeking = $"{boeking.Dagboek} {boekstuk}";
         var a = await db.Activa.SingleAsync(y => y.Id == x.ActivumId);
+        audit.Voeg(db, wie, AuditActies.ExtraAfschrijvingTeruggedraaid, $"{a.Nummer} {a.Omschrijving}", $"{x.Boekstuk}; tegenboeking {x.Tegenboeking}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.ExtraAfschrijvingTeruggedraaid, $"{a.Nummer} {a.Omschrijving}", $"{x.Boekstuk}; tegenboeking {x.Tegenboeking}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -431,8 +431,8 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
         }
 
         a.ZetHerzieningen(a.HerzieningLijst().Where(h => h.Maand != maand));
+        audit.Voeg(db, wie, AuditActies.ActivumHerzieningVerwijderd, $"{a.Nummer} {a.Omschrijving}", $"vanaf {maand:MM-yyyy} {Tekst(herziening)}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ActivumHerzieningVerwijderd, $"{a.Nummer} {a.Omschrijving}", $"vanaf {maand:MM-yyyy} {Tekst(herziening)}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -536,9 +536,9 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
             (domein.Activarekening, domein.Afschrijvingsrekening, domein.Kostenrekening, domein.AfgeschrevenVoorBegin);
         (a.Bron, a.Notitie) = (Leeg(invoer.Bron, 100), Leeg(invoer.Notitie, 1000));
         (a.Privegebruik, a.Cataloguswaarde) = (invoer.Privegebruik, invoer.Cataloguswaarde is > 0 ? invoer.Cataloguswaarde : null);
-        await db.SaveChangesAsync();
-        await audit.Log(wie, id is null ? AuditActies.ActivumToegevoegd : AuditActies.ActivumGewijzigd, $"{a.Nummer} {a.Omschrijving}",
+        audit.Voeg(db, wie, id is null ? AuditActies.ActivumToegevoegd : AuditActies.ActivumGewijzigd, $"{a.Nummer} {a.Omschrijving}",
             $"{a.Aanschafwaarde:0.00}, {a.Looptijd} maanden, rest {a.Restwaarde:0.00}", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst<Guid>.Met(a.Id);
     }
 
@@ -561,9 +561,9 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
 
         var oud = a.Privegebruik;
         a.Privegebruik = privegebruik;
-        await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ActivumGewijzigd, $"{a.Nummer} {a.Omschrijving}",
+        audit.Voeg(db, wie, AuditActies.ActivumGewijzigd, $"{a.Nummer} {a.Omschrijving}",
             $"privégebruik: {Privegebruikcontrole.Naam(oud)} → {Privegebruikcontrole.Naam(privegebruik)}", administratie);
+        await db.SaveChangesAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -590,8 +590,8 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
         }
 
         db.Activa.Remove(a);
+        audit.Voeg(db, wie, AuditActies.ActivumVerwijderd, $"{a.Nummer} {a.Omschrijving}", null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ActivumVerwijderd, $"{a.Nummer} {a.Omschrijving}", null, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -665,10 +665,11 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
             return Uitkomst<int>.Mislukt([.. fouten]);
         }
 
-        await transactie.CommitAsync();
         var boekingen = perioden.Sum(p => (p.Maanden.Select(m => m.Activum.Id).Distinct().Count() + ActivaPerBoeking - 1) / ActivaPerBoeking);
-        await audit.Log(wie, AuditActies.AfschrijvingenGeboekt, $"t/m {Weergave.Datum(perioden[^1].Datum)}",
+        audit.Voeg(db, wie, AuditActies.AfschrijvingenGeboekt, $"t/m {Weergave.Datum(perioden[^1].Datum)}",
             $"{boekingen} {(boekingen == 1 ? "boeking" : "boekingen")}; {perioden.Sum(p => p.Maanden.Sum(m => m.Bedrag)):0.00}", administratie);
+        await db.SaveChangesAsync();
+        await transactie.CommitAsync();
         return Uitkomst<int>.Met(boekingen);
     }
 
@@ -874,11 +875,11 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
             a.BuitenGebruikOp = invoer.Datum;
         }
 
-        await db.SaveChangesAsync();
-        await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.ActivumGedesinvesteerd, $"{a.Nummer} {a.Omschrijving}",
+        audit.Voeg(db, wie, AuditActies.ActivumGedesinvesteerd, $"{a.Nummer} {a.Omschrijving}",
             $"{post.Omschrijving}; {Weergave.Datum(invoer.Datum)}; boekwaarde {bedragen.Boekwaarde:0.00}, opbrengst {bedragen.Opbrengst:0.00}, resultaat {bedragen.Resultaat:0.00}; {memoriaal.Code} {boekstuk}"
             + (plan.Eerst.Count > 0 ? $"; eerst {plan.Eerst.Count} afschrijvingsboeking(en)" : ""), administratie);
+        await db.SaveChangesAsync();
+        await transactie.CommitAsync();
         return Uitkomst.Gelukt;
     }
 
@@ -923,9 +924,9 @@ public sealed class ActivaDienst(Toegang toegang, GrootboekDienst grootboek, Aud
         d.Tegenboeking = $"{boeking.Dagboek} {boekstuk}";
         var a = await db.Activa.SingleAsync(x => x.Id == d.ActivumId);
         a.BuitenGebruikOp = null;
+        audit.Voeg(db, wie, AuditActies.DesinvesteringTeruggedraaid, $"{a.Nummer} {a.Omschrijving}", $"{d.Boekstuk}; tegenboeking {d.Tegenboeking}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
-        await audit.Log(wie, AuditActies.DesinvesteringTeruggedraaid, $"{a.Nummer} {a.Omschrijving}", $"{d.Boekstuk}; tegenboeking {d.Tegenboeking}", administratie);
         return Uitkomst.Gelukt;
     }
 

@@ -6,10 +6,23 @@ namespace Boekerhouden.Administratie.Diensten;
 /// <summary>Schrijft het wijzigingslog. Regels worden alleen toegevoegd; de database weigert wijzigen en verwijderen.</summary>
 public sealed class AuditDienst(IDbContextFactory<AdministratieDbContext> dbFactory, TimeProvider tijd)
 {
+    /// <summary>Een regel in het log, los van andere wijzigingen (een handeling die zelf niets in de database schrijft).</summary>
     public async Task Log(Uitvoerder wie, string actie, string? onderwerp = null, string? details = null, Guid? administratie = null)
     {
-        ArgumentNullException.ThrowIfNull(wie);
         await using var db = await dbFactory.CreateDbContextAsync();
+        Voeg(db, wie, actie, onderwerp, details, administratie);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Een regel in het log bij de wijziging die <paramref name="db"/> nog moet opslaan: met dezelfde SaveChanges (en
+    /// transactie) gaan ze samen erin of samen niet. Gebruik dit bij boeken en inlezen; met <see cref="Log"/> ná het
+    /// opslaan bleef bij een venster dat dichtging (of een proces dat stopte) een boeking zonder regel in het log staan.
+    /// </summary>
+    public void Voeg(AdministratieDbContext db, Uitvoerder wie, string actie, string? onderwerp = null, string? details = null, Guid? administratie = null)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(wie);
         db.AuditRegels.Add(new AuditRegel
         {
             Tijdstip = tijd.GetUtcNow(),
@@ -20,7 +33,6 @@ public sealed class AuditDienst(IDbContextFactory<AdministratieDbContext> dbFact
             Onderwerp = Kort(onderwerp, 500),
             Details = Kort(details, 4000),
         });
-        await db.SaveChangesAsync();
     }
 
     /// <summary>Te lange tekst inkorten (de kolommen zijn begrensd): het log mag een handeling nooit laten mislukken.</summary>

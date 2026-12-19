@@ -198,8 +198,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         db.Leerkeuzes.RemoveRange(keuzes);
+        audit.Voeg(db, wie, AuditActies.GeleerdVergeten, relatie, $"{keuzes.Count} bevestiging(en)", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.GeleerdVergeten, relatie, $"{keuzes.Count} bevestiging(en)", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -213,8 +213,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         db.Zoekplekken.Remove(plek);
+        audit.Voeg(db, wie, AuditActies.ZoekplekVergeten, relatie, veld.ToString(), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ZoekplekVergeten, relatie, veld.ToString(), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -243,8 +243,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
 
         var oud = Controletekst(r.ControleVanaf, r.ControleAfwijking);
         (r.ControleVanaf, r.ControleAfwijking) = (vanaf is { } v ? decimal.Round(v, 2) : null, afwijking is { } a ? decimal.Round(a, 2) : null);
+        audit.Voeg(db, wie, AuditActies.ControleIngesteld, relatie, $"{oud} → {Controletekst(r.ControleVanaf, r.ControleAfwijking)}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.ControleIngesteld, relatie, $"{oud} → {Controletekst(r.ControleVanaf, r.ControleAfwijking)}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -288,8 +288,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         };
         Neem(relatie, invoer);
         db.Relaties.Add(relatie);
+        audit.Voeg(db, wie, AuditActies.RelatieToegevoegd, $"{relatie.Code} {relatie.Naam}", schoon, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RelatieToegevoegd, $"{relatie.Code} {relatie.Naam}", schoon, administratie);
         return Uitkomst<Guid>.Met(relatie.Id);
     }
 
@@ -309,8 +309,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         Neem(relatie, invoer);
+        audit.Voeg(db, wie, AuditActies.RelatieGewijzigd, $"{relatie.Code} {relatie.Naam}", null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RelatieGewijzigd, $"{relatie.Code} {relatie.Naam}", null, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -342,8 +342,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
 
         var oud = string.Join(", ", relatie.Ibans);
         relatie.Ibans = schoon;
+        audit.Voeg(db, wie, AuditActies.IbanGewijzigd, $"{relatie.Code} {relatie.Naam}", $"van [{oud}] naar [{string.Join(", ", schoon)}]", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.IbanGewijzigd, $"{relatie.Code} {relatie.Naam}", $"van [{oud}] naar [{string.Join(", ", schoon)}]", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -368,8 +368,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         var nieuw = new Automatiseringsregel { Id = Guid.NewGuid(), AdministratieId = administratie, Volgorde = volgorde };
         Zet(nieuw, regel);
         db.Regels.Add(nieuw);
+        audit.Voeg(db, wie, AuditActies.RegelToegevoegd, regel.Naam, $"→ {regel.Rekeningnummer} {regel.BtwCode}{(regel.Automatisch ? ", automatisch" : null)}", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RegelToegevoegd, regel.Naam, $"→ {regel.Rekeningnummer} {regel.BtwCode}{(regel.Automatisch ? ", automatisch" : null)}", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -391,8 +391,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
 
         var oud = bestaand.NaarDomein();
         Zet(bestaand, regel);
+        audit.Voeg(db, wie, AuditActies.RegelGewijzigd, regel.Naam, Verschil(oud, bestaand.NaarDomein()), administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RegelGewijzigd, regel.Naam, Verschil(oud, bestaand.NaarDomein()), administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -497,8 +497,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         db.Regels.Remove(regel);
+        audit.Voeg(db, wie, AuditActies.RegelVerwijderd, regel.Naam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RegelVerwijderd, regel.Naam, null, administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -515,8 +515,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         (regels[plek].Volgorde, regels[ander].Volgorde) = (regels[ander].Volgorde, regels[plek].Volgorde);
+        audit.Voeg(db, wie, AuditActies.RegelVerplaatst, regels[plek].Naam, omhoog ? "omhoog" : "omlaag", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.RegelVerplaatst, regels[plek].Naam, omhoog ? "omhoog" : "omlaag", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -651,8 +651,8 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
             (a.Email, a.Telefoon, a.Website) = (Leeg(c.Email), Leeg(c.Telefoon), Leeg(c.Website));
         }
 
+        audit.Voeg(db, wie, AuditActies.InstellingenGewijzigd, a.Naam, details, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.InstellingenGewijzigd, a.Naam, details, administratie);
         return Uitkomst.Gelukt;
     }
 

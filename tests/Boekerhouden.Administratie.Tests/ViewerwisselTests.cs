@@ -92,7 +92,7 @@ public sealed class ViewerwisselTests
     private static string Script(string naam) =>
         File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.Administratie", "wwwroot", naam));
 
-    private static string Repository()
+    internal static string Repository()
     {
         var map = new DirectoryInfo(AppContext.BaseDirectory);
         while (map is not null && !File.Exists(Path.Combine(map.FullName, "Boekerhouden.slnx")))

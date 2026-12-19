@@ -97,8 +97,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         layout.Ontwerp = JsonSerializer.Serialize(ontwerp.Compleet(), Json);
         layout.GewijzigdOp = tijd.GetUtcNow();
         layout.GewijzigdDoor = wie.Naam;
+        audit.Voeg(db, wie, id is null ? AuditActies.LayoutToegevoegd : AuditActies.LayoutGewijzigd, layout.Naam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, id is null ? AuditActies.LayoutToegevoegd : AuditActies.LayoutGewijzigd, layout.Naam, null, administratie);
         return Uitkomst<Guid>.Met(layout.Id);
     }
 
@@ -132,8 +132,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         }
 
         (layout.Logo, layout.Logotype, layout.GewijzigdOp, layout.GewijzigdDoor) = (inhoud, soort, tijd.GetUtcNow(), wie.Naam);
+        audit.Voeg(db, wie, AuditActies.LayoutGewijzigd, layout.Naam, "logo", administratie);
         await db.SaveChangesAsync(annulering);
-        await audit.Log(wie, AuditActies.LayoutGewijzigd, layout.Naam, "logo", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -146,8 +146,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         }
 
         (layout.Logo, layout.Logotype) = (null, null);
+        audit.Voeg(db, wie, AuditActies.LayoutGewijzigd, layout.Naam, "logo verwijderd", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.LayoutGewijzigd, layout.Naam, "logo verwijderd", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -161,8 +161,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         }
 
         layouts.ForEach(l => l.Standaard = l.Id == id);
+        audit.Voeg(db, wie, AuditActies.LayoutGewijzigd, gekozen.Naam, "standaard", administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.LayoutGewijzigd, gekozen.Naam, "standaard", administratie);
         return Uitkomst.Gelukt;
     }
 
@@ -186,8 +186,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         }
 
         db.Factuurlayouts.Remove(layout);
+        audit.Voeg(db, wie, AuditActies.LayoutVerwijderd, layout.Naam, null, administratie);
         await db.SaveChangesAsync();
-        await audit.Log(wie, AuditActies.LayoutVerwijderd, layout.Naam, null, administratie);
         return Uitkomst.Gelukt;
     }
 
