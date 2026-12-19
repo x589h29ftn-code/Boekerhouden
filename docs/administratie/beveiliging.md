@@ -117,6 +117,11 @@ ziet. Daarom nemen we drie lagen maatregelen, plus tests die bewijzen dat ze wer
 
 *Fase: F1 (ook op kantoor een goede gewoonte); tests en RLS verplicht vóór F2.*
 
+*Voor de app voor ondernemers* komen er lagen bij: een smalle API met alleen eindpunten voor klanten, een soort
+gebruiker *klant* die nooit in de kantoorschermen komt, tokens gebonden aan het toestel, eigen antwoordmodellen zonder
+interne velden, en een inventaristest die elk eindpunt een negatieve test laat hebben. Zie
+[mobiele-app.md](mobiele-app.md) §6.
+
 *Gebouwd in A6a:* punt 1 (`Toegang` en de query filters in `AdministratieDbContext`, dat bovendien weigert op te
 slaan in een andere dan de geopende administratie), punt 3 (rollen inzien, ondernemer en kantoor; de beheerder ziet
 geen cijfers zonder lidmaatschap), punt 4 (`ToegangTests`) en punt 5. Row Level Security (punt 2) volgt vóór F2.
@@ -428,6 +433,7 @@ hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eig
 | A8 bank | Dubbele mutaties weigeren (sleutel per mutatie ✅ in het domein), bankregels alleen door het kantoor |
 | A10 periodes | Afgesloten periodes, heropenen met een reden |
 | vóór online (F2) | Tweestapsverificatie voor iedereen, Row Level Security, rate limiting, herkennen in een apart proces, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten |
+| App voor ondernemers (M1–M7) | Klant als eigen soort gebruiker, uitnodigen met link en activatiecode, sleutel per toestel in de chip met biometrie, tokens gebonden aan het toestel, versturen in stukken met controlegetal, push zonder inhoud, pentest van app en API; zie [mobiele-app.md](mobiele-app.md) |
 
 ## 7. Besluiten (26 oktober 2026)
 
