@@ -1,6 +1,7 @@
 // Kolommen (kolommen.js) bij grote tabellen: een kolom is nooit smaller dan zijn inhoud, ook niet na een groter bedrag
 // of een grotere letter; breder slepen neemt eerst van de omschrijving (zolang die ruimte over heeft); de kop blijft
-// vast; en het venster groter of kleiner maken meet de cellen niet opnieuw als er in de pagina niets veranderde. Zonder de app: de pagina en de
+// vast; en het venster groter of kleiner maken meet de cellen niet opnieuw als er in de pagina niets veranderde (wel na
+// een vinkje of focus, die met :checked of :focus de inhoud kunnen veranderen). Zonder de app: de pagina en de
 // stijlbladen komen rechtstreeks uit de repository. Gebruik:
 //   node scripts/ui/kolommeten.js [rijen]
 // Stopt met exitcode 1 als er iets niet klopt.
@@ -110,6 +111,21 @@ ${tabel('smal')}${tabel('ruim')}</div><script type="module" src="/kolommen.js"><
     await page.evaluate(() => document.getElementById('inhoud').classList.add('groot'));
     await page.setViewportSize({ width: 1550, height: 1000 });
     await past('grotere letter');
+
+    // Een vinkje maakt met :checked de inhoud van een cel breder, zonder wijziging in de pagina: ook dan opnieuw meten.
+    await page.evaluate(() => {
+        const stijl = document.createElement('style');
+        stijl.textContent = '.extra { display: none; } #vink:checked + .extra { display: inline; }';
+        document.head.append(stijl);
+        document.querySelector('table[data-kolommen="smal"] tbody tr:nth-child(2) td.text-end')
+            .insertAdjacentHTML('afterbegin', '<input type="checkbox" id="vink"><span class="extra">nog 1.234.567.890,12 </span>');
+    });
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await past('vinkje erbij');
+    await page.locator('#vink').scrollIntoViewIfNeeded();
+    await page.locator('#vink').check();
+    await page.setViewportSize({ width: 1550, height: 1000 });
+    await past('vinkje aan');
 
     await browser.close();
     fouten.forEach((f) => console.log(f));

@@ -17,6 +17,17 @@ function maak(tag, klasse, tekst) {
 class Viewer {
     /** @param bron het adres van de PDF, of (Windows-app) een stroom uit .NET met de inhoud. */
     constructor(container, bron, opties) {
+        // Eén viewer per element: een vorige (ook een waarvan het scherm de koppeling nooit kreeg, bijv. bij snel
+        // wisselen) gaat eerst helemaal weg, met zijn document, worker en luisteraars.
+        container.viewer?.stop();
+        container.viewer = this;
+        this.opruimen = [];
+        // pdf.js laat de belofte van een document dat tijdens het openen wordt opgeruimd soms nooit afgaan. Stoppen
+        // breekt daarom elk wachten in laad() af, zodat laad() (en het scherm dat erop wacht) altijd terugkomt.
+        this.gestoptBelofte = new Promise((_, afbreken) => {
+            this.afbreken = afbreken;
+        });
+        this.gestoptBelofte.catch(() => {});
         this.container = container;
         this.bron = bron;
         this.opties = opties;
@@ -75,17 +86,17 @@ class Viewer {
         try {
             const bron = typeof this.bron === 'string'
                 ? { url: this.bron, withCredentials: true }
-                : { data: new Uint8Array(await this.bron.arrayBuffer()) };
+                : { data: new Uint8Array(await this.tenzijGestopt(this.bron.arrayBuffer())) };
             if (this.gestopt) return;
             this.laden = pdfjs.getDocument({ ...bron, isEvalSupported: false, standardFontDataUrl: standaardLettertypen });
-            this.pdf = await this.laden.promise;
+            this.pdf = await this.tenzijGestopt(this.laden.promise);
         } catch {
             if (!this.gestopt) this.vlak.replaceChildren(maak('p', 'text-secondary p-3', 'Dit document is niet als PDF te tonen.'));
             return;
         }
         try {
             for (let n = 1; n <= this.pdf.numPages; n++) {
-                const pagina = await this.pdf.getPage(n);
+                const pagina = await this.tenzijGestopt(this.pdf.getPage(n));
                 if (this.gestopt) return;
                 const vak = maak('div', 'pdfpagina');
                 const canvas = maak('canvas');
@@ -103,6 +114,16 @@ class Viewer {
         if (!this.gestopt) this.waarneming.observe(this.vlak);
     }
 
+    /** Wacht op de belofte, maar niet langer dan tot de viewer stopt (dan volgt een fout). */
+    tenzijGestopt(belofte) {
+        return Promise.race([belofte, this.gestoptBelofte]);
+    }
+
+    /** Wat er bij stoppen nog meer weg moet (luisteraars, het kanaal), naast de viewer zelf. */
+    bijStop(actie) {
+        this.opruimen.push(actie);
+    }
+
     /**
      * Klaar met deze viewer (een volgend document, of het scherm gaat dicht): een tekening die nog loopt stopt, de
      * luisteraars gaan eraf en het document (met de worker van pdf.js) wordt opgeruimd. Zonder dit bleef per factuur
@@ -111,6 +132,9 @@ class Viewer {
     stop() {
         if (this.gestopt) return;
         this.gestopt = true;
+        if (this.container.viewer === this) this.container.viewer = null;
+        this.afbreken(new Error('gestopt'));
+        for (const actie of this.opruimen) actie();
         this.ronde = (this.ronde ?? 0) + 1;
         clearTimeout(this.wachten);
         clearTimeout(this.zoomWacht);
@@ -157,6 +181,7 @@ class Viewer {
 
     /** Laat de plekken (PDF-punten) oplichten waar het gekozen veld op de factuur staat, en scrolt naar de eerste. */
     markeer(plekken) {
+        if (this.gestopt) return;
         this.markering = plekken ?? [];
         this.tekenMarkering(true);
     }
@@ -201,6 +226,7 @@ class Viewer {
     }
 
     zetDoel(naam) {
+        if (this.gestopt) return;
         this.doel.textContent = naam ? `Invullen: ${naam}` : '';
     }
 
@@ -302,13 +328,9 @@ export async function wijsAan(container, bron, id, dotnet) {
         viewer.zetDoel(veld.naam);
     };
     document.addEventListener('focusin', focus);
+    viewer.bijStop(() => document.removeEventListener('focusin', focus));
     await viewer.laad();
-    return {
-        sluit: () => {
-            document.removeEventListener('focusin', focus);
-            viewer.stop();
-        },
-    };
+    return { sluit: () => viewer.stop() };
 }
 
 /** De viewer op het verwerkscherm; een gebied gaat naar .NET (Gebied), ook als het in het externe venster is aangewezen. */
@@ -334,14 +356,21 @@ export async function toon(container, bron, id, dotnet) {
         else if (m?.soort === 'gesloten') dotnet.invokeMethodAsync('ExternGesloten');
         else if (m?.soort === 'geopend') verbinding.postMessage({ soort: 'doel', naam: viewer.laatsteDoel ?? '' });
     };
+    viewer.bijStop(() => {
+        verbinding.close();
+        document.removeEventListener('focusin', focus);
+    });
     await viewer.laad();
+    // Na stoppen (een volgende viewer in hetzelfde element) doen doel en markeer niets meer: het kanaal is dicht.
     return {
         doel: (naam) => {
+            if (viewer.gestopt) return;
             viewer.laatsteDoel = naam;
             viewer.zetDoel(naam);
             verbinding.postMessage({ soort: 'doel', naam });
         },
         markeer: (plekken) => {
+            if (viewer.gestopt) return;
             viewer.markeer(plekken);
             verbinding.postMessage({ soort: 'markeer', plekken });
         },
@@ -350,11 +379,7 @@ export async function toon(container, bron, id, dotnet) {
             if (externOpen()) externVenster.location.replace(adres);
             else externVenster = window.open(adres, 'factuurviewer', 'popup,width=900,height=1100');
         },
-        sluit: () => {
-            verbinding.close();
-            document.removeEventListener('focusin', focus);
-            viewer.stop();
-        },
+        sluit: () => viewer.stop(),
     };
 }
 
@@ -386,11 +411,11 @@ export async function extern(container, bron, id) {
     const dicht = () => verbinding.postMessage({ soort: 'gesloten' });
     window.addEventListener('pagehide', dicht);
     viewer.toetsen(window);
-    externNu = () => {
+    viewer.bijStop(() => {
         window.removeEventListener('pagehide', dicht);
         verbinding.close();
-        viewer.stop();
-    };
+    });
+    externNu = () => viewer.stop();
     await viewer.laad();
     if (!viewer.gestopt) verbinding.postMessage({ soort: 'geopend' });
 }

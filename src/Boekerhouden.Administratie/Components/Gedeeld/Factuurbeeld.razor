@@ -24,6 +24,7 @@
     private ElementReference viewer;
     private IJSObjectReference? module;
     private IJSObjectReference? koppeling;
+    private bool weg;
 
     [Parameter, EditorRequired]
     public Uitvoerder Wie { get; set; } = default!;
@@ -63,19 +64,24 @@
             bron = new DotNetStreamReference(new MemoryStream(beeld));
         }
 
-        koppeling = await module.InvokeAsync<IJSObjectReference>("bekijk", viewer, bron, Document.ToString());
+        var nieuw = await module.InvokeAsync<IJSObjectReference?>("bekijk", viewer, bron, Document.ToString());
+
+        // Het overzicht ging dicht terwijl de PDF nog opende: dan hoort deze viewer bij niemand meer.
+        if (weg)
+        {
+            await Viewerkoppeling.Sluit(nieuw);
+            return;
+        }
+
+        koppeling = nieuw;
     }
 
     public async ValueTask DisposeAsync()
     {
+        weg = true;
+        await Viewerkoppeling.Sluit(koppeling);
         try
         {
-            if (koppeling is not null)
-            {
-                await koppeling.InvokeVoidAsync("sluit");
-                await koppeling.DisposeAsync();
-            }
-
             if (module is not null)
             {
                 await module.DisposeAsync();

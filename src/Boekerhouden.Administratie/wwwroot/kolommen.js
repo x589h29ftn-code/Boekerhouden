@@ -97,8 +97,10 @@ function inhoud(cel, bereik, afkappend) {
 // Daarom onthoudt elke tabel per kolom wat er bij welke breedte gemeten is, met de stand van de pagina erbij. Elke
 // wijziging in de pagina telt (behalve een breedte die dit script zelf op een kolomkop of de tabel zet, die zit al in
 // de breedte van de kolom, en de sleepgrepen, die niet meetellen), en ook een lettertype of afbeelding die binnenkomt,
-// een andere zoom en een andere uitkomst van een media query. Is er een container query of een stijlblad dat niet te
-// lezen is, dan wordt er altijd gemeten.
+// een andere zoom en een andere uitkomst van een media query. Ook focus, invoer en een vinkje (:focus, :checked en
+// dergelijke zijn geen wijziging in de pagina). Is er een container query of een stijlblad dat niet te lezen is, dan
+// wordt er altijd gemeten. Niet te zien en dus niet toegestaan: :hover die de breedte van een cel verandert (verberg
+// met opacity of visibility, zoals .rij-actie) en stijlregels die een script via de CSSOM wijzigt (insertRule).
 let stand = 0;
 const beheerd = new WeakSet();
 let proef = null;
@@ -445,6 +447,10 @@ if (typeof document !== "undefined" && !window.kolommenGekoppeld) {
     document.addEventListener("load", () => stand++, true);
     document.addEventListener("error", () => stand++, true);
     document.fonts?.addEventListener("loadingdone", () => stand++);
+    for (const soort of ["focusin", "focusout", "input", "change"]) {
+        document.addEventListener(soort, () => stand++, true);
+    }
+
     window.addEventListener("resize", vasteKoppen);
     koppelAlle();
     vasteKoppen();

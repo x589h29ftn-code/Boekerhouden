@@ -45,6 +45,11 @@ internal sealed partial class ViewerVenster : Form, IViewervenster
     /// De eerste keer erbij, daarna weer in beeld: een geminimaliseerd venster komt terug op zijn plek (in zijn gewone
     /// maat), en het venster komt vooraan te staan. Beide zonder de focus te nemen.
     /// </summary>
+    /// <remarks>
+    /// Was het venster gemaximaliseerd vóór het minimaliseren, dan komt het toch in zijn gewone maat terug: Windows zet
+    /// een venster alleen gemaximaliseerd terug door het te activeren (SW_RESTORE, SW_SHOWMAXIMIZED), en dan pakt de
+    /// viewer de focus van het verwerkscherm. Doorlopend typen gaat voor; maximaliseren is één klik.
+    /// </remarks>
     public void Toon(string titel)
     {
         Text = Titel(titel);

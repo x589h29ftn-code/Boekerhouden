@@ -514,6 +514,11 @@
     private IJSObjectReference? module;
     private IJSObjectReference? viewerKoppeling;
     private bool viewerGestart;
+
+    // Elke start en elke SluitViewer telt op: een viewer die pas terugkomt als er al een volgende is gestart (of het
+    // scherm dicht is), is niet meer de goede.
+    private int viewerRonde;
+
     private DotNetObjectReference<FactuurVerwerken>? zelf;
     private string doel = "omschrijving";
     private string doelNaam = "Omschrijving";
@@ -744,21 +749,11 @@
 
     private async Task SluitViewer()
     {
-        if (viewerKoppeling is not null)
-        {
-            try
-            {
-                await viewerKoppeling.InvokeVoidAsync("sluit");
-                await viewerKoppeling.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // Het circuit is al weg.
-            }
-        }
-
+        viewerRonde++;
+        var koppeling = viewerKoppeling;
         viewerKoppeling = null;
         viewerGestart = false;
+        await Viewerkoppeling.Sluit(koppeling);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -781,6 +776,7 @@
         }
 
         viewerGestart = true;
+        var ronde = ++viewerRonde;
         zelf ??= DotNetObjectReference.Create(this);
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js");
         // In de webapp haalt de viewer de PDF bij de server; in de Windows-app (geen server) krijgt hij de inhoud mee.
@@ -792,7 +788,20 @@
 
         await module.InvokeVoidAsync("scheiding", scheiding, viewerPaneel);
 
-        viewerKoppeling = await module.InvokeAsync<IJSObjectReference>("toon", viewer, bron, DocumentId.ToString(), zelf);
+        // Intussen al een ander document (of het scherm is dicht): dat toont zich zelf.
+        if (ronde != viewerRonde)
+        {
+            return;
+        }
+
+        var koppeling = await module.InvokeAsync<IJSObjectReference?>("toon", viewer, bron, DocumentId.ToString(), zelf);
+        if (ronde != viewerRonde)
+        {
+            await Viewerkoppeling.Sluit(koppeling);
+            return;
+        }
+
+        viewerKoppeling = koppeling;
         if (viewerKoppeling is not null)
         {
             await viewerKoppeling.InvokeVoidAsync("doel", doelNaam);

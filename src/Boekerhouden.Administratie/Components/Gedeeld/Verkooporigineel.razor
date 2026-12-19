@@ -51,6 +51,10 @@ else
     private bool geenBeeld;
     private IReadOnlyList<Tekstwoord> woorden = [];
     private DotNetObjectReference<Verkooporigineel>? zelf;
+    private bool weg;
+
+    // Elke weergave van een (andere) factuur telt op: alleen de laatste toont zich, ook bij A, B en weer A.
+    private int ronde;
 
     /// <summary>De tekst in een aangewezen gebied, met het veld dat de focus had (data-doel en data-doelnaam).</summary>
     public sealed record Aanwijzing(string? Veld, string? Naam, string Tekst);
@@ -75,7 +79,8 @@ else
             return;
         }
 
-        getoond = Factuur;
+        var factuur = getoond = Factuur;
+        var mijn = ++ronde;
         await Sluit();
         if (Paneel && !gekoppeld)
         {
@@ -86,7 +91,15 @@ else
 
         (afbeelding, geenBeeld) = (null, false);
         woorden = [];
-        if (await Import.Beeld(Wie, Administratie, Factuur) is not { } beeld)
+        var beeld = await Import.Beeld(Wie, Administratie, factuur);
+
+        // Intussen een andere factuur (of het scherm is dicht): die toont zich zelf.
+        if (mijn != ronde || weg)
+        {
+            return;
+        }
+
+        if (beeld is null)
         {
             geenBeeld = true;
         }
@@ -95,9 +108,16 @@ else
             woorden = beeld.Woorden;
             module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js");
             var bron = new DotNetStreamReference(new MemoryStream(pdf));
-            koppeling = Aangewezen.HasDelegate && woorden.Count > 0
-                ? await module.InvokeAsync<IJSObjectReference>("wijsAan", viewer, bron, Factuur.ToString(), zelf ??= DotNetObjectReference.Create(this))
-                : await module.InvokeAsync<IJSObjectReference>("bekijk", viewer, bron, Factuur.ToString());
+            var nieuw = Aangewezen.HasDelegate && woorden.Count > 0
+                ? await module.InvokeAsync<IJSObjectReference?>("wijsAan", viewer, bron, factuur.ToString(), zelf ??= DotNetObjectReference.Create(this))
+                : await module.InvokeAsync<IJSObjectReference?>("bekijk", viewer, bron, factuur.ToString());
+            if (mijn != ronde || weg)
+            {
+                await Viewerkoppeling.Sluit(nieuw);
+                return;
+            }
+
+            koppeling = nieuw;
             return;
         }
         else if (beeld.Afbeelding is { } foto)
@@ -119,23 +139,14 @@ else
 
     private async Task Sluit()
     {
-        try
-        {
-            if (koppeling is not null)
-            {
-                await koppeling.InvokeVoidAsync("sluit");
-                await koppeling.DisposeAsync();
-                koppeling = null;
-            }
-        }
-        catch (JSDisconnectedException)
-        {
-            // Het circuit is al weg.
-        }
+        var oud = koppeling;
+        koppeling = null;
+        await Viewerkoppeling.Sluit(oud);
     }
 
     public async ValueTask DisposeAsync()
     {
+        weg = true;
         await Sluit();
         zelf?.Dispose();
         try

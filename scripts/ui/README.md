@@ -22,6 +22,7 @@ scripts/ui/herstart.sh && node scripts/ui/openposten-volume.js /tmp/volume   # 1
 scripts/ui/herstart.sh && node scripts/ui/inslepen.js /tmp/inslepen   # voortgang bij het inlezen (rechtsonder): inkoop, verkoop en overal, doorwerken tijdens het inlezen, 300 bestanden tegelijk; vereist reportlab
 scripts/ui/herstart.sh && node scripts/ui/verschuivingen.js /tmp/afdruk.xaf /tmp/verschuivingen   # verspringen bij laden, 1024 tot 2560 breed, zoom, smalle zijbalk, ruim, live kleiner/groter: niets buiten beeld of over elkaar
 node scripts/ui/kolommeten.js [rijen]   # kolommen.js zonder de app: nooit smaller dan de inhoud, slepen neemt van de omschrijving, venster groter/kleiner meet niet opnieuw
+node scripts/ui/viewerwissel.js [wissels]   # factuurviewer.js zonder de app: een volgende factuur tijdens het openen komt altijd terug, geen worker, kanaal of luisteraar blijft achter
 ```
 
 `herstart.sh` moet vóór elke run: het script maakt de eerste gebruiker aan, en dat kan alleen op een lege database.

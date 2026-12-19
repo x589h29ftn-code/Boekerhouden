@@ -9,7 +9,8 @@
 
 @code {
     private ElementReference container;
-    private IJSObjectReference? module;
+    // Eén import, ook als de eerste weergave en een wissel tegelijk laden (anders bleef een tweede module achter).
+    private Task<IJSObjectReference>? module;
     private bool getekend;
 
     [CascadingParameter]
@@ -57,7 +58,7 @@
         {
             var wie = (await Authenticatie).User.AlsUitvoerder();
             var beeld = await Inkoop.Beeld(wie, administratie, document);
-            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js");
+            var viewer = await (module ??= JS.InvokeAsync<IJSObjectReference>("import", "./factuurviewer.js").AsTask());
 
             // Intussen een volgende factuur: dan toont die zich, niet deze.
             if (!Bron.Is(administratie, document))
@@ -67,8 +68,8 @@
 
             // Niet als PDF te tonen: dan ook de vorige factuur niet laten staan.
             await (beeld is null
-                ? module.InvokeVoidAsync("externLeeg", container)
-                : module.InvokeVoidAsync("extern", container, new DotNetStreamReference(new MemoryStream(beeld)), document.ToString()));
+                ? viewer.InvokeVoidAsync("externLeeg", container)
+                : viewer.InvokeVoidAsync("extern", container, new DotNetStreamReference(new MemoryStream(beeld)), document.ToString()));
         }
         catch (JSDisconnectedException)
         {
@@ -81,9 +82,9 @@
         Bron.Gewisseld -= Gewisseld;
         try
         {
-            if (module is not null)
+            if (module is { IsCompletedSuccessfully: true })
             {
-                await module.DisposeAsync();
+                await module.Result.DisposeAsync();
             }
         }
         catch (JSDisconnectedException)

@@ -383,11 +383,18 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     Windows-app wordt met ReadyToRun gepubliceerd; kopieën van geopende originelen staan in een eigen map en zijn na
     een dag weg (`Origineelkopieen`). De losse factuurviewer is één venster: een volgend document komt in hetzelfde
     venster en dezelfde WebView2 (`Viewerhouder`, `Viewerbron`); is hij geminimaliseerd, dan komt hij terug en vooraan
-    zonder de focus te nemen (een viewer die gemaximaliseerd was, komt terug in normale grootte). factuurviewer.js ruimt
-    bij stoppen het pdf.js-document en de luisteraars op; geen PDF toont `externLeeg`. kolommen.js onthoudt de metingen
-    per kolom, breedte en paginastand (bij een andere vensterbreedte 21 in plaats van 18.136 metingen bij 3000 rijen);
-    controleer met `node scripts/ui/kolommeten.js`. Nog met de hand op Windows: een tweede factuur openen terwijl de
-    viewer geminimaliseerd is of achter het verwerkscherm staat.
+    zonder de focus te nemen (een viewer die gemaximaliseerd was, komt terug in normale grootte: gemaximaliseerd
+    terugzetten kan Windows alleen door het venster te activeren, en dan pakt het de focus). factuurviewer.js ruimt
+    bij stoppen het pdf.js-document en de luisteraars op; geen PDF toont `externLeeg`. Snel wisselen: stoppen breekt
+    elk wachten in `laad()` af (`tenzijGestopt`; pdf.js liet de belofte van een tijdens het openen opgeruimd document
+    soms nooit afgaan, dan bleef `extern` en het scherm erop wachten), een nieuwe viewer stopt de vorige in hetzelfde
+    element (`container.viewer`), en een koppeling die terugkomt als het scherm al verder is, gaat meteen weg
+    (`Viewerkoppeling.Sluit`, met `viewerRonde` op het verwerkscherm); controleer met `node scripts/ui/viewerwissel.js`
+    (telt workers, kanalen en focusluisteraars). kolommen.js onthoudt de metingen per kolom, breedte en paginastand
+    (bij een andere vensterbreedte 21 in plaats van 18.136 metingen bij 3000 rijen), en meet opnieuw na focus, invoer
+    of een vinkje (:focus, :checked); :hover mag de breedte van een cel niet veranderen. Controleer met
+    `node scripts/ui/kolommeten.js`. Nog met de hand op Windows: een tweede factuur openen terwijl de viewer
+    geminimaliseerd is of achter het verwerkscherm staat.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
