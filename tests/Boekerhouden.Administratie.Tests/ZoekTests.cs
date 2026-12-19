@@ -1,6 +1,10 @@
+using System.Data.Common;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Boekerhouden.Boekhouding.Grootboek;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -134,19 +138,6 @@ public sealed class ZoekTests(AdministratieFixture app) : IClassFixture<Administ
             (await Zoek(wie, "sorteerhuis", id)).Where(r => r.Soort == Zoeksoort.Relatie).Select(r => r.Titel));
     }
 
-    /// <summary>Typt de gebruiker verder, dan breekt het zoekvenster de lopende zoekopdracht af (ook in de database).</summary>
-    [Fact]
-    public async Task Een_afgebroken_zoekopdracht_stopt()
-    {
-        var (wie, id) = await Administratie();
-        using var afbreken = new CancellationTokenSource();
-        await afbreken.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.Dienst<ZoekDienst>().Zoek(wie, "jansen", id, afbreken.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.Dienst<ZoekDienst>().Zoek(wie, "zoekwinkel", null, afbreken.Token));
-        Assert.Contains(await Zoek(wie, "jansen", id), r => r.Soort == Zoeksoort.Relatie);
-    }
-
     [Fact]
     public async Task Zonder_lidmaatschap_vindt_niemand_iets_in_de_administratie()
     {
@@ -173,5 +164,131 @@ public sealed class ZoekTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.Contains(await Zoek(wie, "memoriaal", id), r => r.Soort == Zoeksoort.Pagina);
         Assert.Contains(await Zoek(inzien, "jansen", id), r => r.Soort == Zoeksoort.Relatie);
         Assert.Contains(await Zoek(inzien, "zoekwinkel", id), r => r.Soort == Zoeksoort.Administratie);
+    }
+}
+
+/// <summary>Telt de opdrachten naar de database en breekt de zoekopdracht af bij de zoveelste (<see cref="AfbrekenBij"/>).</summary>
+public sealed class Zoekafbreker : DbCommandInterceptor
+{
+    private int teller;
+
+    /// <summary>De zoekopdracht die nu loopt; zonder bron telt er niets.</summary>
+    public CancellationTokenSource? Bron { get; set; }
+
+    /// <summary>Bij de hoeveelste opdracht de zoekopdracht afbreken (0: niet).</summary>
+    public int AfbrekenBij { get; set; }
+
+    /// <summary>Hoeveel opdrachten er sinds <see cref="Begin"/> naar de database gingen.</summary>
+    public int Aantal => Volatile.Read(ref teller);
+
+    public void Begin(CancellationTokenSource bron, int afbrekenBij)
+    {
+        (Bron, AfbrekenBij) = (bron, afbrekenBij);
+        Volatile.Write(ref teller, 0);
+    }
+
+    private void Tel()
+    {
+        if (Bron is { } bron && Interlocked.Increment(ref teller) == AfbrekenBij)
+        {
+            bron.Cancel();
+        }
+    }
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+    {
+        Tel();
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Tel();
+        return ValueTask.FromResult(result);
+    }
+
+    public override InterceptionResult<object> ScalarExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
+    {
+        Tel();
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<object> result,
+        CancellationToken cancellationToken = default)
+    {
+        Tel();
+        return ValueTask.FromResult(result);
+    }
+}
+
+public sealed class ZoekafbreekFixture : AdministratieFixture
+{
+    public Zoekafbreker Afbreker { get; } = new();
+
+    protected override void Diensten(IServiceCollection diensten)
+    {
+        if (IsSqlite)
+        {
+            diensten.ConfigureDbContext<SqliteAdministratieDbContext>(o => o.AddInterceptors(Afbreker), ServiceLifetime.Singleton);
+        }
+        else
+        {
+            diensten.ConfigureDbContext<AdministratieDbContext>(o => o.AddInterceptors(Afbreker), ServiceLifetime.Singleton);
+        }
+    }
+}
+
+/// <summary>
+/// Typt de gebruiker verder, dan breekt het zoekvenster de lopende zoekopdracht af, ook midden in het zoeken: daarna
+/// gaat er hoogstens nog één opdracht naar de database (die al onderweg was) en komt er geen uitkomst.
+/// </summary>
+public sealed class ZoekafbreekTests(ZoekafbreekFixture app) : IClassFixture<ZoekafbreekFixture>
+{
+    [Fact]
+    public async Task Een_zoekopdracht_die_halverwege_wordt_afgebroken_stopt()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Afbreekwinkel B.V.");
+        await using (var db = await app.Dienst<Toegang>().Open(wie, id, Recht.Boekhouden))
+        {
+            db.Relaties.Add(new Handelsrelatie { Id = Guid.NewGuid(), AdministratieId = id, Code = "AFBR", Naam = "Afbreekhandel Jansen" });
+            await db.SaveChangesAsync();
+        }
+
+        var zoeken = app.Dienst<ZoekDienst>();
+        var afbreker = app.Afbreker;
+        int totaal;
+        using (var heel = new CancellationTokenSource())
+        {
+            afbreker.Begin(heel, 0);
+            Assert.Contains(await zoeken.Zoek(wie, "afbreek", id, heel.Token), r => r.Soort == Zoeksoort.Relatie);
+            totaal = afbreker.Aantal;
+        }
+
+        Assert.True(totaal >= 6, $"maar {totaal} opdrachten");
+        var fouten = new List<string>();
+        for (var bij = 1; bij <= totaal; bij++)
+        {
+            using var bron = new CancellationTokenSource();
+            afbreker.Begin(bron, bij);
+            try
+            {
+                await zoeken.Zoek(wie, "afbreek", id, bron.Token);
+                fouten.Add($"afgebroken bij opdracht {bij}: toch een uitkomst");
+            }
+            catch (OperationCanceledException)
+            {
+                // Zo hoort het.
+            }
+
+            if (afbreker.Aantal > bij + 1)
+            {
+                fouten.Add($"afgebroken bij opdracht {bij}: daarna nog {afbreker.Aantal - bij} opdrachten");
+            }
+        }
+
+        afbreker.Bron = null;
+        Assert.Empty(fouten);
     }
 }

@@ -354,7 +354,8 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     Automatisch verwerken laadt de bankcontext één keer en werkt daarna alleen bij wat een boeking veranderde (1000
     mutaties: 54 s naar 17 à 22 s). Te verwerken bankmutaties staan er allemaal in, ook boven de duizend. Namen staan op
     alfabet na het ophalen (`Weergave.Namen`, nl-NL). Het zoekvenster wacht 250 ms (`Typpauze`) en breekt een lopende
-    zoekopdracht af. Relaties met dezelfde naam staan altijd in dezelfde volgorde (`Weergave.OpNaam`): bij een IBAN
+    zoekopdracht af, ook halverwege (`ZoekafbreekTests` breekt af bij elke opdracht naar de database: daarna hoogstens
+    nog één). Relaties met dezelfde naam staan altijd in dezelfde volgorde (`Weergave.OpNaam`): bij een IBAN
     dat bij twee relaties staat, wint de eerste, en daarmee de sleutel in het leergeheugen. De bankaansluiting haalt
     van boekingen zonder mutatie alleen die in het venster op. `QueryplanTests` kijkt naar elke index op de regels
     (rekening en kostenplaats) en dekt ook kostenplaatsen, grootboekkaart, maandoverzicht, kolommenbalans, openstaande
