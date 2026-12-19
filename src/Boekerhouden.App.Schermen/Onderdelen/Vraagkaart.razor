@@ -1,0 +1,61 @@
+@* Een vraag van het kantoor (in Berichten) of iets wat Sifer bij een zending zag (bij Ingestuurd): wie hem stelde, waar hij
+   over gaat, en de knoppen om meteen te antwoorden. *@
+<article class="vraagkaart">
+    <a class="vraagkaart-kop" href="@Adres">
+        <Avatar Initialen="@Vraag.VanInitialen" Klasse="@(Vraag.Automatisch ? "avatar-sifer" : null)" />
+        <span class="vraagkaart-wie">
+            <span class="vraagkaart-titel">@Vraag.Titel</span>
+            <span class="vraagkaart-van">@Vraag.Van · @Opmaak.Moment(Vraag.Gesteld, Nu)</span>
+        </span>
+        <Icoon Naam="caret-right" Klasse="regel-pijl" />
+    </a>
+    <p class="vraagkaart-tekst">@Vraag.Tekst</p>
+    @if (Vraag.Over is { } over)
+    {
+        <div class="betaling">
+            <span class="betaling-tekst">
+                <span class="betaling-naam">@over.Omschrijving</span>
+                <span class="betaling-onder">@over.Soort</span>
+            </span>
+            @if (over.Bedrag is { } bedrag)
+            {
+                <span class="betaling-bedrag cijfer">@Opmaak.Euro(bedrag)</span>
+            }
+        </div>
+    }
+    <div class="vraagkaart-acties">
+        @switch (Vraag.Soort)
+        {
+            case Vraagsoort.Zakelijk:
+                <button type="button" class="knop knop-klein knop-hoofd" @onclick="() => Antwoord(Antwoordsoort.Zakelijk)">Zakelijk</button>
+                <button type="button" class="knop knop-klein" @onclick="() => Antwoord(Antwoordsoort.Prive)">Privé</button>
+                <a class="knop knop-klein" href="@Adres">Anders</a>
+                break;
+            case Vraagsoort.Onleesbaar or Vraagsoort.Dubbel:
+                <a class="knop knop-klein knop-hoofd" href="scannen?vraag=@Vraag.Id"><Icoon Naam="camera" /><span>Opnieuw fotograferen</span></a>
+                <a class="knop knop-klein" href="@Adres">Bekijken</a>
+                break;
+            default:
+                <a class="knop knop-klein knop-hoofd" href="scannen?vraag=@Vraag.Id"><Icoon Naam="camera" /><span>Foto</span></a>
+                <a class="knop knop-klein" href="@Adres">Antwoorden</a>
+                break;
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public Vraag Vraag { get; set; } = default!;
+
+    [Parameter]
+    public DateTimeOffset Nu { get; set; }
+
+    /// <summary>Een antwoord met één tik; de pagina laat de kaart wegklappen en geeft het door.</summary>
+    [Parameter]
+    public EventCallback<(Vraag, Antwoord)> OnAntwoord { get; set; }
+
+    /// <summary>Een vraag van Sifer bij een zending hoort bij Ingestuurd; dat tabblad licht dan op.</summary>
+    private string Adres => $"vraag/{Vraag.Id}" + (Vraag.Automatisch ? "?van=ingestuurd" : "");
+
+    private Task Antwoord(Antwoordsoort soort) => OnAntwoord.InvokeAsync((Vraag, new Antwoord(soort)));
+}

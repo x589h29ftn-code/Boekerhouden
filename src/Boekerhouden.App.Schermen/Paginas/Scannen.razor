@@ -1,0 +1,111 @@
+@page "/scannen"
+@layout VolKader
+@inherits Scherm
+@* De camera (mobiele-app.md §7 en §9): de foto wordt vanzelf genomen zodra de randen van de bon stilstaan, of met de
+   knop. Meer pagina's achter elkaar; Klaar gaat naar Versturen. Op iOS is dit straks de documentscanner van iOS zelf
+   (VisionKit), op Android de eigen camera (CameraX); dit scherm is het ontwerp daarvan, met een verzonnen bon in beeld. *@
+
+<PageTitle>Scannen · Sifer</PageTitle>
+
+<div class="camera">
+    <div class="camera-boven">
+        <a class="rondknop" href="@Terug" aria-label="Sluiten"><Icoon Naam="x" /></a>
+        <button type="button" class="pil @(automatisch ? "aan" : null)" aria-pressed="@(automatisch ? "true" : "false")" @onclick="() => automatisch = !automatisch">Automatisch</button>
+        <button type="button" class="rondknop @(flitser ? "aan" : null)" aria-pressed="@(flitser ? "true" : "false")" aria-label="Flitser" @onclick="() => flitser = !flitser"><Icoon Naam="lightning" /></button>
+    </div>
+
+    <div class="zoeker" aria-hidden="true">
+        <img class="zoeker-bon" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
+        <svg class="zoeker-randen" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon points="27.5,13 73,11.5 75,88.5 25.5,90" class="zoeker-vlak" />
+        </svg>
+        <span class="hoek hoek-lb"></span><span class="hoek hoek-rb"></span><span class="hoek hoek-lo"></span><span class="hoek hoek-ro"></span>
+        @if (flits > 0)
+        {
+            <span class="flits" @key="flits"></span>
+        }
+    </div>
+
+    @* De gemaakte foto vliegt naar het stapeltje linksonder. *@
+    @if (flits > 0)
+    {
+        <img class="vlieg" @key="@($"v{flits}")" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" aria-hidden="true" />
+    }
+
+    <div class="camera-tip">@(Paginas == 0 ? "Houd de bon in beeld" : Paginas == 1 ? "1 pagina, nog een?" : $"{Paginas} pagina's, nog een?")</div>
+
+    <div class="camera-onder">
+        <div class="camera-links">
+            @if (Paginas > 0)
+            {
+                <a class="stapeltje" href="@Versturen" aria-label="@($"{Paginas} pagina's bekijken")">
+                    <img src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
+                    <span class="stapeltje-teller" @key="Paginas">@Paginas</span>
+                </a>
+            }
+            else
+            {
+                <button type="button" class="rondknop" aria-label="Uit bestanden" @onclick="UitBestanden"><Icoon Naam="image" /></button>
+            }
+        </div>
+        <button type="button" class="sluiter" aria-label="Foto maken" @onclick="Neem"><span></span></button>
+        <div class="camera-rechts">
+            @if (Paginas > 0)
+            {
+                <a class="knop knop-wit knop-klein" href="@Versturen">Klaar</a>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool automatisch = true;
+    private bool flitser;
+    private int flits;
+
+    /// <summary>Al gemaakte pagina's (terug van Versturen met "Pagina erbij").</summary>
+    [SupplyParameterFromQuery(Name = "paginas")]
+    public int Paginas { get; set; }
+
+    /// <summary>De vraag die met deze foto beantwoord wordt (Berichten, Ingestuurd).</summary>
+    [SupplyParameterFromQuery(Name = "vraag")]
+    public Guid? Vraag { get; set; }
+
+    /// <summary>De betaling (vanuit Bank) waar deze bon bij hoort.</summary>
+    [SupplyParameterFromQuery(Name = "mutatie")]
+    public Guid? Mutatie { get; set; }
+
+    [SupplyParameterFromQuery(Name = "rekening")]
+    public Guid? Rekening { get; set; }
+
+    private string Terug => Vraag is { } v ? $"vraag/{v}" : Mutatie is not null ? "bank" + (Rekening is { } r ? $"?rekening={r}" : "") : Rechten.Startpagina(Rol);
+
+    private string Versturen => $"scannen/versturen?paginas={Paginas}" + (Vraag is { } v ? $"&vraag={v}" : "") + (Mutatie is { } m ? $"&mutatie={m}&rekening={Rekening}" : "");
+
+    protected override Task Laad()
+    {
+        if (!Rechten.MagScannen(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Neem()
+    {
+        if (Paginas >= 20)
+        {
+            return;
+        }
+
+        Paginas++;
+        flits++;
+    }
+
+    private void UitBestanden()
+    {
+        Paginas = 1;
+        Navigatie.NavigateTo(Versturen);
+    }
+}

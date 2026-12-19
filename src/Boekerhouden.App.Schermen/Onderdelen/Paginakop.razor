@@ -1,0 +1,29 @@
+@* De kop van een hoofdscherm: grote titel, eventueel iets erboven (de administratie) en kenmerken eronder. *@
+<header class="kop">
+    @if (Boven is not null)
+    {
+        <div class="kop-boven">@Boven</div>
+    }
+    <div class="kop-titelrij">
+        <h1>@Titel</h1>
+        @Acties
+    </div>
+    @if (Onder is not null)
+    {
+        <div class="kop-onder">@Onder</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Titel { get; set; } = "";
+
+    [Parameter]
+    public RenderFragment? Boven { get; set; }
+
+    [Parameter]
+    public RenderFragment? Acties { get; set; }
+
+    [Parameter]
+    public RenderFragment? Onder { get; set; }
+}

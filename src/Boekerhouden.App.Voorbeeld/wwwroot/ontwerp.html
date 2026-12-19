@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sifer-app: schermontwerp</title>
+    <link rel="icon" type="image/svg+xml" href="_content/Boekerhouden.Huisstijl/favicon.svg" />
+    <link rel="stylesheet" href="ontwerp.css" />
+</head>
+<body>
+    <!-- Het ontwerpbord: alle schermen van de app in telefoonkaders, met verzonnen gegevens. Elk scherm is echt (een
+         iframe op de voorbeeldhost) en dus aan te klikken; ?a= kiest de administratie (de werkwijze bank en bonnen bij
+         de bakkerij, alleen uploaden bij het schildersbedrijf). Licht of donker volgt de instelling van het systeem. -->
+    <header class="bordkop">
+        <img src="_content/Boekerhouden.Huisstijl/favicon.svg" alt="" />
+        <div>
+            <h1>Sifer voor ondernemers</h1>
+            <p>Schermontwerp van de app voor iOS en Android · verzonnen gegevens · docs/administratie/mobiele-app.md</p>
+        </div>
+    </header>
+
+    <section class="rij" id="eerste-keer">
+        <h2>Eerste keer en vergrendeld</h2>
+        <div class="toestellen">
+            <figure class="toestel donker"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="welkom" title="Welkom"></iframe><div class="thuis"></div><figcaption>Welkom</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="activeren" title="1 · Activatiecode"></iframe><div class="thuis"></div><figcaption>1 · Activatiecode</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="activeren/beveiligen" title="2 · Wachtwoord en tweestap"></iframe><div class="thuis"></div><figcaption>2 · Wachtwoord en tweestap</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="koppelen" title="3 · Face ID"></iframe><div class="thuis"></div><figcaption>3 · Face ID</figcaption></figure>
+            <figure class="toestel donker"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="vergrendeld" title="Vergrendeld"></iframe><div class="thuis"></div><figcaption>Vergrendeld</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="bank">
+        <h2>Werkwijze bank en bonnen</h2>
+        <div class="toestellen">
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="overzicht" title="Overzicht"></iframe><div class="thuis"></div><figcaption>Overzicht</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="bank" title="Bank"></iframe><div class="thuis"></div><figcaption>Bank</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="bank?filter=zonder-bon" title="Bank, zonder bon"></iframe><div class="thuis"></div><figcaption>Bank, zonder bon</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="scannen/versturen?paginas=1&amp;mutatie=00000007-0007-0000-0000-000000000000&amp;rekening=00000001-0006-0000-0000-000000000000" title="Bon bij een betaling"></iframe><div class="thuis"></div><figcaption>Bon bij een betaling</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="openstaand" title="Openstaand"></iframe><div class="thuis"></div><figcaption>Openstaand</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="uploaden">
+        <h2>Werkwijze alleen uploaden</h2>
+        <div class="toestellen">
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="overzicht?a=00000004-0001-0000-0000-000000000000" title="Overzicht"></iframe><div class="thuis"></div><figcaption>Overzicht</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="ingestuurd?a=00000004-0001-0000-0000-000000000000" title="Ingestuurd"></iframe><div class="thuis"></div><figcaption>Ingestuurd</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="scannen/versturen?paginas=1&amp;a=00000004-0001-0000-0000-000000000000" title="Versturen"></iframe><div class="thuis"></div><figcaption>Versturen</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="berichten?a=00000004-0001-0000-0000-000000000000" title="Berichten"></iframe><div class="thuis"></div><figcaption>Berichten</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="scannen">
+        <h2>Scannen en versturen</h2>
+        <div class="toestellen">
+            <figure class="toestel donker"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="scannen" title="Camera"></iframe><div class="thuis"></div><figcaption>Camera</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="scannen/versturen?paginas=2" title="Versturen"></iframe><div class="thuis"></div><figcaption>Versturen</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="ingestuurd" title="Ingestuurd"></iframe><div class="thuis"></div><figcaption>Ingestuurd</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="ingestuurd/00000001-0003-0000-0000-000000000000" title="Herkend"></iframe><div class="thuis"></div><figcaption>Herkend</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="berichten">
+        <h2>Vragen aan de boekhouder</h2>
+        <div class="toestellen">
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="berichten" title="Berichten"></iframe><div class="thuis"></div><figcaption>Berichten</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="vraag/00000006-0002-0000-0000-000000000000" title="Vraag van het kantoor"></iframe><div class="thuis"></div><figcaption>Vraag van het kantoor</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="berichten/00000001-0004-0000-0000-000000000000" title="Gesprek"></iframe><div class="thuis"></div><figcaption>Gesprek</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="berichten/nieuw?zending=00000002-0003-0000-0000-000000000000" title="Nieuwe vraag"></iframe><div class="thuis"></div><figcaption>Nieuwe vraag</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="meer">
+        <h2>Inzien en account</h2>
+        <div class="toestellen">
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="meer" title="Meer"></iframe><div class="thuis"></div><figcaption>Meer</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="verkoopfacturen" title="Verkoopfacturen"></iframe><div class="thuis"></div><figcaption>Verkoopfacturen</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="verkoopfacturen/20260143" title="Verkoopfactuur"></iframe><div class="thuis"></div><figcaption>Verkoopfactuur</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="apparaten" title="Mijn apparaten"></iframe><div class="thuis"></div><figcaption>Mijn apparaten</figcaption></figure>
+        </div>
+    </section>
+
+    <section class="rij" id="rollen">
+        <h2>Andere rollen</h2>
+        <div class="toestellen">
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="overzicht?a=00000002-0001-0000-0000-000000000000" title="Alleen inzien"></iframe><div class="thuis"></div><figcaption>Alleen inzien</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="bank?a=00000002-0001-0000-0000-000000000000" title="Alleen inzien: bank bekijken"></iframe><div class="thuis"></div><figcaption>Alleen inzien: bank bekijken</figcaption></figure>
+            <figure class="toestel"><div class="statusbalk"><span>9:41</span><i></i></div><iframe src="ingestuurd?a=00000003-0001-0000-0000-000000000000" title="Alleen aanleveren"></iframe><div class="thuis"></div><figcaption>Alleen aanleveren</figcaption></figure>
+        </div>
+    </section>
+</body>
+</html>

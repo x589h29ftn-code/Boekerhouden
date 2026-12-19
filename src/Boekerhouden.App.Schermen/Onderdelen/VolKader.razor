@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@* Het kader van een vervolgscherm zonder tabbalk: een gesprek, versturen, een nieuwe vraag, de camera. *@
+<div class="app">
+    <main class="pagina vol">
+        @if (geladen)
+        {
+            @Body
+        }
+        else
+        {
+            <Laadschets />
+        }
+    </main>
+    <Meldingslaag />
+</div>
+
+@code {
+    private bool geladen;
+
+    [Inject]
+    private AppStand Stand { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager Navigatie { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Stand.Laad(Kaderhulp.Voorkeur(Navigatie));
+        geladen = true;
+    }
+}

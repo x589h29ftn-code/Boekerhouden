@@ -1,0 +1,64 @@
+@page "/apparaten"
+@inherits Scherm
+@* De toestellen die aan het account gekoppeld zijn (mobiele-app.md §5); een ander toestel ontkoppelen werkt meteen. *@
+
+<PageTitle>Mijn apparaten · Sifer</PageTitle>
+
+<Navbalk Terug="meer" TerugTekst="Meer" />
+<Paginakop Titel="Mijn apparaten" />
+
+@if (toestellen is null)
+{
+    <Laadschets />
+}
+else
+{
+    @foreach (var (titel, groep) in new[] { ("Dit toestel", toestellen.Where(t => t.DitToestel).ToList()), ("Andere toestellen", toestellen.Where(t => !t.DitToestel).ToList()) })
+    {
+        @if (groep.Count > 0)
+        {
+            <Groep Titel="@titel">
+                @foreach (var t in groep)
+                {
+                    <Regel Icoon="@(t.Tablet ? "device-tablet" : "device-mobile")" Titel="@t.Naam"
+                           Onder="@(t.DitToestel ? $"Gekoppeld {Opmaak.Datum(DateOnly.FromDateTime(Opmaak.Lokaal(t.Gekoppeld).DateTime))}" : $"Laatst gebruikt {Opmaak.Moment(t.LaatstGebruikt, Nu)}")" Pijl="false">
+                        <Rechts>
+                            @if (!t.DitToestel)
+                            {
+                                <button type="button" class="tekstknop warm" @onclick="() => ontkoppelen = t">Ontkoppelen</button>
+                            }
+                        </Rechts>
+                    </Regel>
+                }
+            </Groep>
+        }
+    }
+}
+
+<Blad Open="ontkoppelen is not null" OpenChanged="@(open => { if (!open) { ontkoppelen = null; } })" Titel="@($"{ontkoppelen?.Naam} ontkoppelen?")">
+    <p class="blad-tekst">Dit toestel kan daarna niet meer in Sifer, tot je er opnieuw mee inlogt met tweestap.</p>
+    <div class="blad-knoppen">
+        <button type="button" class="knop knop-breed knop-warm-vol" @onclick="Ontkoppel">Ontkoppelen</button>
+        <button type="button" class="knop knop-breed" @onclick="() => ontkoppelen = null">Annuleren</button>
+    </div>
+</Blad>
+
+@code {
+    private IReadOnlyList<Toestel>? toestellen;
+    private Toestel? ontkoppelen;
+
+    protected override async Task Laad() => toestellen = await Gegevens.Toestellen();
+
+    private async Task Ontkoppel()
+    {
+        if (ontkoppelen is not { } t)
+        {
+            return;
+        }
+
+        await Gegevens.Ontkoppel(t.Id);
+        ontkoppelen = null;
+        Stand.Meld($"{t.Naam} is ontkoppeld");
+        await Laad();
+    }
+}

@@ -396,6 +396,19 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     `node scripts/ui/kolommeten.js`. Nog met de hand op Windows: een tweede factuur openen terwijl de viewer
     geminimaliseerd is of achter het verwerkscherm staat.
 
+39. **App voor ondernemers: ontwerp en schermen** (19 december): `docs/administratie/mobiele-app.md` (beveiliging,
+    rollen, klanttoegang, versturen, besluiten MA1–MA13, plakjes M0–M7). De schermen zijn echte Razor-componenten in
+    `src/Boekerhouden.App.Schermen` met verzonnen gegevens, te bekijken met de voorbeeldhost
+    (`scripts/ui/app-voorbeeld.sh`, ontwerpbord `http://localhost:5100/ontwerp.html`). Per administratie kiest de beheerder
+    de werkwijze: *bank en bonnen* (tabblad Bank als een bank-app, veeg naar rechts = privé meteen geboekt met ongedaan
+    maken, veeg naar links = bon toevoegen, *Zonder bon* en de volledigheid van de maand) of *alleen uploaden* (inkoop of
+    verkoop met een opmerking). Vragen van het kantoor staan in Berichten, nakijken bij Ingestuurd. Bewegingen in
+    `app.css` en `beweging.js` (trapsgewijs binnen, grafieken, optellen, schuivende keuzes, wegklappen, blad en melding
+    ook weg). Nog niet gebouwd: de app zelf (MAUI), de API, de instellingen in de webapp (plakje M1). Let op: de schermen
+    hebben een eigen stylesheet en laden de huisstijl niet (alleen de iconen en het lettertype); een nieuwe kleur hoort ook
+    in het donkere blok van `app.css`. Een vaste laag (camera, blad) nooit binnen een element met een transform-animatie;
+    `BronTests` bewaakt `.pagina`.
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 
@@ -419,7 +432,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| App voor ondernemers | Ontwerp in `docs/administratie/mobiele-app.md` (19 december 2026): iOS en Android, inzien, scannen naar inkoop of verkoop, overzicht, vragen aan de boekhouder; klanten met tweestap en een sleutel per toestel. Eerst de besluiten MA1–MA12 met de gebruiker, dan de plakjes M0 (online) t/m M7 |
+| App voor ondernemers | Ontwerp in `docs/administratie/mobiele-app.md` (19 december 2026): iOS en Android, inzien, scannen naar inkoop of verkoop, overzicht, vragen aan de boekhouder; klanten met tweestap en een sleutel per toestel. Besluiten MA1–MA12 genomen volgens het advies; schermontwerp in `src/Boekerhouden.App.Schermen`; daarna de plakjes M0 (online) t/m M7 |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

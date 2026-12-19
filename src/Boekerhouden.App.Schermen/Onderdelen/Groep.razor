@@ -1,0 +1,29 @@
+@* Een groep regels onder een klein grijs kopje, als één witte strook met dunne lijnen ertussen. *@
+<section class="groep">
+    @if (Titel is not null || Actie is not null)
+    {
+        <div class="groep-kop">
+            <h2>@Titel</h2>
+            @Actie
+        </div>
+    }
+    <div class="lijst">@ChildContent</div>
+    @if (Voet is not null)
+    {
+        <p class="groep-voet">@Voet</p>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public string? Titel { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actie { get; set; }
+
+    [Parameter]
+    public string? Voet { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

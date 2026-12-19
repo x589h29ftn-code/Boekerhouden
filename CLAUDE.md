@@ -32,6 +32,8 @@ scripts/ui/herstart.sh && node scripts/ui/schermafbeeldingen.js /tmp/schermen vo
 scripts/ui/herstart.sh && node scripts/ui/kolombreedte.js /tmp/kolommen [1280]   # kolommen slepen: valt er iets buiten de tabel?
 node scripts/ui/kolommeten.js [rijen]   # kolommen.js zonder de app: past alles, wordt er minder gemeten
 node scripts/ui/viewerwissel.js [wissels]   # factuurviewer.js zonder de app: snel wisselen, blijft er iets hangen of achter
+dotnet build src/Boekerhouden.App.Voorbeeld && scripts/ui/app-voorbeeld.sh   # app voor ondernemers: ontwerpbord op http://localhost:5100/ontwerp.html
+node scripts/ui/app-schermen.js /tmp/app [licht|donker|beide] [schaal]   # schermafbeeldingen van de app (elk scherm, vegen, rollen, het bord)
 ```
 
 Warnings zijn errors (`TreatWarningsAsErrors`). In cloudsessies installeert `.claude/hooks/session-start.sh`
@@ -74,6 +76,15 @@ migraties bij het starten zelf toe. Tests tegen het echte RGS-werkboek draaien a
   eigen proces en is het venster (`Kantoorvenster`, WebView2) een werkplek van die server, net als op de andere pc's
   (`Werkplekopslag` = de sleutel van de werkplek, DPAPI; `Startkeuze` = de keuze bij de eerste start; `Vensterstijl` = titelbalk in de kleur van de app, geen browsermenu, F5 en statusbalk, het script voor het thema; `Vensterplek` (in `Lokaal/`) = plek en maat van het venster onthouden; `Openen` = bestanden openen vanuit Windows (Openen met, dubbelklik) via `Bestandsrij` en `Bestandslevering`; `ViewerVenster` = de losse viewer, toont zonder de focus te nemen en haalt hem terug als hij geminimaliseerd is). Bouwt op Linux (`EnableWindowsTargeting`),
   draait alleen op Windows. `scripts/maak-windows-app.ps1` / `.sh` maken de zip; de CI ook, en start hem op Windows.
+- `src/Boekerhouden.App.Schermen` – de schermen van de **app voor ondernemers** (ontwerp: `docs/administratie/mobiele-app.md`):
+  Razor-componenten zonder ASP.NET Core, zodat de app (MAUI Blazor Hybrid, nog niet gebouwd) ze ook kan tonen. `Gegevens/`
+  (`Modellen` = de antwoordmodellen voor de klant, `IAppGegevens` = straks de API, `Voorbeeldgegevens` = verzonnen gegevens
+  met vier administraties: bank en bonnen, alleen uploaden, alleen inzien, alleen aanleveren; `Rechten` en `Tabbladen` per
+  rol en werkwijze; `AppStand` = gekozen administratie, stipjes, melding met ongedaan maken), `Onderdelen/` (kaders,
+  tabbalk, lijsten, blad, keuzes, grafieken, `Scherm` = basis van een pagina), `Paginas/` (welkom t/m apparaten; `BankPagina`
+  met vegen), `wwwroot/app.css` (eigen stylesheet in de huisstijl, licht en donker, alle bewegingen) en `beweging.js`
+  (bedragen optellen, vegen). `src/Boekerhouden.App.Voorbeeld` toont ze in de browser (poort 5100, vaste klok 19-12-2026,
+  zonder vooraf renderen zoals de app) met het ontwerpbord `wwwroot/ontwerp.html`; tests in `tests/Boekerhouden.App.Tests`.
 - De database bestaat in twee smaken: PostgreSQL (`Data/Migraties`) en SQLite (`SqliteAdministratieDbContext`,
   `Data/MigratiesSqlite`). Na een modelwijziging in het administratiepakket beide migraties maken.
 - `src/Boekerhouden.Huisstijl` – gedeelde huisstijl van beide apps (Bootstrap, `app.css`, logo) onder

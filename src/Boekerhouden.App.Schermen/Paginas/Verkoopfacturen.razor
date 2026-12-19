@@ -1,0 +1,89 @@
+@page "/verkoopfacturen"
+@inherits Scherm
+@* De verkoopfacturen met de stand van de betaling: open, vervallen (over tijd) of betaald. *@
+
+<PageTitle>Verkoopfacturen · Sifer</PageTitle>
+
+<Navbalk Terug="meer" TerugTekst="Meer" />
+<Paginakop Titel="Verkoopfacturen">
+    <Onder>
+        @if (facturen is not null)
+        {
+            var open = facturen.Where(f => f.Open != 0).ToList();
+            var vervallen = open.Count(f => f.Stand(Vandaag) == Factuurstand.Vervallen);
+            <span>Open @Opmaak.EuroHeel(open.Sum(f => f.Open))@(vervallen > 0 ? $" · {vervallen} vervallen" : "")</span>
+        }
+    </Onder>
+</Paginakop>
+
+<Segment T="Weergave" Naam="Welke facturen" Klasse="segment-boven" Opties="Weergaven" @bind-Waarde="weergave" />
+
+@if (facturen is null)
+{
+    <Laadschets />
+}
+else if (!Zichtbaar.Any())
+{
+    <LegeStaat Icoon="file-text" Tekst="@(weergave == Weergave.Open ? "Alles is betaald" : "Geen facturen")" />
+}
+else
+{
+    <div class="lijst">
+        @foreach (var f in Zichtbaar)
+        {
+            var stand = f.Stand(Vandaag);
+            <Regel Href="@($"verkoopfacturen/{f.Nummer}")" Titel="@f.Klant" Onder="@($"{f.Nummer} · {Opmaak.Kort(f.Datum, Vandaag)}")">
+                <Rechts>
+                    <span class="cijfer">@Opmaak.Euro(stand == Factuurstand.Betaald ? f.Totaal : f.Open)</span>
+                    <Stip Soort="@Stipsoort(stand)">@Standtekst(f, stand)</Stip>
+                </Rechts>
+            </Regel>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<Verkoopfactuur>? facturen;
+    private Weergave weergave = Weergave.Open;
+
+    private static readonly IReadOnlyList<(Weergave, string)> Weergaven = [(Weergave.Open, "Open"), (Weergave.Betaald, "Betaald"), (Weergave.Alles, "Alles")];
+
+    private enum Weergave
+    {
+        Open,
+        Betaald,
+        Alles,
+    }
+
+    private IEnumerable<Verkoopfactuur> Zichtbaar => (facturen ?? []).Where(f => weergave switch
+    {
+        Weergave.Open => f.Open != 0,
+        Weergave.Betaald => f.Open == 0,
+        _ => true,
+    });
+
+    protected override async Task Laad()
+    {
+        if (!Rechten.MagCijfers(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return;
+        }
+
+        facturen = await Gegevens.Verkoopfacturen(Administratie);
+    }
+
+    private static Onderdelen.Stipsoort Stipsoort(Factuurstand stand) => stand switch
+    {
+        Factuurstand.Betaald => Onderdelen.Stipsoort.Klaar,
+        Factuurstand.Vervallen => Onderdelen.Stipsoort.LetOp,
+        _ => Onderdelen.Stipsoort.Open,
+    };
+
+    private string Standtekst(Verkoopfactuur f, Factuurstand stand) => stand switch
+    {
+        Factuurstand.Betaald => "betaald",
+        Factuurstand.Vervallen => $"{Opmaak.AantalDagen(Vandaag.DayNumber - f.Vervaldatum.DayNumber)} over tijd",
+        _ => f.Vervaldatum == Vandaag ? "vervalt vandaag" : $"vervalt {Opmaak.Kort(f.Vervaldatum, Vandaag)}",
+    };
+}

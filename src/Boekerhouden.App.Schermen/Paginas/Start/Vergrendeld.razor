@@ -1,0 +1,18 @@
+@page "/vergrendeld"
+@layout StartKader
+@* Na 5 minuten op de achtergrond, of bij openen: ontgrendelen met Face ID, vingerafdruk of toestelcode. Geen gegevens
+   op dit scherm. *@
+
+<PageTitle>Sifer</PageTitle>
+
+<div class="scherm-donker vergrendeld">
+    <div class="welkom-merk">
+        <img class="merkteken" src="_content/Boekerhouden.Huisstijl/favicon.svg" alt="" />
+        <h1 class="vergrendeld-titel">Welkom terug</h1>
+    </div>
+    <a class="ontgrendel" href="overzicht">
+        <span class="ontgrendel-rond"><Icoon Naam="scan-smiley" /></span>
+        <span>Ontgrendelen</span>
+    </a>
+    <a class="welkom-voet-link" href="welkom">Ander account</a>
+</div>

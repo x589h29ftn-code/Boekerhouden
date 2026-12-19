@@ -1,0 +1,103 @@
+@page "/berichten/nieuw"
+@layout VolKader
+@inherits Scherm
+@* Een vraag stellen aan de boekhouder, eventueel over een bon of factuur (vanaf dat scherm meegegeven). *@
+
+<PageTitle>Nieuwe vraag · Sifer</PageTitle>
+
+<Navbalk Titel="Nieuwe vraag">
+    <Links><a class="navknop" href="@Terug">Annuleren</a></Links>
+</Navbalk>
+
+@if (over is { } o)
+{
+    <div class="koppeling">
+        <Icoon Naam="@(o.Soort == "Verkoopfactuur" ? "file-text" : o.Soort == "Betaling" ? "bank" : "receipt")" />
+        <span class="koppeling-tekst">
+            <span class="koppeling-soort">Gaat over</span>
+            <span>@o.Omschrijving</span>
+        </span>
+        @if (o.Bedrag is { } bedrag)
+        {
+            <span class="cijfer">@Opmaak.Euro(bedrag)</span>
+        }
+    </div>
+}
+
+<section class="veldgroep">
+    <h2>Onderwerp</h2>
+    <input class="veld" placeholder="Bijv. nieuwe bus" aria-label="Onderwerp" @bind="onderwerp" @bind:event="oninput" />
+</section>
+
+<section class="veldgroep">
+    <h2>Je vraag</h2>
+    <textarea class="veld" rows="6" aria-label="Je vraag" @bind="tekst" @bind:event="oninput"></textarea>
+</section>
+
+<div class="bijlageknoppen">
+    <button type="button" class="knop knop-klein" @onclick="Foto"><Icoon Naam="camera" /><span>Foto</span></button>
+    <button type="button" class="knop knop-klein" @onclick="Foto"><Icoon Naam="files" /><span>Bestand</span></button>
+    @foreach (var b in bijlagen)
+    {
+        <span class="bijlage"><Icoon Naam="paperclip" /><span>@b</span></span>
+    }
+</div>
+
+<div class="onderbalk">
+    <button type="button" class="knop knop-hoofd knop-breed" disabled="@(bezig || string.IsNullOrWhiteSpace(onderwerp) || string.IsNullOrWhiteSpace(tekst))" @onclick="Verstuur">
+        <Icoon Naam="paper-plane-tilt" /><span>Versturen</span>
+    </button>
+</div>
+
+@code {
+    private Koppeling? over;
+    private string onderwerp = "";
+    private string tekst = "";
+    private bool bezig;
+    private readonly List<string> bijlagen = [];
+
+    [SupplyParameterFromQuery(Name = "zending")]
+    public Guid? Zending { get; set; }
+
+    [SupplyParameterFromQuery(Name = "factuur")]
+    public string? Factuur { get; set; }
+
+    /// <summary>Een betaling uit Bank, met de rekening waar hij op staat.</summary>
+    [SupplyParameterFromQuery(Name = "mutatie")]
+    public Guid? Mutatie { get; set; }
+
+    [SupplyParameterFromQuery(Name = "rekening")]
+    public Guid? Rekening { get; set; }
+
+    private string Terug => Zending is { } z ? $"ingestuurd/{z}" : Factuur is { } f ? $"verkoopfacturen/{f}" : Mutatie is not null ? $"bank?rekening={Rekening}" : "berichten";
+
+    protected override async Task Laad()
+    {
+        over = null;
+        if (Zending is { } id && (await Gegevens.Zendingen(Administratie)).FirstOrDefault(z => z.Id == id) is { } z)
+        {
+            over = new Koppeling(Zendingweergave.IsBon(z) ? "Bon" : "Inkoopfactuur", Zendingweergave.Titel(z) + ", " + Opmaak.Datum(z.Datum ?? DateOnly.FromDateTime(z.Verstuurd.Date)), z.Bedrag);
+        }
+        else if (Mutatie is { } m && Rekening is { } r && Stand.Huidige is { } a && Rechten.ZietBank(a)
+                 && (await Gegevens.Bankmutaties(Administratie, r)).FirstOrDefault(x => x.Id == m) is { } betaling)
+        {
+            over = new Koppeling("Betaling", $"{betaling.Tegenpartij}, {Opmaak.Kort(betaling.Datum, Vandaag)}", betaling.Bedrag);
+        }
+        else if (Factuur is { } nummer && Rechten.MagCijfers(Rol) && (await Gegevens.Verkoopfacturen(Administratie)).FirstOrDefault(f => f.Nummer == nummer) is { } f)
+        {
+            over = new Koppeling("Verkoopfactuur", $"{f.Klant}, {f.Nummer}", f.Totaal);
+        }
+
+        onderwerp = over is null ? onderwerp : over.Omschrijving.Split(',')[0];
+    }
+
+    private void Foto() => bijlagen.Add(bijlagen.Count == 0 ? "Foto 1.jpg" : $"Foto {bijlagen.Count + 1}.jpg");
+
+    private async Task Verstuur()
+    {
+        bezig = true;
+        var gesprek = await Gegevens.NieuwGesprek(Administratie, onderwerp, tekst, over, bijlagen);
+        Stand.Meld("Vraag verstuurd");
+        Navigatie.NavigateTo($"berichten/{gesprek.Id}");
+    }
+}

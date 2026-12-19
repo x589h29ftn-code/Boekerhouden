@@ -1,0 +1,86 @@
+@page "/ingestuurd"
+@inherits Scherm
+@implements IAsyncDisposable
+@* Alles wat de klant instuurde, per dag, met de stand; bovenaan wat Sifer erbij zag (onleesbaar, dubbel). Bij alleen
+   uploaden een tabblad, anders onder Meer. Zolang er iets onderweg is, werkt de lijst zichzelf bij. *@
+
+<PageTitle>Ingestuurd · Sifer</PageTitle>
+
+@if (!IsTabblad)
+{
+    <Navbalk Terug="meer" TerugTekst="Meer" />
+}
+<Paginakop Titel="Ingestuurd">
+    <Boven>
+        @if (IsTabblad)
+        {
+            <Administratiekeuze />
+        }
+    </Boven>
+    <Onder>
+        @if (zendingen is not null)
+        {
+            <span>@Samenvatting</span>
+        }
+    </Onder>
+</Paginakop>
+
+@if (zendingen is null)
+{
+    <Laadschets />
+}
+else if (zendingen.Count == 0)
+{
+    <LegeStaat Icoon="tray" Tekst="Nog niets ingestuurd">
+        @if (Rechten.MagScannen(Rol))
+        {
+            <a class="knop knop-hoofd" href="scannen"><Icoon Naam="camera" /><span>Bon fotograferen</span></a>
+        }
+    </LegeStaat>
+}
+else
+{
+    <Vragenlijst Titel="Even nakijken" Vragen="nakijken" Beantwoord="Laad" />
+    @foreach (var dag in zendingen.GroupBy(z => Opmaak.Dag(z.Verstuurd, Nu)))
+    {
+        <Groep Titel="@dag.Key">
+            @foreach (var z in dag)
+            {
+                <Zendingregel @key="z.Id" Zending="z" Nu="Nu" />
+            }
+        </Groep>
+    }
+}
+
+@code {
+    private IReadOnlyList<Zending>? zendingen;
+    private IReadOnlyList<Vraag> nakijken = [];
+    private readonly Bijwerker bijwerker = new();
+
+    /// <summary>Bij alleen uploaden (of alleen aanleveren) is Ingestuurd een tabblad; anders hoort het onder Meer.</summary>
+    private bool IsTabblad => Stand.Huidige is { } a && Tabbladen.Voor(a).Contains(Tabbladen.Ingestuurd);
+
+    private string Samenvatting
+    {
+        get
+        {
+            var geboekt = zendingen!.Count(z => z.Stand == Zendingstand.Geboekt);
+            return $"{zendingen!.Count} ingestuurd · {geboekt} geboekt";
+        }
+    }
+
+    protected override async Task Laad()
+    {
+        zendingen = await Gegevens.Zendingen(Administratie);
+        nakijken = [.. (await Gegevens.Vragen(Administratie)).Where(v => v.Automatisch)];
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        firstRender ? bijwerker.Start(this, async () =>
+        {
+            await Laad();
+            return zendingen!.Any(Zendingweergave.Onderweg) || zendingen!.Any(z => z.Stand == Zendingstand.Herkend && z.Verstuurd >= Nu);
+        }) : Task.CompletedTask;
+
+    public ValueTask DisposeAsync() => bijwerker.DisposeAsync();
+}

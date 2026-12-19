@@ -1,0 +1,35 @@
+@typeparam T
+@* Een keuze uit een paar mogelijkheden naast elkaar (segmented control); het witte vlak schuift naar de keuze. *@
+<div class="segment segment-n@(Opties.Count) segment-op@(Index) @Klasse" role="radiogroup" aria-label="@Naam">
+    <span class="segment-duim" aria-hidden="true"></span>
+    @foreach (var (waarde, label) in Opties)
+    {
+        var aan = EqualityComparer<T>.Default.Equals(waarde, Waarde);
+        <button type="button" role="radio" aria-checked="@(aan ? "true" : "false")" class="@(aan ? "aan" : null)" @onclick="() => Kies(waarde)">@label</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(T Waarde, string Label)> Opties { get; set; } = [];
+
+    [Parameter]
+    public T? Waarde { get; set; }
+
+    [Parameter]
+    public EventCallback<T> WaardeChanged { get; set; }
+
+    [Parameter]
+    public string? Naam { get; set; }
+
+    [Parameter]
+    public string? Klasse { get; set; }
+
+    private int Index => Math.Max(0, Opties.Select(o => o.Waarde).ToList().FindIndex(w => EqualityComparer<T>.Default.Equals(w, Waarde)));
+
+    private Task Kies(T waarde)
+    {
+        Waarde = waarde;
+        return WaardeChanged.InvokeAsync(waarde);
+    }
+}

@@ -1,6 +1,7 @@
 # App voor ondernemers (iOS en Android)
 
-*Ontwerp, 19 december 2026. Nog niet gebouwd. De besluiten MA1–MA12 staan open (§14), elk met een advies.*
+*Ontwerp, 19 december 2026. De besluiten MA1–MA13 zijn genomen (§14). De schermen zijn ontworpen als Razor-componenten
+met verzonnen gegevens (§9, ontwerpbord op `http://localhost:5100/ontwerp.html`); de rest is nog niet gebouwd.*
 
 Een app waarmee een klant van het kantoor zijn administratie inziet, bonnen en facturen fotografeert of doorstuurt,
 zijn cijfers volgt en vragen stelt aan de boekhouder. Dit document beschrijft:
@@ -35,9 +36,12 @@ Het bouwt voort op [beveiliging.md](beveiliging.md) (fase 2: online voor onderne
 6. **Versturen gaat versleuteld, in stukken en met hervatten.** Elk verzoek is ondertekend met de sleutel van het
    toestel en elk stuk heeft een controlegetal. De server scant op virussen voordat hij iets opent. Daarna gaat het
    document door dezelfde keten als nu: herkennen, inkoop of verkoop, vanzelf geboekt of naar de werklijst (§7).
-7. **Er blijft weinig op de telefoon staan.** Alleen zendingen die nog verstuurd moeten worden, versleuteld en niet in
+7. **Per administratie kiest de beheerder de werkwijze**: *bank en bonnen* (een tabblad Bank zoals een bank-app; veeg
+   naar rechts = privé, meteen geboekt met ongedaan maken; veeg naar links = bon toevoegen; ontbrekende bonnen zet Sifer
+   zelf klaar) of *alleen uploaden* (inkoop of verkoop met een opmerking, meer niet) (§7a).
+8. **Er blijft weinig op de telefoon staan.** Alleen zendingen die nog verstuurd moeten worden, versleuteld en niet in
    de fotobibliotheek. Ze worden gewist zodra de server de ontvangst bevestigt (§8).
-8. **Vragen aan de boekhouder gaan in Sifer zelf, niet via WhatsApp of e-mail.** Het kantoor kan ook vragen stellen,
+9. **Vragen aan de boekhouder gaan in Sifer zelf, niet via WhatsApp of e-mail.** Het kantoor kan ook vragen stellen,
    zoals "Waar hoort deze pinbetaling bij?", en de klant antwoordt met een foto van de bon (§10).
 
 ## 1. Wat de app doet, en wat niet
@@ -49,8 +53,8 @@ de webapp.
 |---|---|
 | **Overzicht** | Zijn cijfers van vandaag: bank en kas, btw van deze periode, omzet en resultaat per maand, wie hem nog moet betalen, wat hij nog moet betalen, liquiditeit |
 | **Scannen** | Een bon of papieren factuur fotograferen, of een PDF delen vanuit mail of een andere app. Sifer zet hem in inkoop of verkoop |
-| **Te doen** | Vragen van het kantoor beantwoorden, bijv. een pinbetaling zonder bon (*foto van de bon*, *privé*, *iets anders*), en zendingen met een probleem (onleesbaar, dubbel) |
-| **Berichten** | Een vraag stellen aan de boekhouder, met een foto of document erbij, en de antwoorden lezen |
+| **Bank** (werkwijze *bank en bonnen*, §7a) | De afschriften zoals in een bank-app: per betaling zonder bon een bon toevoegen (veeg naar links) of privé aangeven (veeg naar rechts, meteen geboekt) |
+| **Berichten** | Vragen van het kantoor beantwoorden (zakelijk of privé, een foto), een vraag stellen aan de boekhouder met een foto of document erbij, en de antwoorden lezen |
 | **Inzien** | Verkoopfacturen en hun stand, openstaande posten, ingestuurde documenten met hun stand (ontvangen, herkend, geboekt) |
 
 Wat de app **bewust niet** doet:
@@ -247,9 +251,9 @@ uit), dan blokkeert Sifer het toestel en krijgt de beheerder een melding.
  ────────                                   ──────────────────                          ───────
  foto's (pagina's) of een gedeelde PDF
    │ randen zoeken en rechtzetten (toestel)
-   │ soort: Sifer kiest · inkoop · verkoop
-   │ betaald met: zakelijke pin · contant · privé
-   │ notitie (mag leeg)
+   │ inkoop of verkoop
+   │ opmerking (mag leeg)
+   │ (vanuit Bank: de betaling waar hij bij hoort)
    ▼
  zending versleuteld in de app
    │ (ook zonder bereik; niet in de fotobibliotheek)
@@ -273,8 +277,9 @@ uit), dan blokkeert Sifer het toestel en krijgt de beheerder een melding.
 
 | Onderdeel | Hoe |
 |---|---|
-| **Soort** | Standaard *Sifer kiest*: `InleesDienst` herkent een verkoopfactuur aan het eigen IBAN of KvK-nummer, en de rest is inkoop. De klant kan inkoop of verkoop kiezen. Spreekt de factuur dat tegen (bijv. de eigen naam staat als klant op een "verkoop"), dan komt hij in de werklijst met dat signaal |
-| **Betaald met** | Zakelijke pin of bank, contant (kas) of privé betaald (rekening-courant of privéstorting). Dit is een aanwijzing bij het document, geen boeking. Het afletteren gebruikt het: een pinbon zoekt een pinbetaling (`Pinbetaling`), een contante bon niet. Het scheelt het kantoor de vraag "hoe is dit betaald?" |
+| **Inkoop of verkoop** | De klant kiest (standaard inkoop), en zet er eventueel een opmerking bij. Meer niet (wens gebruiker, december 2026). Sifer controleert het: `InleesDienst` herkent een verkoopfactuur aan het eigen IBAN of KvK-nummer. Spreekt de factuur de keuze tegen (bijv. de eigen naam staat als klant op een "verkoop"), dan komt hij in de werklijst met dat signaal |
+| **Opmerking** | Vrije tekst voor het kantoor, bijv. "lunch met een klant" of "privé betaald". Staat bij het document in de werklijst |
+| **Bij een betaling** | Vanuit Bank (§7a) hoort de bon bij één betaling: dan is het inkoop, en koppelt Sifer hem meteen aan die mutatie (het afletteren hoeft niet te zoeken) |
 | **Meer pagina's** | Een zending is één document. Meerdere foto's (een lange bon, een factuur van drie pagina's) maakt de server tot één PDF, met de foto's ongewijzigd als pagina's. Dat is nieuw: nu kan één foto per document (README §3.20, "nog niet") |
 | **Meer bonnen achter elkaar** | Een stapel bonnen fotograferen in één keer: elke bon wordt een eigen zending |
 | **Fotoformaat** | iPhones maken HEIC-foto's, en die leest Sifer nog niet. De app maakt er op het toestel JPEG van, op volle grootte (de herkenning heeft de volle resolutie nodig; README §3.20) |
@@ -285,6 +290,65 @@ uit), dan blokkeert Sifer het toestel en krijgt de beheerder een melding.
 | **Grenzen** | Een bestand hoogstens 20 MB, een zending hoogstens 20 pagina's, en per toestel een maximum per uur (bijv. 200 zendingen), tegen vollopen |
 | **Op de server** | Dezelfde maatregelen als nu (beveiliging §4.5): virusscan vóór het openen (fail closed), soort op inhoud, XML zonder DTD, begrensd lezen. Nieuw is dat herkennen in een apart proces gebeurt, met een tijd- en geheugenlimiet en zonder netwerk (al gepland vóór fase 2). De app levert de meeste bestanden van buiten aan; daarom is dit hier een harde voorwaarde |
 | **Stand terug** | In de app per zending: *ontvangen*, *herkend* (met leverancier, datum en bedrag), *geboekt* of *vraag* (onleesbaar, dubbel, vraag van het kantoor). Een melding (zonder inhoud, §11) als er een vraag is |
+
+## 7a. Werkwijze per administratie: bank en bonnen, of alleen uploaden
+
+Werkt de klant vanuit zijn bankboek en de ontbrekende bonnen, of levert hij alleen aan zodat de stukken in de
+subadministraties (inkoop en verkoop) komen? Allebei kan. **De beheerder kiest het per administratie** (besluit MA13),
+want per klant past iets anders:
+
+| | **Bank en bonnen** | **Alleen uploaden** |
+|---|---|---|
+| Voor wie | Een klant die zijn bank wil zien en bonnen bij betalingen zet: winkel, horeca, bouw, veel pinbetalingen | Een klant die alleen stukken aanlevert; het kantoor doet de bank |
+| Tabbladen | Overzicht · Bank · Scannen · Berichten · Meer (Ingestuurd onder Meer) | Overzicht · Ingestuurd · Scannen · Berichten · Meer |
+| Aanleveren | Scannen of delen (inkoop of verkoop, opmerking), en per betaling een bon toevoegen | Scannen of delen: inkoop of verkoop, en een opmerking. Meer niet |
+| Ontbrekende bonnen | Sifer zet ze zelf in Bank (filter *Zonder bon*), met de volledigheid van de maand | Het kantoor vraagt erom via Berichten, als het dat wil |
+
+**Bank en bonnen**, het tabblad Bank (`BankPagina`), opgezet als een bank-app:
+
+- bovenaan de rekening als kaart (naam, saldo van het laatste afschrift, IBAN, bijgewerkt tot), met keuzechips bij meer
+  rekeningen;
+- de volledigheid: "Bonnen december: 38 van 41". Aantikken toont de betalingen zonder bon;
+- zoeken op naam, omschrijving of bedrag, en de filters *Alles*, *Zonder bon* en *Privé*;
+- de mutaties per dag, nieuwste eerst: tegenpartij, wat erbij hoort (een paperclip met "Factuur 2026-8710" of "Bon",
+  "Privé, geboekt", "Bankkosten", of in de warme kleur "Bon ontbreekt") en het bedrag (ontvangsten met een plus, in de
+  accentkleur);
+- **vegen**:
+  - naar links: *bon toevoegen*. De camera opent, en de bon gaat als inkoop met die betaling erbij;
+  - naar rechts: *privé*. Staat *privé meteen boeken* aan, dan boekt Sifer de betaling meteen op de privérekening die het
+    kantoor koos: privéopnamen bij een eenmanszaak, rekening-courant bij een BV. Dat gaat via de gewone boekingsweg
+    (keten, wijzigingslog "door de klant in de app"). In de melding staat *Ongedaan maken*, en het kantoor kan het daarna
+    altijd nog aanpassen. Staat het uit, dan is het een aanwijzing voor het kantoor.
+
+  Voorbij de drempel wordt de actie voller en trilt de telefoon kort. Loslaten schuift de regel weg, en in *Zonder bon*
+  klapt hij dicht;
+- **aantikken** opent een blad met de betaling, met dezelfde keuzes (bon fotograferen, uit bestanden, privé), een
+  opmerking voor het kantoor en *Vraag stellen over deze betaling*. Zo werkt alles ook zonder vegen (schermlezer,
+  toetsenbord);
+- vegen kan alleen bij een afschrijving die nog geen bon heeft. Een ontvangst, een betaling met factuur of iets zonder bon
+  (bankkosten, belastingen, lonen, een eigen rekening) heeft geen veegacties;
+- *alleen inzien* ziet de bank, maar veegt en verandert niets. *Alleen aanleveren* ziet geen bank (dat zijn cijfers).
+
+**Wanneer vraagt Sifer om een bon?** Een afschrijving komt in *Zonder bon* als hij na de wachttijd (instelling, standaard
+5 dagen na de boekdatum) nog bij geen factuur of bon hoort, en geen regel heeft die zegt dat er geen bon nodig is
+(bankkosten, belastingen, lonen, rente, aflossing, een eigen rekening; de bestaande bankregels en `Belastingherkenning`).
+Binnen de wachttijd staat hij er gewoon tussen, zonder signaal: de klant kan er al een bon bij zetten. Een bon die los
+wordt ingestuurd, koppelt het afletteren vanzelf aan zijn pinbetaling (`Pinbetaling`), en dan verdwijnt hij uit *Zonder
+bon*.
+
+**Instellingen voor de beheerder**, per administratie, in de webapp bij *Instellingen*, tabblad *App* (bij plakje M1):
+
+| Instelling | Keuzes | Standaard |
+|---|---|---|
+| Werkwijze in de app | *Bank en bonnen* / *Alleen uploaden* | Bank en bonnen |
+| Privé meteen boeken | Aan / uit (dan is privé een aanwijzing voor het kantoor) | Aan |
+| Privérekening | De rekening voor privé (privéopnamen, rekening-courant directeur-grootaandeelhouder) | Voorgesteld uit het rekeningschema (functie) |
+| Wachttijd voor een ontbrekende bon | Aantal dagen na de boekdatum | 5 |
+| Rekeningen in de app | Welke bankrekeningen de klant ziet (bijv. niet de spaarrekening) | Alle bankrekeningen |
+
+De rol per gebruiker (ondernemer, alleen inzien, alleen aanleveren; §3) blijft daarnaast gelden. In de app staat de
+werkwijze bij de administratie (`AppAdministratie.Werkwijze`, `PriveMeteenBoeken`), en de tabbladen volgen eruit
+(`Tabbladen.Voor`).
 
 **Alle kanalen komen samen in dezelfde keten.** De app is één manier van aanleveren:
 
@@ -316,32 +380,59 @@ doet de app hetzelfde bij het volgende contact met de server.
 
 ## 9. De schermen
 
+Ontworpen als Razor-componenten in `src/Boekerhouden.App.Schermen`, met verzonnen gegevens (`Voorbeeldgegevens`).
+Bekijken in de browser: `dotnet run --project src/Boekerhouden.App.Voorbeeld` (of `scripts/ui/app-voorbeeld.sh`) en dan
+`http://localhost:5100/ontwerp.html`. Dat ontwerpbord toont alle schermen in telefoonkaders, en elk scherm is aan te
+klikken. De app (MAUI) gebruikt straks dezelfde componenten, met de API in plaats van de verzonnen gegevens.
+Schermafbeeldingen maakt `node scripts/ui/app-schermen.js <map> [licht|donker|beide] [schaal]`.
+
 Dezelfde rustige uitstraling als de webapp (CLAUDE.md, *Rustige uitstraling*):
 
 - de huisstijl (inktblauw, roest als enige warme accent) en de iconen uit `iconen.svg`;
 - het lettertype van het systeem;
 - licht of donker zoals de telefoon staat;
-- bedragen zoals in Sifer (`Weergave.Bedrag`, gewoon minteken);
+- bedragen zoals in Sifer (gewoon minteken, hele euro's op het overzicht);
 - geen gekleurde badges of rode bedragen, één regel per item.
 
-Onderaan vijf tabbladen:
+Onderaan de tabbladen, per rol en werkwijze (§7a). Scannen is de ronde knop in het midden. Een stipje in de warme
+kleur bij Bank (betalingen zonder bon), Berichten (vragen van het kantoor) en Ingestuurd (even nakijken):
 
 ```
- ┌────────────┬────────────┬────────────┬────────────┬────────────┐
- │  Overzicht │  Te doen   │  Scannen   │  Berichten │    Meer    │
- └────────────┴────────────┴────────────┴────────────┴────────────┘
+ Bank en bonnen:  ┌───────────┬───────────┬───────────┬───────────┬───────────┐
+                  │ Overzicht │   Bank    │  Scannen  │ Berichten │   Meer    │
+                  └───────────┴───────────┴───────────┴───────────┴───────────┘
+ Alleen uploaden: ┌───────────┬───────────┬───────────┬───────────┬───────────┐
+                  │ Overzicht │ Ingestuurd│  Scannen  │ Berichten │   Meer    │
+                  └───────────┴───────────┴───────────┴───────────┴───────────┘
 ```
 
-| Tabblad | Inhoud |
+| Scherm | Inhoud |
 |---|---|
-| **Overzicht** | Bovenaan de administratie (wisselen als de klant er meer heeft). Daaronder: bank en kas, btw (te betalen of terug, deze periode), omzet en resultaat per maand, nog te ontvangen (met wat vervallen is), nog te betalen, liquiditeit. Dezelfde cijfers als het dashboard (`DashboardDienst`; de test `Samenhang` controleert dat ze gelijk zijn). Erboven staat hoe actueel het is: "bank bijgewerkt t/m 15-12". De cijfers zijn zo actueel als de boekhouding, en dat moet de klant kunnen zien |
-| **Te doen** | Vragen van het kantoor, elk met de knoppen om meteen te antwoorden. Daaronder zendingen met een probleem. Leeg: "Niets te doen" (`LegeStaat`) |
-| **Scannen** | De camera gaat meteen open en neemt de foto vanzelf zodra de randen stilstaan; *Pagina erbij* of *Klaar*. Daarna op één regel soort, betaald met en notitie (standaard ingevuld), en *Versturen*. Stand van het versturen onderaan |
-| **Berichten** | De gesprekken met het kantoor, het nieuwste bovenaan; *Nieuwe vraag* met een foto of document erbij |
-| **Meer** | Verkoopfacturen (stand: open, vervallen, betaald), openstaand (te ontvangen en te betalen), ingestuurd (eigen zendingen met hun stand), mijn apparaten, hulp, uitloggen |
+| **Welkom, activeren, koppelen** | Merkteken op inkt; *Inloggen* of *Ik heb een uitnodiging*. Dan in drie stappen: activatiecode (zes vakjes), wachtwoord en tweestap (in de browser), Face ID of toestelcode. Daarna "Je toestel is gekoppeld" |
+| **Vergrendeld** | Geen gegevens; *Ontgrendelen* met Face ID, vingerafdruk of toestelcode |
+| **Overzicht** | Bovenaan de administratie (wisselen in een blad) en wat er gevraagd wordt, als één kaart ("3 betalingen zonder bon", "1 vraag van je boekhouder", "1 bon even nakijken"). Dan bank en kas met de liquiditeit van twaalf maanden en de rekeningen, te ontvangen en te betalen (met wat vervallen is), de btw van de lopende periode, en het resultaat tegen vorig jaar met de omzet per maand. Dezelfde cijfers als het dashboard (`DashboardDienst`; de test `Samenhang` controleert dat ze gelijk zijn). Erboven "bank bijgewerkt t/m 18 dec": de cijfers zijn zo actueel als de boekhouding |
+| **Bank** | Zie §7a |
+| **Scannen** | De camera gaat meteen open en neemt de foto vanzelf zodra de randen stilstaan; of uit de fotobibliotheek. De gemaakte foto vliegt naar het stapeltje linksonder; *Klaar* gaat naar Versturen |
+| **Versturen** | De pagina's (*Pagina erbij*), inkoop of verkoop, een opmerking en *Versturen*. Vanuit Bank staat de betaling erboven |
+| **Ingestuurd** | Per dag wat er binnenkwam, met de stand (versturen met een balkje, ontvangen, herkend, geboekt, vraag); bovenaan *Even nakijken* (onleesbaar, dubbel). Een zending toont het document, het verloop en wat er herkend is |
+| **Berichten** | Bovenaan *Te beantwoorden*: de vragen van het kantoor, met knoppen om meteen te antwoorden (zakelijk, privé, foto). Dan de gesprekken, lopend boven afgerond. Een gesprek met de berichten per dag en onderaan typen; *Nieuwe vraag* met een foto of bestand, ook vanaf een bon, factuur of betaling |
+| **Meer** | Wie er ingelogd is, verkoopfacturen (open, vervallen, betaald), openstaand (te ontvangen en te betalen), ingestuurd (met bank), mijn apparaten, wachtwoord en tweestap, hulp, uitloggen |
 
-Per rol zijn de tabbladen anders. Bij *alleen aanleveren* zijn er geen cijfers, en blijven Scannen, Te doen (eigen
-zendingen) en Berichten over.
+Een klant met meer administraties ziet per administratie de werkwijze en rol die daar gelden; wisselen gaat bovenaan
+elk hoofdscherm. Een link of melding kan naar een administratie wijzen (`?a=`).
+
+**Bewegingen** (`app.css`, `beweging.js`), vloeiend en functioneel, allemaal weg bij "minder beweging":
+
+| Waar | Beweging |
+|---|---|
+| Een scherm opent | De blokken komen trapsgewijs binnen (12 px omhoog en vervagend, elk 45 ms later), regels in een lijst snel na elkaar. Nooit op de pagina zelf, die zou de vaste lagen verschuiven (valkuil in de overdracht) |
+| Grafieken | De staven groeien één voor één uit de as; de lijn van de liquiditeit tekent zich van links naar rechts; het punt van vandaag wipt op en heeft een zachte ring |
+| Bedragen | Het saldo van bank en kas en het resultaat tellen op tot het bedrag (het eindbedrag komt altijd van de server) |
+| Keuzes | Het witte vlak van een keuze (inkoop/verkoop, te ontvangen/te betalen) schuift mee; een chip en een knop geven een kleine veer |
+| Vegen | De regel volgt de vinger; de actie erachter wordt voller voorbij de drempel; loslaten schuift weg of veert terug |
+| Beantwoord | Een kaart of regel klapt dicht en de rest schuift vloeiend omhoog |
+| Blad en melding | Komen omhoog met de curve van iOS, en zakken ook weer weg; de melding wipt licht |
+| Kleine dingen | Een nieuw bolletje (geboekt, vraag) en het tabblad dat je kiest wippen even; een getypt cijfer van de activatiecode ook; de camera flitst en de foto vliegt naar het stapeltje; een nieuw bericht schuift in vanaf de kant van de afzender |
 
 ## 10. Vragen aan de boekhouder
 
@@ -362,11 +453,13 @@ versleuteld in Nederland, bij de administratie en bij de boeking of het document
 
 - een werklijst **Berichten** per administratie in de zijbalk onder *Verwerken*, met het aantal open gesprekken, en
   op de startpagina in de werklijst over alle administraties ("4 vragen van klanten"; `KantooroverzichtDienst`);
-- **vraag aan de klant vanuit de bank**: in *Te verwerken* één of meer mutaties kiezen (bijv. alle pinbetalingen
-  zonder bon) en *Vraag aan klant*. De klant ziet in *Te doen* per mutatie datum, bedrag en tegenpartij, met de
-  knoppen *Foto van de bon*, *Privé* en *Iets anders*. Een foto komt als bon in inkoop, en het afletteren van de
-  pinbetaling (`Pinbetaling`) koppelt hem vanzelf. *Privé* zet een aanwijzing bij de mutatie voor het kantoor. Dit
-  is het stuk dat in de praktijk de meeste tijd scheelt (README §2: *betaling zonder factuur → factuur uploaden*);
+- **ontbrekende bonnen**: bij de werkwijze *bank en bonnen* hoeft het kantoor er niet om te vragen. Sifer zet een
+  betaling zonder bon na de wachttijd zelf in Bank (*Zonder bon*), en de klant veegt hem naar privé of zet er een bon
+  bij (§7a). Een foto komt als bon in inkoop, gekoppeld aan die betaling. Dit is het stuk dat in de praktijk de meeste
+  tijd scheelt (README §2: *betaling zonder factuur → factuur uploaden*);
+- **vraag aan de klant vanuit de bank**: bij *alleen uploaden*, of voor iets bijzonders, in *Te verwerken* één of meer
+  mutaties kiezen en *Vraag aan klant*. De klant ziet de vraag in Berichten bij *Te beantwoorden*, met de betaling
+  erbij en de knoppen *Foto* en *Antwoorden*;
 - **vraag aan de klant vanuit inkoop**: bij een document in *Te verwerken*, bijv. "Is dit zakelijk?".
 
 **Meldingen**:
@@ -517,7 +610,9 @@ Daarnaast, specifiek voor Sifer:
 
 ## 14. Besluiten
 
-| # | Onderwerp | Keuzes | Advies |
+*Genomen op 19 december 2026: de gebruiker volgt het advies in de laatste kolom.*
+
+| # | Onderwerp | Keuzes | Besluit |
 |---|---|---|---|
 | MA1 | Waar staan de gegevens | A: alles op de gehoste server / B: brievenbus, gegevens op kantoor | **A**; B alleen als korte tussenstap, alleen voor scannen (§2) |
 | MA2 | Techniek van de app | .NET MAUI met Blazor Hybrid / twee aparte apps / Flutter of React Native / PWA | **MAUI Blazor Hybrid** (§11) |
@@ -530,6 +625,7 @@ Daarnaast, specifiek voor Sifer:
 | MA9 | Rol *alleen aanleveren* | Wel / niet | **Wel** (§3) |
 | MA10 | Klantportaal op het web | Nu / later / niet | **Later**, op dezelfde API en met dezelfde regels |
 | MA11 | Verkoopfacturen maken in de app | Nu / later | **Later** |
+| MA13 | Werkwijze in de app | Per administratie door de beheerder: *bank en bonnen* (tabblad Bank, vegen naar privé of bon, ontbrekende bonnen vanzelf uit de bank) of *alleen uploaden* (inkoop of verkoop met een opmerking) | **Per administratie**, standaard bank en bonnen, met privé meteen boeken aan (§7a; wens gebruiker, december 2026) |
 | MA12 | Certificaat vastleggen in de app (pinning) | Wel, met een reservesleutel / niet | **Wel**: op de eigen sleutel plus een reservesleutel. Bij vernieuwen van het certificaat blijft de sleutel dezelfde |
 
 ## 15. Plakjes
@@ -542,8 +638,9 @@ Elk plakje met tests, ook de negatieve toegangstests, en de documentatie bijgewe
 | M1 | **Klanten in Sifer**: `Gebruiker.Soort`, de rol *alleen aanleveren* en het recht `Aanleveren` (met alle diensten opnieuw langs `ToegangOveralTests`), uitnodigen met link en activatiecode, het tabblad Toegang per administratie, kantoorschermen dicht voor klanten, *Mijn apparaten* op de accountpagina | Het kantoor geeft klanten toegang |
 | M2 | **API en koppelen**: `/api/app/v1`, inloggen in de systeembrowser (PKCE), toestelsleutel, tokens gebonden aan het toestel (DPoP), apparaten bij de klant en bij Toegang, de inventaris- en veldentests, en bewaking op uitproberen | Een veilige weg naar binnen, bewezen met tests |
 | M3 | **De app, eerste versie**: koppelen, biometrie, administratie kiezen, Overzicht, uitloggen en ontkoppelen; via TestFlight en de interne test van Google Play bij twee of drie proefklanten | De klant ziet zijn cijfers |
-| M4 | **Scannen en versturen**: camera, pagina's, soort, betaald met en notitie, de versleutelde rij, hervatten, ontvangstbevestiging en stand, delen vanuit andere apps. Op de server zendingen, pagina's naar één PDF en de aanwijzingen in `InleesDienst` | Bonnen en facturen vanaf de telefoon in inkoop of verkoop |
-| M5 | **Berichten en Te doen**: gesprekken, interne notities, *Vraag aan klant* vanuit bank en inkoop, push zonder inhoud, de werklijst bij het kantoor | Vragen en antwoorden in Sifer in plaats van in de mail |
+| M4 | **Scannen en versturen**: camera, pagina's, inkoop of verkoop en een opmerking, de versleutelde rij, hervatten, ontvangstbevestiging en stand, delen vanuit andere apps. Op de server zendingen, pagina's naar één PDF en de opmerking in `InleesDienst` | Bonnen en facturen vanaf de telefoon in inkoop of verkoop |
+| M4b | **Bank in de app** (§7a): de instellingen van de werkwijze per administratie, de afschriften in de API, *Zonder bon* uit de bank (wachttijd, regels die geen bon nodig hebben), privé meteen boeken op de gekozen rekening met ongedaan maken, een bon bij een betaling koppelen | De klant zet zelf bonnen bij zijn betalingen |
+| M5 | **Berichten en vragen**: gesprekken, interne notities, *Vraag aan klant* vanuit bank en inkoop, push zonder inhoud, de werklijst bij het kantoor | Vragen en antwoorden in Sifer in plaats van in de mail |
 | M6 | **Inzien**: verkoopfacturen, openstaande posten, ingestuurde zendingen, documenten bekijken | De klant ziet waar zijn stukken staan |
 | M7 | **Naar buiten**: pentest van app en API, bevindingen oplossen, privacyteksten, publicatie in de App Store en Google Play, uitrol naar alle klanten | De app in de winkels |
 
@@ -553,12 +650,13 @@ M1 en M2 kunnen al op de webapp van kantoor gebouwd en getest worden. Live gaan 
 
 | Waar | Wat |
 |---|---|
-| `Data/Entiteiten.cs` | `Gebruiker.Soort` (medewerker, klant); `Lidmaatschapsrol.Aanleveren`; `Apparaat` uitbreiden met soort (werkplek, mobiel), platform en naam; nieuw: `Zending` (met stukken en de sleutel per zending), `Gesprek`, `Bericht`, `Notitie`, alle met een query filter per administratie. Migraties voor PostgreSQL én SQLite |
+| `Data/Entiteiten.cs` | Bij `Administratie` de instellingen voor de app (§7a: werkwijze, privé meteen boeken, privérekening, wachttijd, rekeningen in de app); bij een bankmutatie privé door de klant en een opmerking; `Gebruiker.Soort` (medewerker, klant); `Lidmaatschapsrol.Aanleveren`; `Apparaat` uitbreiden met soort (werkplek, mobiel), platform en naam; nieuw: `Zending` (met stukken en de sleutel per zending), `Gesprek`, `Bericht`, `Notitie`, alle met een query filter per administratie. Migraties voor PostgreSQL én SQLite |
 | `Diensten/Toegang.cs` | Recht `Aanleveren`; `Mag` geeft `Lezen` niet meer aan *alleen aanleveren* |
 | `Diensten/GebruikerDienst.cs` | Klant uitnodigen, activeren, terugzetten; een klant nooit een pakketrol of de rol kantoor |
 | `Diensten/ApparaatDienst.cs` | Ook mobiele toestellen: registreren bij het eerste token, handtekening per verzoek controleren, ontkoppelen door klant of kantoor, automatisch blokkeren bij uitproberen |
-| `Diensten/InleesDienst.cs` | Een zending van meer pagina's als één document; de aanwijzingen (soort, betaald met, notitie) |
+| `Diensten/InleesDienst.cs` | Een zending van meer pagina's als één document; inkoop of verkoop en de opmerking; een bon bij een betaling meteen aan die mutatie koppelen |
+| `Diensten/BankDienst.cs` | De afschriften voor de app, *zonder bon* (wachttijd, regels), privé door de klant (boeken op de privérekening, terugdraaien) |
 | `Diensten/KantooroverzichtDienst.cs` | Het aantal open gesprekken in de werklijst |
 | Schermen (kantoor) | Tabblad Toegang, werklijst Berichten, *Vraag aan klant* in bank en inkoop; `Paginahulp` en een hoofdstuk in `Hulp.razor` |
-| Nieuw project | `src/Boekerhouden.App` (MAUI Blazor Hybrid), met `tests/` voor de API in `Boekerhouden.Administratie.Tests` |
+| Nieuw project | `src/Boekerhouden.App` (MAUI Blazor Hybrid), met de schermen uit `src/Boekerhouden.App.Schermen` (er al, met `Boekerhouden.App.Voorbeeld` en `tests/Boekerhouden.App.Tests`) en `tests/` voor de API in `Boekerhouden.Administratie.Tests` |
 | Niet geraakt | De Windows-app en de kantoorserver: de app werkt alleen met de gehoste server |

@@ -1,0 +1,19 @@
+@* Een stand met een klein bolletje ervoor; klein en grijs, alleen het bolletje zegt in één oogopslag hoe het ervoor staat. *@
+<span class="stip @Klasse">@ChildContent</span>
+
+@code {
+    [Parameter]
+    public Stipsoort Soort { get; set; } = Stipsoort.Open;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string Klasse => Soort switch
+    {
+        Stipsoort.Klaar => "stip-klaar",
+        Stipsoort.LetOp => "stip-let-op",
+        Stipsoort.Bezig => "stip-bezig",
+        Stipsoort.Uit => "stip-uit",
+        _ => "stip-open",
+    };
+}

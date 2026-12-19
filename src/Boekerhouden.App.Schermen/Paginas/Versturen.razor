@@ -1,0 +1,122 @@
+@page "/scannen/versturen"
+@layout VolKader
+@inherits Scherm
+@* Na het fotograferen (of delen vanuit een andere app): de pagina's, inkoop of verkoop, en een opmerking; meer niet.
+   Vanuit de bank (een bon bij een betaling) staat de betaling erboven en is het altijd inkoop. *@
+
+<PageTitle>Versturen · Sifer</PageTitle>
+
+<Navbalk Titel="@(Mutatie is null ? "Versturen" : "Bon bij betaling")">
+    <Links><a class="navknop" href="@($"scannen?paginas={aantal}" + Mee)">Terug</a></Links>
+</Navbalk>
+
+@if (betaling is { } b)
+{
+    <div class="betaalkaart klein">
+        <span class="regel-icoon warm"><Icoon Naam="bank" /></span>
+        <div class="betaalkaart-tekst">
+            <div class="betaalkaart-naam">@b.Tegenpartij</div>
+            <div class="betaalkaart-onder">@Opmaak.Kort(b.Datum, Vandaag)</div>
+        </div>
+        <div class="betaalkaart-bedrag cijfer">@Opmaak.Euro(b.Bedrag)</div>
+    </div>
+}
+
+<div class="paginastrook" aria-label="Pagina's">
+    @for (var i = 1; i <= aantal; i++)
+    {
+        <figure class="paginatje">
+            <Documentbeeld Bon="true" />
+            <figcaption>@i</figcaption>
+        </figure>
+    }
+    @if (aantal < 20)
+    {
+        <a class="paginatje erbij" href="@($"scannen?paginas={aantal}" + Mee)"><Icoon Naam="plus" /><span>Pagina erbij</span></a>
+    }
+</div>
+
+@if (Mutatie is null && Vraag is null)
+{
+    <section class="veldgroep">
+        <h2>Wat is het?</h2>
+        <Segment T="Zendingsoort" Naam="Wat is het?" Opties="Soorten" @bind-Waarde="soort" />
+    </section>
+}
+
+<section class="veldgroep">
+    <h2>Opmerking</h2>
+    <textarea class="veld" rows="3" placeholder="Bijv. lunch met een klant" aria-label="Opmerking" @bind="opmerking" @bind:event="oninput"></textarea>
+</section>
+
+<div class="onderbalk">
+    <button type="button" class="knop knop-hoofd knop-breed" disabled="@bezig" @onclick="Verstuur">
+        <Icoon Naam="paper-plane-tilt" /><span>@(aantal == 1 ? "Versturen" : $"{aantal} pagina's versturen")</span>
+    </button>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<(Zendingsoort, string)> Soorten = [(Zendingsoort.Inkoop, "Inkoop"), (Zendingsoort.Verkoop, "Verkoop")];
+
+    private Zendingsoort soort = Zendingsoort.Inkoop;
+    private string opmerking = "";
+    private bool bezig;
+    private int aantal = 1;
+    private Bankmutatie? betaling;
+
+    [SupplyParameterFromQuery(Name = "paginas")]
+    public int Paginas { get; set; }
+
+    /// <summary>De vraag die met deze foto beantwoord wordt.</summary>
+    [SupplyParameterFromQuery(Name = "vraag")]
+    public Guid? Vraag { get; set; }
+
+    /// <summary>De betaling (vanuit Bank) waar deze bon bij hoort.</summary>
+    [SupplyParameterFromQuery(Name = "mutatie")]
+    public Guid? Mutatie { get; set; }
+
+    [SupplyParameterFromQuery(Name = "rekening")]
+    public Guid? Rekening { get; set; }
+
+    private string Mee => (Vraag is { } v ? $"&vraag={v}" : "") + (Mutatie is { } m ? $"&mutatie={m}&rekening={Rekening}" : "");
+
+    protected override void OnParametersSet() => aantal = Math.Clamp(Paginas, 1, 20);
+
+    protected override async Task Laad()
+    {
+        if (!Rechten.MagScannen(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return;
+        }
+
+        betaling = Mutatie is { } m && Rekening is { } r && Stand.Huidige is { } a && Rechten.MagBankAanvullen(a)
+            ? (await Gegevens.Bankmutaties(Administratie, r)).FirstOrDefault(x => x.Id == m)
+            : null;
+    }
+
+    private async Task Verstuur()
+    {
+        bezig = true;
+        if (Vraag is { } vraag)
+        {
+            await Gegevens.Beantwoord(Administratie, vraag, new Antwoord(Antwoordsoort.Bon, opmerking, aantal));
+            await Stand.Tel();
+            Stand.Meld("Verstuurd, dank je");
+            Navigatie.NavigateTo("berichten");
+            return;
+        }
+
+        await Gegevens.Verstuur(Administratie, new NieuweZending(aantal, Mutatie is null ? soort : Zendingsoort.Inkoop, opmerking, Mutatie));
+        if (Mutatie is not null)
+        {
+            await Stand.Tel();
+            Stand.Meld($"Bon toegevoegd bij {betaling?.Tegenpartij ?? "de betaling"}");
+            Navigatie.NavigateTo("bank" + (Rekening is { } r ? $"?rekening={r}" : ""));
+            return;
+        }
+
+        Stand.Meld(aantal == 1 ? "Verstuurd" : $"{aantal} pagina's verstuurd");
+        Navigatie.NavigateTo("ingestuurd");
+    }
+}

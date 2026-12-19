@@ -1,0 +1,17 @@
+@* Een lege lijst: een icoon, één regel en eventueel de knop om te beginnen. *@
+<div class="leeg">
+    <span class="leeg-icoon"><Icoon Naam="@Icoon" /></span>
+    <p>@Tekst</p>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter]
+    public string Icoon { get; set; } = "check";
+
+    [Parameter, EditorRequired]
+    public string Tekst { get; set; } = "";
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

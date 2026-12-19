@@ -1,0 +1,45 @@
+@* Een klein lijntje (sparkline) met een zacht vlak eronder, bijv. de liquiditeit aan het eind van elke maand. Bij het
+   openen tekent de lijn zich van links naar rechts, en het laatste punt (vandaag) heeft een zachte ring. *@
+<svg class="lijnje @Klasse" viewBox="0 0 300 64" role="img" aria-label="@Label">
+    @if (punten.Count > 1)
+    {
+        <path d="@Vlak" class="lijnje-vlak" />
+        <path d="@Lijn" class="lijnje-lijn" pathLength="1" />
+        <circle cx="@Svg.Getal(punten[^1].X)" cy="@Svg.Getal(punten[^1].Y)" r="3.5" class="lijnje-ring" />
+        <circle cx="@Svg.Getal(punten[^1].X)" cy="@Svg.Getal(punten[^1].Y)" r="3.5" class="lijnje-punt" />
+    }
+</svg>
+
+@code {
+    private List<(double X, double Y)> punten = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<decimal> Waarden { get; set; } = [];
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public string? Klasse { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        punten = [];
+        if (Waarden.Count < 2)
+        {
+            return;
+        }
+
+        var min = (double)Waarden.Min();
+        var max = (double)Waarden.Max();
+        var bereik = Math.Max(max - min, 1);
+        for (var i = 0; i < Waarden.Count; i++)
+        {
+            punten.Add((4 + i * (292.0 / (Waarden.Count - 1)), 6 + (1 - ((double)Waarden[i] - min) / bereik) * 50));
+        }
+    }
+
+    private string Lijn => "M" + string.Join(" L", punten.Select(p => $"{Svg.Getal(p.X)} {Svg.Getal(p.Y)}"));
+
+    private string Vlak => Lijn + $" L{Svg.Getal(punten[^1].X)} 64 L{Svg.Getal(punten[0].X)} 64 Z";
+}

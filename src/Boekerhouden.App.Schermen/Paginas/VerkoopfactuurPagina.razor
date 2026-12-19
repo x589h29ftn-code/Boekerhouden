@@ -1,0 +1,55 @@
+@page "/verkoopfacturen/{Nummer}"
+@inherits Scherm
+@* Eén verkoopfactuur: bedragen, datums en wat er nog open staat. *@
+
+<PageTitle>Factuur @Nummer · Sifer</PageTitle>
+
+<Navbalk Terug="verkoopfacturen" TerugTekst="Verkoopfacturen" />
+
+@if (geladen && factuur is null)
+{
+    <LegeStaat Icoon="file-text" Tekst="Deze factuur bestaat niet" />
+}
+else if (factuur is { } f)
+{
+    var stand = f.Stand(Vandaag);
+    <div class="document-kop">
+        <Documentbeeld Bon="false" Klasse="groot" />
+        <div class="document-wat">
+            <h1>@f.Klant</h1>
+            <div class="document-nummer">Factuur @f.Nummer</div>
+            <div class="cijfer cijfer-mid">@Opmaak.Euro(f.Totaal)</div>
+            <Stip Soort="@(stand == Factuurstand.Betaald ? Stipsoort.Klaar : stand == Factuurstand.Vervallen ? Stipsoort.LetOp : Stipsoort.Open)">
+                @(stand == Factuurstand.Betaald ? "Betaald" : stand == Factuurstand.Vervallen ? $"{Opmaak.AantalDagen(Vandaag.DayNumber - f.Vervaldatum.DayNumber)} over tijd" : "Open")
+            </Stip>
+        </div>
+    </div>
+
+    <Groep>
+        <Regel Titel="Factuurdatum" Pijl="false"><Rechts>@Opmaak.Datum(f.Datum)</Rechts></Regel>
+        <Regel Titel="Vervaldatum" Pijl="false"><Rechts>@Opmaak.Datum(f.Vervaldatum)</Rechts></Regel>
+    </Groep>
+    <Groep>
+        <Regel Titel="Bedrag zonder btw" Pijl="false"><Rechts><span class="cijfer">@Opmaak.Euro(f.Exclusief)</span></Rechts></Regel>
+        <Regel Titel="Btw" Pijl="false"><Rechts><span class="cijfer">@Opmaak.Euro(f.Btw)</span></Rechts></Regel>
+        <Regel Titel="Totaal" Pijl="false" Klasse="totaal"><Rechts><span class="cijfer">@Opmaak.Euro(f.Totaal)</span></Rechts></Regel>
+        <Regel Titel="Betaald" Pijl="false"><Rechts><span class="cijfer">@Opmaak.Euro(f.Betaald)</span></Rechts></Regel>
+        <Regel Titel="Nog open" Pijl="false" Klasse="totaal"><Rechts><span class="cijfer">@Opmaak.Euro(f.Open)</span></Rechts></Regel>
+    </Groep>
+
+    <a class="knop knop-breed" href="@($"berichten/nieuw?factuur={f.Nummer}")"><Icoon Naam="chat-circle-text" /><span>Vraag stellen over deze factuur</span></a>
+}
+
+@code {
+    private Verkoopfactuur? factuur;
+    private bool geladen;
+
+    [Parameter]
+    public string Nummer { get; set; } = "";
+
+    protected override async Task Laad()
+    {
+        factuur = Rechten.MagCijfers(Rol) ? (await Gegevens.Verkoopfacturen(Administratie)).FirstOrDefault(f => f.Nummer == Nummer) : null;
+        geladen = true;
+    }
+}

@@ -1,0 +1,84 @@
+@page "/berichten"
+@inherits Scherm
+@* Alles met het kantoor (mobiele-app.md §10): bovenaan de vragen van het kantoor die een antwoord nodig hebben, dan de
+   gesprekken, lopend boven afgerond. *@
+
+<PageTitle>Berichten · Sifer</PageTitle>
+
+<Paginakop Titel="Berichten">
+    <Boven><Administratiekeuze /></Boven>
+    <Acties><a class="kopknop" href="berichten/nieuw" aria-label="Nieuwe vraag"><Icoon Naam="note-pencil" /></a></Acties>
+</Paginakop>
+
+@if (gesprekken is null || vragen is null)
+{
+    <Laadschets />
+}
+else if (gesprekken.Count == 0 && vragen.Count == 0)
+{
+    <LegeStaat Icoon="chat-circle-text" Tekst="Nog geen berichten">
+        <a class="knop knop-hoofd" href="berichten/nieuw"><Icoon Naam="note-pencil" /><span>Vraag stellen</span></a>
+    </LegeStaat>
+}
+else
+{
+    <Vragenlijst Titel="Te beantwoorden" Vragen="vragen" Beantwoord="Laad" />
+    @foreach (var (titel, groep) in Groepen)
+    {
+        <Groep Titel="@titel">
+            @foreach (var g in groep)
+            {
+                <a class="regel gesprekregel @(g.Ongelezen ? "ongelezen" : null)" href="berichten/@g.Id">
+                    <Avatar Initialen="@g.BehandelaarInitialen" />
+                    <span class="regel-tekst">
+                        <span class="regel-titel">@g.Onderwerp</span>
+                        <span class="regel-onder">@Voorproef(g)</span>
+                    </span>
+                    <span class="regel-rechts">
+                        <span class="gesprek-tijd">@(g.Laatste is { } l ? Opmaak.MomentKort(l.Moment, Nu) : "")</span>
+                        @if (g.Ongelezen)
+                        {
+                            <span class="nieuw-stip"><span class="visueel-verborgen">nieuw</span></span>
+                        }
+                        else if (g.Stand == Gespreksstand.WachtOpKlant)
+                        {
+                            <span class="regel-rechts-onder let-op">jouw beurt</span>
+                        }
+                    </span>
+                </a>
+            }
+        </Groep>
+    }
+}
+
+@code {
+    private IReadOnlyList<Gesprek>? gesprekken;
+    private IReadOnlyList<Vraag>? vragen;
+
+    private IEnumerable<(string Titel, List<Gesprek> Groep)> Groepen
+    {
+        get
+        {
+            var lopend = gesprekken!.Where(g => g.Stand != Gespreksstand.Afgerond).ToList();
+            var afgerond = gesprekken!.Where(g => g.Stand == Gespreksstand.Afgerond).ToList();
+            if (lopend.Count > 0)
+            {
+                yield return ("Lopend", lopend);
+            }
+
+            if (afgerond.Count > 0)
+            {
+                yield return ("Afgerond", afgerond);
+            }
+        }
+    }
+
+    protected override async Task Laad()
+    {
+        gesprekken = await Gegevens.Gesprekken(Administratie);
+        vragen = [.. (await Gegevens.Vragen(Administratie)).Where(v => !v.Automatisch)];
+    }
+
+    private static string Voorproef(Gesprek gesprek) =>
+        gesprek.Laatste is { } l ? (l.VanKlant ? "Jij: " : "") + l.Tekst : "";
+}

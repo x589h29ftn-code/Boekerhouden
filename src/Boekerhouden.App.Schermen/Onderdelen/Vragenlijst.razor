@@ -1,0 +1,49 @@
+@inject IAppGegevens Gegevens
+@inject AppStand Stand
+@* Vraagkaarten onder een kopje; een antwoord met één tik (privé, zakelijk) laat de kaart eerst wegklappen en geeft het
+   dan door. Gebruikt in Berichten (vragen van het kantoor) en bij Ingestuurd (even nakijken). *@
+@if (Vragen.Count > 0)
+{
+    <section class="groep">
+        <div class="groep-kop"><h2>@Titel</h2></div>
+        @foreach (var v in Vragen)
+        {
+            <div class="klapper @(weg.Contains(v.Id) ? "dicht" : null)" @key="v.Id">
+                <div class="klapper-binnen">
+                    <Vraagkaart Vraag="v" Nu="Stand.Nu" OnAntwoord="Snel" />
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private readonly HashSet<Guid> weg = [];
+
+    [Parameter, EditorRequired]
+    public string Titel { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Vraag> Vragen { get; set; } = [];
+
+    /// <summary>Na een antwoord: de pagina haalt opnieuw op.</summary>
+    [Parameter]
+    public EventCallback Beantwoord { get; set; }
+
+    private async Task Snel((Vraag Vraag, Antwoord Antwoord) keuze)
+    {
+        weg.Add(keuze.Vraag.Id);
+        StateHasChanged();
+        await Task.Delay(Beweging.Wegklappen);
+        await Gegevens.Beantwoord(Stand.Huidige!.Id, keuze.Vraag.Id, keuze.Antwoord);
+        await Beantwoord.InvokeAsync();
+        weg.Remove(keuze.Vraag.Id);
+        await Stand.Tel();
+        Stand.Meld(keuze.Antwoord.Soort switch
+        {
+            Antwoordsoort.Prive => "Doorgegeven: privé",
+            Antwoordsoort.Zakelijk => "Doorgegeven: zakelijk",
+            _ => "Antwoord verstuurd",
+        });
+    }
+}

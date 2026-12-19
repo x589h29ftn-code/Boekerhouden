@@ -1,0 +1,60 @@
+@page "/meer"
+@inherits Scherm
+@* Wie er ingelogd is, de overzichten die niet in een tabblad passen, het account en hulp. *@
+
+<PageTitle>Meer · Sifer</PageTitle>
+
+<Paginakop Titel="Meer" />
+
+@if (Stand.Profiel is { } p)
+{
+    <div class="profiel">
+        <Avatar Initialen="@p.Initialen" Klasse="avatar-groot" />
+        <div class="profiel-tekst">
+            <div class="profiel-naam">@p.Naam</div>
+            <div class="profiel-onder">@p.Email</div>
+            <div class="profiel-onder">Klant van @p.Kantoor</div>
+        </div>
+    </div>
+}
+
+<Groep Titel="@Stand.Huidige?.Naam">
+    @if (Rechten.MagCijfers(Rol))
+    {
+        <Regel Icoon="file-text" Titel="Verkoopfacturen" Href="verkoopfacturen" />
+        <Regel Icoon="scales" Titel="Openstaand" Href="openstaand?van=meer" />
+    }
+    @if (Stand.Huidige is { } a && !Tabbladen.Voor(a).Contains(Tabbladen.Ingestuurd))
+    {
+        <Regel Icoon="tray" Titel="Ingestuurd" Href="ingestuurd" />
+    }
+</Groep>
+
+<Groep Titel="Account">
+    <Regel Icoon="device-mobile" Titel="Mijn apparaten" Href="apparaten" />
+    <Regel Icoon="shield-check" Titel="Wachtwoord en tweestap" OnClick="@(() => Stand.Meld("Opent de beveiligde pagina van Sifer in de browser"))" Pijl="false">
+        <Rechts><Icoon Naam="arrow-square-out" Klasse="regel-pijl" /></Rechts>
+    </Regel>
+</Groep>
+
+<Groep Titel="Hulp">
+    <Regel Icoon="question" Titel="Hulp bij Sifer" OnClick="@(() => Stand.Meld("Opent de hulp in de browser"))" Pijl="false">
+        <Rechts><Icoon Naam="arrow-square-out" Klasse="regel-pijl" /></Rechts>
+    </Regel>
+    <Regel Icoon="phone" Titel="@($"Bel {Stand.Profiel?.Kantoor}")" OnClick="@(() => Stand.Meld("Belt je boekhouder"))" Pijl="false" />
+</Groep>
+
+<button type="button" class="knop knop-breed knop-warm" @onclick="() => uitloggen = true"><Icoon Naam="log-out" /><span>Uitloggen</span></button>
+<p class="versie">Sifer · voorbeeld met verzonnen gegevens</p>
+
+<Blad @bind-Open="uitloggen" Titel="Uitloggen op deze telefoon?">
+    <p class="blad-tekst">De sleutel en alles van Sifer op deze telefoon worden gewist. Daarna log je opnieuw in met tweestap.</p>
+    <div class="blad-knoppen">
+        <a class="knop knop-breed knop-warm-vol" href="welkom">Uitloggen</a>
+        <button type="button" class="knop knop-breed" @onclick="() => uitloggen = false">Annuleren</button>
+    </div>
+</Blad>
+
+@code {
+    private bool uitloggen;
+}

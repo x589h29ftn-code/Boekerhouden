@@ -1,0 +1,12 @@
+@* Waar de klant is bij het activeren: drie streepjes, de huidige in de accentkleur. *@
+<div class="stappen" role="img" aria-label="@($"Stap {Nu} van 3")">
+    @for (var i = 1; i <= 3; i++)
+    {
+        <span class="@(i < Nu ? "aan" : i == Nu ? "aan nu" : null)"></span>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Nu { get; set; } = 1;
+}

@@ -1,0 +1,36 @@
+@page "/koppelen"
+@layout StartKader
+@* Stap 3 van 3: de sleutel in de chip van de telefoon, te gebruiken met Face ID, vingerafdruk of toestelcode
+   (mobiele-app.md §5). Daarna is het toestel gekoppeld. *@
+
+<PageTitle>Toestel koppelen · Sifer</PageTitle>
+
+@if (!klaar)
+{
+    <Navbalk Terug="activeren/beveiligen" TerugTekst="Terug" />
+    <div class="start-scherm">
+        <Stappen Nu="3" />
+        <span class="start-beeld"><Icoon Naam="scan-smiley" /></span>
+        <h1 class="start-titel">Sifer openen met Face ID</h1>
+        <p class="start-tekst">Je gezicht blijft op je telefoon. Sifer krijgt alleen een sleutel.</p>
+        <div class="start-onder">
+            <button type="button" class="knop knop-hoofd knop-breed" @onclick="() => klaar = true">Face ID gebruiken</button>
+            <button type="button" class="knop knop-tekst knop-breed" @onclick="() => klaar = true"><Icoon Naam="password" /><span>Toestelcode gebruiken</span></button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="start-scherm start-klaar">
+        <span class="start-beeld klaar"><Icoon Naam="check" /></span>
+        <h1 class="start-titel">Je toestel is gekoppeld</h1>
+        <p class="start-tekst">iPhone van Jan</p>
+        <div class="start-onder">
+            <a class="knop knop-hoofd knop-breed" href="overzicht">Naar je administratie</a>
+        </div>
+    </div>
+}
+
+@code {
+    private bool klaar;
+}

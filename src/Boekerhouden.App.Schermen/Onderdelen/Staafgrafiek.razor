@@ -1,0 +1,43 @@
+@* De omzet per maand van dit jaar (accentkleur) naast vorig jaar (licht), als SVG zonder script. De lopende maand is
+   nog niet af en staat lichter. De staven groeien bij het openen één voor één omhoog (klasse m1..m12, app.css). *@
+<figure class="staven" aria-label="@Label">
+    <svg viewBox="0 0 336 100" role="img">
+        <line x1="0" y1="99.5" x2="336" y2="99.5" class="staven-as" />
+        @for (var i = 0; i < Maanden.Count && i < 12; i++)
+        {
+            var m = Maanden[i];
+            var x = i * 28;
+            var hv = Hoogte(m.VorigJaar);
+            <rect x="@(x + 6)" y="@Svg.Getal(99 - hv)" width="7" height="@Svg.Getal(hv)" rx="1.5" class="staaf-vorig m@(m.Maand)" />
+            @if (m.Maand <= TotMaand)
+            {
+                var hd = Hoogte(m.Omzet);
+                <rect x="@(x + 14)" y="@Svg.Getal(99 - hd)" width="7" height="@Svg.Getal(hd)" rx="1.5" class="@(m.Maand == TotMaand ? "staaf-lopend" : "staaf-dit") m@(m.Maand)" />
+            }
+        }
+    </svg>
+    <figcaption class="maandletters" aria-hidden="true">
+        @foreach (var letter in "JFMAMJJASOND")
+        {
+            <span>@letter</span>
+        }
+    </figcaption>
+</figure>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Maandomzet> Maanden { get; set; } = [];
+
+    /// <summary>De lopende maand (1–12); latere maanden hebben nog geen staaf.</summary>
+    [Parameter]
+    public int TotMaand { get; set; } = 12;
+
+    [Parameter]
+    public string Label { get; set; } = "Omzet per maand";
+
+    private double Hoogte(decimal bedrag)
+    {
+        var max = Maanden.Count == 0 ? 0 : Maanden.Max(m => Math.Max(m.Omzet, m.VorigJaar));
+        return max <= 0 || bedrag <= 0 ? 0 : (double)(bedrag / max) * 92;
+    }
+}

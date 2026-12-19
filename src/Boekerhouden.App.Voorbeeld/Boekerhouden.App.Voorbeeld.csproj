@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- De schermen van de app voor ondernemers in de browser, met verzonnen gegevens (Voorbeeldgegevens) en een vaste
+       klok: om het ontwerp te bekijken, te testen en schermafbeeldingen te maken. Geen echte gegevens, geen database.
+       Het ontwerpbord met alle schermen in telefoonkaders: http://localhost:5100/ontwerp.html -->
+  <ItemGroup>
+    <ProjectReference Include="..\Boekerhouden.App.Schermen\Boekerhouden.App.Schermen.csproj" />
+  </ItemGroup>
+
+</Project>

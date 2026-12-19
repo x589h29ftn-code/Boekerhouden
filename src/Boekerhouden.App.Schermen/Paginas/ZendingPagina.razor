@@ -1,0 +1,116 @@
+@page "/ingestuurd/{Id:guid}"
+@inherits Scherm
+@implements IAsyncDisposable
+@* Eén ingestuurde bon of factuur: het document, hoe ver hij is, en wat Sifer erin herkende. *@
+
+<PageTitle>@(zending is null ? "Ingestuurd" : Zendingweergave.Titel(zending)) · Sifer</PageTitle>
+
+<Navbalk Terug="ingestuurd" TerugTekst="Ingestuurd" />
+
+@if (geladen && zending is null)
+{
+    <LegeStaat Icoon="tray" Tekst="Deze zending bestaat niet (meer)" />
+}
+else if (zending is { } z)
+{
+    <div class="document-kop">
+        <Documentbeeld Bon="Zendingweergave.IsBon(z)" Paginas="z.Paginas" Klasse="groot" />
+        <div class="document-wat">
+            <h1>@Zendingweergave.Titel(z)</h1>
+            @if (z.Bedrag is { } bedrag)
+            {
+                <div class="cijfer cijfer-mid">@Opmaak.Euro(bedrag)</div>
+            }
+            @{ var (soort, tekst) = Zendingweergave.Stand(z); }
+            <Stip @key="z.Stand" Soort="soort">@tekst</Stip>
+        </div>
+    </div>
+
+    @if (z.Melding is { } melding)
+    {
+        <div class="aandacht aandacht-vast">
+            <span class="aandacht-stip" aria-hidden="true"></span>
+            <span class="aandacht-tekst">@melding</span>
+        </div>
+    }
+
+    <Groep Titel="Verloop">
+        <ol class="verloop">
+            @foreach (var stap in Stappen(z))
+            {
+                <li class="@stap.Klasse" @key="(stap.Stand, stap.Klasse)">
+                    <span class="verloop-punt" aria-hidden="true"></span>
+                    <span class="verloop-naam">@Zendingweergave.Standnaam(stap.Stand)</span>
+                    <span class="verloop-tijd">@(stap.Moment is { } m ? Opmaak.Moment(m, Nu) : "")</span>
+                </li>
+            }
+        </ol>
+    </Groep>
+
+    <Groep Titel="Gegevens">
+        @if (z.Datum is { } datum)
+        {
+            <Regel Titel="Datum" Pijl="false"><Rechts>@Opmaak.Datum(datum)</Rechts></Regel>
+        }
+        @if (z.Bedrag is { } totaal)
+        {
+            <Regel Titel="Bedrag" Pijl="false"><Rechts><span class="cijfer">@Opmaak.Euro(totaal)</span></Rechts></Regel>
+        }
+        @foreach (var btw in z.Btw)
+        {
+            <Regel Titel="@($"Btw {Opmaak.Procent(btw.Tarief)}")" Pijl="false"><Rechts><span class="cijfer">@Opmaak.Euro(btw.Btw)</span></Rechts></Regel>
+        }
+        <Regel Titel="Soort" Pijl="false"><Rechts>@Zendingweergave.Soort(z.Geboekt ?? z.Gekozen)</Rechts></Regel>
+        @if (z.Bij is { } bij)
+        {
+            <Regel Titel="Bij betaling" Pijl="false"><Rechts>@bij</Rechts></Regel>
+        }
+        @if (z.Opmerking is { } opmerking)
+        {
+            <Regel Titel="Opmerking" Onder="@opmerking" Pijl="false" />
+        }
+        <Regel Titel="Pagina's" Pijl="false"><Rechts>@z.Paginas</Rechts></Regel>
+    </Groep>
+
+    <a class="knop knop-breed" href="@($"berichten/nieuw?zending={z.Id}")"><Icoon Naam="chat-circle-text" /><span>Vraag stellen over deze @(Zendingweergave.IsBon(z) ? "bon" : "factuur")</span></a>
+}
+
+@code {
+    private static readonly Zendingstand[] Volgorde = [Zendingstand.Versturen, Zendingstand.Ontvangen, Zendingstand.Herkend, Zendingstand.Geboekt];
+
+    private Zending? zending;
+    private bool geladen;
+    private readonly Bijwerker bijwerker = new();
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    protected override async Task Laad()
+    {
+        zending = (await Gegevens.Zendingen(Administratie)).FirstOrDefault(z => z.Id == Id);
+        geladen = true;
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        firstRender ? bijwerker.Start(this, async () =>
+        {
+            await Laad();
+            return zending is { } z && (Zendingweergave.Onderweg(z) || (z.Stand == Zendingstand.Herkend && z.Verstuurd >= Nu));
+        }) : Task.CompletedTask;
+
+    private static IEnumerable<(Zendingstand Stand, DateTimeOffset? Moment, string Klasse)> Stappen(Zending z)
+    {
+        foreach (var stand in Volgorde)
+        {
+            var moment = z.Verloop.FirstOrDefault(m => m.Stand == stand)?.Moment;
+            yield return (stand, moment, moment is null ? "nog" : "gedaan");
+        }
+
+        if (z.Verloop.FirstOrDefault(m => m.Stand == Zendingstand.Vraag) is { } vraag)
+        {
+            yield return (Zendingstand.Vraag, vraag.Moment, "vraag");
+        }
+    }
+
+    public ValueTask DisposeAsync() => bijwerker.DisposeAsync();
+}

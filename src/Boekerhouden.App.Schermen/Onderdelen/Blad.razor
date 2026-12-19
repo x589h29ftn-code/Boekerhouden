@@ -1,0 +1,53 @@
+@* Een blad dat van onderen omhoog komt (bottom sheet), voor een keuze of een bevestiging. Tik ernaast om te sluiten. Bij
+   sluiten zakt het eerst weg en vervaagt de achtergrond; pas daarna is het weg. *@
+@if (zichtbaar)
+{
+    <div class="blad-achter @(sluitend ? "weg" : null)" @onclick="Sluit"></div>
+    <div class="blad @(sluitend ? "weg" : null)" role="dialog" aria-modal="true" aria-label="@Titel">
+        <div class="blad-greep" aria-hidden="true"></div>
+        @if (Titel is not null)
+        {
+            <h2 class="blad-titel">@Titel</h2>
+        }
+        @ChildContent
+    </div>
+}
+
+@code {
+    private bool zichtbaar;
+    private bool sluitend;
+
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OpenChanged { get; set; }
+
+    [Parameter]
+    public string? Titel { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open)
+        {
+            zichtbaar = true;
+            sluitend = false;
+        }
+        else if (zichtbaar && !sluitend)
+        {
+            sluitend = true;
+            StateHasChanged();
+            await Task.Delay(Beweging.BladWeg);
+            if (!Open)
+            {
+                zichtbaar = false;
+                sluitend = false;
+            }
+        }
+    }
+
+    private Task Sluit() => OpenChanged.InvokeAsync(false);
+}

@@ -1,0 +1,7 @@
+@* De schermen van de app. De app (MAUI) en de voorbeeldhost tonen dit component; de kaders staan per pagina. *@
+<Router AppAssembly="typeof(Routes).Assembly" NotFoundPage="typeof(Paginas.NietGevonden)">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(AppKader)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

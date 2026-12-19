@@ -1,0 +1,85 @@
+@page "/openstaand"
+@inherits Scherm
+@* Wat er nog binnen moet komen (debiteuren) en wat er nog betaald moet worden (crediteuren), vervallen bovenaan. *@
+
+<PageTitle>Openstaand · Sifer</PageTitle>
+
+<Navbalk Terug="@(Van == "meer" ? "meer" : "overzicht")" TerugTekst="@(Van == "meer" ? "Meer" : "Overzicht")" />
+<Paginakop Titel="Openstaand" />
+
+<Segment T="bool" Naam="Te ontvangen of te betalen" Klasse="segment-boven" Opties="Kanten" Waarde="betalen" WaardeChanged="Wissel" />
+
+@if (openstaand is null)
+{
+    <Laadschets />
+}
+else
+{
+    var posten = betalen ? openstaand.TeBetalen : openstaand.TeOntvangen;
+    var vervallen = posten.Count(p => p.Vervaldatum < Vandaag);
+    <div class="totaalkaart">
+        <span class="kaart-label">@(betalen ? "Totaal te betalen" : "Totaal te ontvangen")</span>
+        <span class="cijfer cijfer-groot">@Opmaak.EuroHeel(posten.Sum(p => p.Open))</span>
+        <span class="@(vervallen > 0 ? "let-op" : "kaart-zacht")">@(posten.Count == 1 ? "1 factuur" : $"{posten.Count} facturen")@(vervallen > 0 ? $", {vervallen} vervallen" : "")</span>
+    </div>
+    @if (posten.Count == 0)
+    {
+        <LegeStaat Icoon="checks" Tekst="Niets open" />
+    }
+    else
+    {
+        <div class="lijst">
+            @foreach (var p in posten)
+            {
+                var over = Vandaag.DayNumber - p.Vervaldatum.DayNumber;
+                <Regel Href="@(betalen ? null : $"verkoopfacturen/{p.Factuurnummer}")" Titel="@p.Relatie" Onder="@($"{p.Factuurnummer} · {Opmaak.Kort(p.Datum, Vandaag)}")">
+                    <Rechts>
+                        <span class="cijfer">@Opmaak.Euro(p.Open)</span>
+                        @if (over > 0)
+                        {
+                            <Stip Soort="Stipsoort.LetOp">@Opmaak.AantalDagen(over) over tijd</Stip>
+                        }
+                        else
+                        {
+                            <Stip Soort="Stipsoort.Open">@(over == 0 ? "vervalt vandaag" : $"vervalt {Opmaak.Kort(p.Vervaldatum, Vandaag)}")</Stip>
+                        }
+                    </Rechts>
+                </Regel>
+            }
+        </div>
+    }
+}
+
+@code {
+    private static readonly IReadOnlyList<(bool, string)> Kanten = [(false, "Te ontvangen"), (true, "Te betalen")];
+
+    private Openstaand? openstaand;
+    private bool betalen;
+
+    [SupplyParameterFromQuery(Name = "soort")]
+    public string? Soort { get; set; }
+
+    /// <summary>"meer" als de klant hier vanuit Meer kwam (dan gaat terug daarheen, en licht Meer op).</summary>
+    [SupplyParameterFromQuery(Name = "van")]
+    public string? Van { get; set; }
+
+    protected override void OnParametersSet() => betalen = Soort == "betalen";
+
+    protected override async Task Laad()
+    {
+        if (!Rechten.MagCijfers(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return;
+        }
+
+        openstaand = await Gegevens.Openstaand(Administratie);
+    }
+
+    private void Wissel(bool waarde)
+    {
+        betalen = waarde;
+        var van = Van == "meer" ? "van=meer" : null;
+        Navigatie.NavigateTo("openstaand" + (waarde ? "?soort=betalen" + (van is null ? "" : "&" + van) : van is null ? "" : "?" + van), replace: true);
+    }
+}

@@ -1,0 +1,38 @@
+@* Een ingestuurde bon of factuur in een lijst: miniatuur, wat Sifer herkende en de stand. Zolang hij verstuurd wordt,
+   een dun balkje onderaan. *@
+<a class="regel zendingregel" href="ingestuurd/@Zending.Id">
+    <Documentbeeld Bon="Zendingweergave.IsBon(Zending)" Paginas="Zending.Paginas" Klasse="klein" />
+    <span class="regel-tekst">
+        <span class="regel-titel">@Zendingweergave.Titel(Zending)</span>
+        <span class="regel-onder">
+            @if (Zending.Bedrag is { } bedrag)
+            {
+                @($"{Opmaak.Euro(bedrag)} · {Zendingweergave.Soort(Zending.Geboekt ?? Zending.Gekozen).ToLowerInvariant()}")
+            }
+            else if (Zending.Melding is { } melding)
+            {
+                @melding
+            }
+            else
+            {
+                @($"{(Zending.Paginas == 1 ? "1 pagina" : $"{Zending.Paginas} pagina's")} · {Opmaak.Moment(Zending.Verstuurd, Nu)}")
+            }
+        </span>
+    </span>
+    <span class="regel-rechts">
+        @{ var (soort, tekst) = Zendingweergave.Stand(Zending); }
+        <Stip @key="Zending.Stand" Soort="soort">@tekst</Stip>
+    </span>
+    @if (Zending.Stand == Zendingstand.Versturen)
+    {
+        <span class="voortgang" role="progressbar" aria-valuenow="@Zending.Voortgang" aria-valuemin="0" aria-valuemax="100"><span class="voortgang-@(Zending.Voortgang / 10)"></span></span>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Zending Zending { get; set; } = default!;
+
+    [Parameter]
+    public DateTimeOffset Nu { get; set; }
+}

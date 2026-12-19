@@ -1,0 +1,141 @@
+@page "/"
+@page "/overzicht"
+@inherits Scherm
+@* De cijfers van vandaag (mobiele-app.md §9): wat er te doen is, bank en kas met de liquiditeit, wat er nog binnen moet
+   komen en betaald moet worden, de btw van de lopende periode en het resultaat tegen vorig jaar. *@
+
+<PageTitle>Overzicht · Sifer</PageTitle>
+
+<Paginakop Titel="Overzicht">
+    <Boven>
+        <Administratiekeuze />
+        <a class="profiel-link" href="meer" aria-label="Meer"><Avatar Initialen="@(Stand.Profiel?.Initialen ?? "")" /></a>
+    </Boven>
+    <Onder>
+        @if (overzicht is not null)
+        {
+            <span>Bank bijgewerkt t/m @Opmaak.Kort(overzicht.BankBijgewerktTot, Vandaag)</span>
+        }
+    </Onder>
+</Paginakop>
+
+@if (overzicht is not { } o)
+{
+    <Laadschets />
+}
+else
+{
+    @if (Aandacht.Any())
+    {
+        <div class="aandachtlijst">
+            @foreach (var (tekst, adres) in Aandacht)
+            {
+                <a class="aandacht" href="@adres">
+                    <span class="aandacht-stip" aria-hidden="true"></span>
+                    <span class="aandacht-tekst">@tekst</span>
+                    <Icoon Naam="caret-right" Klasse="regel-pijl" />
+                </a>
+            }
+        </div>
+    }
+
+    <section class="held" aria-label="Bank en kas">
+        <div class="held-label">Bank en kas</div>
+        <div class="held-bedrag cijfer" data-telop="@Telop(o.Bank)">@Opmaak.EuroHeel(o.Bank)</div>
+        <Lijnje Waarden="o.Liquiditeit" Klasse="held-lijn" Label="Liquiditeit aan het eind van elke maand, de laatste twaalf maanden" />
+        <div class="held-as" aria-hidden="true"><span>@Opmaak.Maand(EersteMaand)</span><span>@Opmaak.Maand(Vandaag.Month)</span></div>
+        <ul class="held-rekeningen">
+            @foreach (var r in o.Rekeningen)
+            {
+                <li><span>@r.Naam</span><span class="cijfer">@Opmaak.EuroHeel(r.Saldo)</span></li>
+            }
+        </ul>
+    </section>
+
+    <div class="tegels">
+        <a class="tegel" href="openstaand">
+            <span class="tegel-label"><Icoon Naam="arrow-down-left" />Te ontvangen</span>
+            <span class="tegel-bedrag cijfer">@Opmaak.EuroHeel(o.TeOntvangen)</span>
+            <span class="tegel-onder @(o.TeOntvangenVervallen > 0 ? "let-op" : null)">@Vervallen(o.TeOntvangenVervallen)</span>
+        </a>
+        <a class="tegel" href="openstaand?soort=betalen">
+            <span class="tegel-label"><Icoon Naam="arrow-up-right" />Te betalen</span>
+            <span class="tegel-bedrag cijfer">@Opmaak.EuroHeel(o.TeBetalen)</span>
+            <span class="tegel-onder @(o.TeBetalenVervallen > 0 ? "let-op" : null)">@Vervallen(o.TeBetalenVervallen)</span>
+        </a>
+    </div>
+
+    <section class="kaart" aria-label="Btw">
+        <div class="kaart-label">Btw, @o.BtwPeriode tot nu</div>
+        <div class="kaart-rij">
+            <span class="cijfer cijfer-mid">@(o.BtwTeBetalen == 0 ? "Niets" : Opmaak.EuroHeel(Math.Abs(o.BtwTeBetalen)))</span>
+            <span class="kaart-zacht">@(o.BtwTeBetalen >= 0 ? "te betalen" : "terug")</span>
+        </div>
+        <div class="kaart-voet"><Icoon Naam="clock" />Aangifte uiterlijk @Opmaak.Datum(o.BtwAangifteUiterlijk)</div>
+    </section>
+
+    <section class="kaart" aria-label="Resultaat">
+        <div class="kaart-label">Resultaat @Vandaag.Year tot vandaag</div>
+        <div class="kaart-rij">
+            <span class="cijfer cijfer-groot" data-telop="@Telop(o.Resultaat)">@Opmaak.EuroHeel(o.Resultaat)</span>
+            @if (Opmaak.Verschil(o.Resultaat, o.ResultaatVorigJaar) is { } verschil)
+            {
+                <span class="kaart-zacht">@verschil op vorig jaar</span>
+            }
+        </div>
+        <Staafgrafiek Maanden="o.Maanden" TotMaand="Vandaag.Month" Label="Omzet per maand, dit jaar en vorig jaar" />
+        <div class="legenda" aria-hidden="true">
+            <span class="legenda-dit">Omzet @Vandaag.Year</span>
+            <span class="legenda-vorig">@(Vandaag.Year - 1)</span>
+        </div>
+        @{ var afgerond = Opmaak.HeleEuros(o.Omzet, -o.Kosten); }
+        <dl class="cijferrij">
+            <div><dt>Omzet</dt><dd class="cijfer">@Opmaak.EuroHeel(afgerond[0])</dd></div>
+            <div><dt>Kosten</dt><dd class="cijfer">@Opmaak.EuroHeel(-afgerond[1])</dd></div>
+        </dl>
+    </section>
+}
+
+@code {
+    private Overzicht? overzicht;
+
+    private int EersteMaand => (Vandaag.Month % 12) + 1;
+
+    /// <summary>Wat er van de klant gevraagd wordt, elk met de plek waar hij het doet.</summary>
+    private IEnumerable<(string Tekst, string Adres)> Aandacht
+    {
+        get
+        {
+            if (Stand.Ontbrekend > 0 && Stand.Huidige is { } a && Rechten.MagBankAanvullen(a))
+            {
+                yield return (Stand.Ontbrekend == 1 ? "1 betaling zonder bon" : $"{Stand.Ontbrekend} betalingen zonder bon", "bank?filter=zonder-bon");
+            }
+
+            if (Stand.OpenVragen > 0)
+            {
+                yield return (Stand.OpenVragen == 1 ? "1 vraag van je boekhouder" : $"{Stand.OpenVragen} vragen van je boekhouder", "berichten");
+            }
+
+            if (Stand.Nakijken > 0 && Rechten.MagScannen(Rol))
+            {
+                yield return (Stand.Nakijken == 1 ? "1 bon even nakijken" : $"{Stand.Nakijken} bonnen even nakijken", "ingestuurd");
+            }
+        }
+    }
+
+    protected override async Task Laad()
+    {
+        if (!Rechten.MagCijfers(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return;
+        }
+
+        overzicht = await Gegevens.Overzicht(Administratie);
+    }
+
+    /// <summary>Het bedrag in hele euro's voor beweging.js, dat het bij het openen laat optellen.</summary>
+    private static string Telop(decimal bedrag) => Domain.Afronding.OpHeleEuro(bedrag).ToString(CultureInfo.InvariantCulture);
+
+    private static string Vervallen(int aantal) => aantal == 0 ? "niets vervallen" : $"{aantal} vervallen";
+}

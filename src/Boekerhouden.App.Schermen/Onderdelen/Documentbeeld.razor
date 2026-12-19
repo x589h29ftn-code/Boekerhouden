@@ -1,0 +1,20 @@
+@* Een miniatuur van een document: een bon of een A4. In het voorbeeld een verzonnen tekening; de app toont straks de
+   echte miniatuur van de server. *@
+<span class="documentbeeld @(Bon ? "is-bon" : "is-a4") @Klasse" aria-hidden="true">
+    <img src="@(Bon ? "_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" : "_content/Boekerhouden.App.Schermen/voorbeeld/factuur.svg")" alt="" />
+    @if (Paginas > 1)
+    {
+        <span class="documentbeeld-aantal">@Paginas</span>
+    }
+</span>
+
+@code {
+    [Parameter]
+    public bool Bon { get; set; } = true;
+
+    [Parameter]
+    public int Paginas { get; set; } = 1;
+
+    [Parameter]
+    public string? Klasse { get; set; }
+}

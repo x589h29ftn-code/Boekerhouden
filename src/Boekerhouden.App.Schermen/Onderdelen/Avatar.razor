@@ -1,0 +1,10 @@
+@* De letters van een persoon in een rondje (de behandelaar bij het kantoor, de klant zelf). *@
+<span class="avatar @Klasse" aria-hidden="true">@Initialen</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Initialen { get; set; } = "";
+
+    [Parameter]
+    public string? Klasse { get; set; }
+}

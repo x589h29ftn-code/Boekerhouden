@@ -1,0 +1,56 @@
+@implements IDisposable
+@inject AppStand Stand
+@* De korte bevestiging onderaan ("Verstuurd"): schuift omhoog, en na een paar seconden weer weg. Eventueel met een knop,
+   zoals "Ongedaan maken" na privé. *@
+<div class="meldingslaag" role="status" aria-live="polite">
+    @if (tekst is not null)
+    {
+        <div class="melding @(weg ? "weg" : null)" @key="tekst">
+            <Icoon Naam="circle-check" />
+            <span class="melding-tekst">@tekst</span>
+            @if (actie is { } a)
+            {
+                <button type="button" class="melding-actie" @onclick="Stand.VoerMeldingsactieUit">@a.Label</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string? tekst;
+    private Meldingsactie? actie;
+    private bool weg;
+
+    protected override void OnInitialized()
+    {
+        tekst = Stand.Melding;
+        actie = Stand.Meldingsactie;
+        Stand.Gewijzigd += Gewijzigd;
+    }
+
+    private void Gewijzigd() => _ = InvokeAsync(async () =>
+    {
+        if (Stand.Melding is { } nieuw)
+        {
+            tekst = nieuw;
+            actie = Stand.Meldingsactie;
+            weg = false;
+            StateHasChanged();
+        }
+        else if (tekst is not null && !weg)
+        {
+            weg = true;
+            StateHasChanged();
+            await Task.Delay(Beweging.MeldingWeg);
+            if (Stand.Melding is null)
+            {
+                tekst = null;
+                actie = null;
+                weg = false;
+                StateHasChanged();
+            }
+        }
+    });
+
+    public void Dispose() => Stand.Gewijzigd -= Gewijzigd;
+}

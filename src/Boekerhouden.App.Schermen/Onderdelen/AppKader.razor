@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@inject AppStand Stand
+@inject NavigationManager Navigatie
+@* Het kader van de hoofdschermen: de pagina en de tabbalk onderaan, met de korte melding erboven. *@
+<div class="app met-tabs">
+    <main class="pagina">
+        @if (geladen)
+        {
+            @Body
+        }
+        else
+        {
+            <Laadschets />
+        }
+    </main>
+    @if (geladen)
+    {
+        <Tabbalk />
+    }
+    <Meldingslaag />
+</div>
+
+@code {
+    private bool geladen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Stand.Laad(Kaderhulp.Voorkeur(Navigatie));
+        geladen = true;
+    }
+}

@@ -1,0 +1,103 @@
+@page "/vraag/{Id:guid}"
+@inherits Scherm
+@* Eén vraag van het kantoor, of iets wat Sifer bij een zending zag; met de manieren om te antwoorden. *@
+
+<PageTitle>@(vraag?.Titel ?? "Vraag") · Sifer</PageTitle>
+
+<Navbalk Terug="@Terug" TerugTekst="@(vraag?.Automatisch == true ? "Ingestuurd" : "Berichten")" />
+
+@if (geladen && vraag is null)
+{
+    <LegeStaat Icoon="checks" Tekst="Dit is al afgehandeld">
+        <a class="knop" href="berichten">Naar Berichten</a>
+    </LegeStaat>
+}
+else if (vraag is { } v)
+{
+    <Paginakop Titel="@v.Titel" />
+
+    @if (v.Over is { } over)
+    {
+        <div class="koppeling">
+            <Icoon Naam="@(over.Soort == "Betaling" ? "bank" : "receipt")" />
+            <span class="koppeling-tekst"><span class="koppeling-soort">@over.Soort</span><span>@over.Omschrijving</span></span>
+            @if (over.Bedrag is { } bedrag)
+            {
+                <span class="cijfer">@Opmaak.Euro(bedrag)</span>
+            }
+        </div>
+    }
+
+    <div class="bericht-kantoor">
+        <Avatar Initialen="@v.VanInitialen" Klasse="@(v.Automatisch ? "avatar-sifer" : null)" />
+        <div>
+            <div class="bericht-wie">@v.Van <span>· @Opmaak.Moment(v.Gesteld, Nu)</span></div>
+            <div class="bel bel-kantoor">@v.Tekst</div>
+        </div>
+    </div>
+
+    <Groep Titel="Je antwoord">
+        @switch (v.Soort)
+        {
+            case Vraagsoort.Zakelijk:
+                <Regel Icoon="buildings" Titel="Zakelijk" OnClick="@(() => Antwoord(new Antwoord(Antwoordsoort.Zakelijk), "Doorgegeven: zakelijk"))" />
+                <Regel Icoon="user" Titel="Privé" OnClick="@(() => Antwoord(new Antwoord(Antwoordsoort.Prive), "Doorgegeven: privé"))" />
+                break;
+            case Vraagsoort.Onleesbaar or Vraagsoort.Dubbel:
+                <Regel Icoon="camera" Titel="Opnieuw fotograferen" Href="@($"scannen?vraag={v.Id}")" />
+                break;
+            default:
+                <Regel Icoon="camera" Titel="Foto maken" Href="@($"scannen?vraag={v.Id}")" />
+                <Regel Icoon="files" Titel="Uit bestanden" OnClick="UitBestanden" />
+                break;
+        }
+        <Regel Icoon="note-pencil" Titel="@(v.Soort == Vraagsoort.Vrij ? "Antwoord typen" : "Iets anders")" OnClick="() => anders = !anders" Pijl="false" Klasse="@(anders ? "open" : null)">
+            <Rechts><Icoon Naam="caret-down" Klasse="regel-pijl draaier" /></Rechts>
+        </Regel>
+    </Groep>
+
+    <div class="klapper @(anders ? null : "dicht zacht")">
+        <div class="klapper-binnen">
+            <div class="antwoordvak">
+                <textarea class="veld" rows="3" placeholder="Je antwoord" aria-label="Je antwoord" @bind="tekst" @bind:event="oninput"></textarea>
+                <button type="button" class="knop knop-hoofd knop-breed" disabled="@string.IsNullOrWhiteSpace(tekst)" @onclick="Anders"><Icoon Naam="paper-plane-tilt" /><span>Versturen</span></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private Vraag? vraag;
+    private bool geladen;
+    private bool anders;
+    private string tekst = "";
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private string Terug => vraag?.Automatisch == true ? "ingestuurd" : "berichten";
+
+    protected override async Task Laad()
+    {
+        vraag = (await Gegevens.Vragen(Administratie)).FirstOrDefault(v => v.Id == Id);
+        geladen = true;
+    }
+
+    private Task UitBestanden() => Antwoord(new Antwoord(Antwoordsoort.Bon, null, 1), "Verstuurd, dank je");
+
+    private Task Anders() => Antwoord(new Antwoord(Antwoordsoort.Anders, tekst), "Antwoord verstuurd");
+
+    private async Task Antwoord(Antwoord antwoord, string melding)
+    {
+        if (vraag is null)
+        {
+            return;
+        }
+
+        var terug = Terug;
+        await Gegevens.Beantwoord(Administratie, vraag.Id, antwoord);
+        await Stand.Tel();
+        Stand.Meld(melding);
+        Navigatie.NavigateTo(terug);
+    }
+}

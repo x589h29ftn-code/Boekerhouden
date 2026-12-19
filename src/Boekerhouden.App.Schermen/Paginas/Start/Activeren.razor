@@ -1,0 +1,32 @@
+@page "/activeren"
+@layout StartKader
+@* Stap 1 van 3 (mobiele-app.md §4): de activatiecode die de klant van het kantoor kreeg, telefonisch of persoonlijk. De
+   link uit de e-mail opent dit scherm; zonder de code komt niemand verder. *@
+
+<PageTitle>Uitnodiging activeren · Sifer</PageTitle>
+
+<Navbalk Terug="welkom" TerugTekst="Welkom" />
+<div class="start-scherm">
+    <Stappen Nu="1" />
+    <h1 class="start-titel">Activatiecode</h1>
+    <p class="start-tekst">Van je boekhouder, telefonisch of persoonlijk.</p>
+
+    <label class="code">
+        <input class="code-invoer" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Activatiecode"
+               value="@cijfers" @oninput="Typ" />
+        @for (var i = 0; i < 6; i++)
+        {
+            <span class="code-vak @(i == cijfers.Length ? "cursor" : i < cijfers.Length ? "gevuld" : null)" aria-hidden="true">@(i < cijfers.Length ? cijfers[i].ToString() : "")</span>
+        }
+    </label>
+
+    <div class="start-onder">
+        <a class="knop knop-hoofd knop-breed @(cijfers.Length < 6 ? "uit" : null)" href="@(cijfers.Length < 6 ? null : "activeren/beveiligen")" aria-disabled="@(cijfers.Length < 6 ? "true" : "false")">Verder</a>
+    </div>
+</div>
+
+@code {
+    private string cijfers = "";
+
+    private void Typ(ChangeEventArgs e) => cijfers = new string([.. (e.Value?.ToString() ?? "").Where(char.IsAsciiDigit).Take(6)]);
+}

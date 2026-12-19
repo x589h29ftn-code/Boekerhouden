@@ -1,0 +1,109 @@
+@page "/berichten/{Id:guid}"
+@layout VolKader
+@inherits Scherm
+@* Eén gesprek met het kantoor: waar het over gaat, de berichten per dag, en onderaan typen en versturen. *@
+
+<PageTitle>@(gesprek?.Onderwerp ?? "Gesprek") · Sifer</PageTitle>
+
+<div class="gesprek">
+    <Navbalk Terug="berichten" TerugTekst="Berichten" Titel="@(gesprek?.Onderwerp ?? "")" />
+
+    @if (geladen && gesprek is null)
+    {
+        <LegeStaat Icoon="chat-circle-text" Tekst="Dit gesprek bestaat niet (meer)" />
+    }
+    else if (gesprek is { } g)
+    {
+        <div class="gesprek-stroom">
+            <div class="gesprek-inhoud">
+                <div class="gesprek-wie">
+                    <Avatar Initialen="@g.BehandelaarInitialen" Klasse="avatar-groot" />
+                    <div class="gesprek-naam">@g.Behandelaar</div>
+                    <div class="gesprek-kantoor">@Stand.Profiel?.Kantoor</div>
+                </div>
+                @if (g.Over is { } over)
+                {
+                    <div class="koppeling">
+                        <Icoon Naam="@(over.Soort == "Verkoopfactuur" ? "file-text" : "receipt")" />
+                        <span class="koppeling-tekst">
+                            <span class="koppeling-soort">@over.Soort</span>
+                            <span>@over.Omschrijving</span>
+                        </span>
+                        @if (over.Bedrag is { } bedrag)
+                        {
+                            <span class="cijfer">@Opmaak.Euro(bedrag)</span>
+                        }
+                    </div>
+                }
+                @foreach (var dag in g.Berichten.GroupBy(b => Opmaak.Dag(b.Moment, Nu)))
+                {
+                    <div class="dagscheiding"><span>@dag.Key</span></div>
+                    @foreach (var b in dag)
+                    {
+                        <div class="bel-rij @(b.VanKlant ? "van-klant" : "van-kantoor") @(bekend.Contains(b.Id) ? null : "nieuw")" @key="b.Id">
+                            <div class="bel @(b.VanKlant ? "bel-klant" : "bel-kantoor")">
+                                @b.Tekst
+                                @foreach (var bijlage in b.Bijlagen)
+                                {
+                                    <span class="bijlage"><Icoon Naam="paperclip" /><span>@bijlage</span></span>
+                                }
+                            </div>
+                            <div class="bel-tijd">@Opmaak.Lokaal(b.Moment).ToString("HH:mm", CultureInfo.InvariantCulture)</div>
+                        </div>
+                    }
+                }
+                @if (g.Stand == Gespreksstand.Afgerond)
+                {
+                    <div class="dagscheiding"><span>Afgerond</span></div>
+                }
+            </div>
+        </div>
+
+        <form class="schrijfbalk" @onsubmit="Stuur">
+            <button type="button" class="rondknop-licht" aria-label="Bijlage" @onclick="Bijlage"><Icoon Naam="paperclip" /></button>
+            <textarea class="schrijfveld" rows="1" placeholder="Bericht" aria-label="Bericht" @bind="tekst" @bind:event="oninput"></textarea>
+            <button type="submit" class="verzendknop" aria-label="Versturen" disabled="@string.IsNullOrWhiteSpace(tekst)"><Icoon Naam="paper-plane-tilt" /></button>
+        </form>
+    }
+</div>
+
+@code {
+    private Gesprek? gesprek;
+    private bool geladen;
+
+    /// <summary>De berichten die er bij het openen al waren; een nieuw bericht schuift erin.</summary>
+    private readonly HashSet<Guid> bekend = [];
+    private string tekst = "";
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    protected override async Task Laad()
+    {
+        gesprek = (await Gegevens.Gesprekken(Administratie)).FirstOrDefault(g => g.Id == Id);
+        if (!geladen && gesprek is not null)
+        {
+            bekend.UnionWith(gesprek.Berichten.Select(b => b.Id));
+        }
+
+        geladen = true;
+        if (gesprek is { Ongelezen: true })
+        {
+            await Gegevens.MarkeerGelezen(Administratie, gesprek.Id);
+        }
+    }
+
+    private async Task Stuur()
+    {
+        if (gesprek is null || string.IsNullOrWhiteSpace(tekst))
+        {
+            return;
+        }
+
+        await Gegevens.Stuur(Administratie, gesprek.Id, tekst);
+        tekst = "";
+        await Laad();
+    }
+
+    private void Bijlage() => Stand.Meld("Hier kies je straks een foto of bestand");
+}

@@ -1,0 +1,50 @@
+@inject AppStand Stand
+@inject NavigationManager Navigatie
+@* De gekozen administratie bovenaan een hoofdscherm; met meer administraties een blad om te wisselen. *@
+@if (Stand.Huidige is { } huidige)
+{
+    @if (Stand.Administraties.Count > 1)
+    {
+        <button type="button" class="adm-knop" @onclick="() => open = true" aria-haspopup="dialog">
+            <span class="adm-naam">@huidige.Naam</span><Icoon Naam="caret-up-down" />
+        </button>
+        <Blad @bind-Open="open" Titel="Administratie">
+            <div class="lijst">
+                @foreach (var a in Stand.Administraties)
+                {
+                    <button type="button" class="regel" @onclick="() => Kies(a)">
+                        <span class="regel-icoon"><Icoon Naam="buildings" /></span>
+                        <span class="regel-tekst">
+                            <span class="regel-titel">@a.Naam</span>
+                            <span class="regel-onder">@Rechten.Naam(a.Rol)</span>
+                        </span>
+                        @if (a.Id == huidige.Id)
+                        {
+                            <Icoon Naam="check" Klasse="gekozen" />
+                        }
+                    </button>
+                }
+            </div>
+        </Blad>
+    }
+    else
+    {
+        <span class="adm-naam">@huidige.Naam</span>
+    }
+}
+
+@code {
+    private bool open;
+
+    private async Task Kies(AppAdministratie administratie)
+    {
+        open = false;
+        if (administratie.Id == Stand.Huidige?.Id)
+        {
+            return;
+        }
+
+        await Stand.Kies(administratie.Id);
+        Navigatie.NavigateTo(Rechten.Startpagina(administratie.Rol));
+    }
+}

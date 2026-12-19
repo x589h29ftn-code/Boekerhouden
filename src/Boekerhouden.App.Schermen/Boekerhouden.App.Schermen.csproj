@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- De schermen van de app voor ondernemers (docs/administratie/mobiele-app.md §9): Razor-componenten met een eigen
+       stylesheet, los van ASP.NET Core. De app (MAUI Blazor Hybrid) toont ze straks in een BlazorWebView met de
+       gegevens uit de API; de voorbeeldhost (Boekerhouden.App.Voorbeeld) toont ze met verzonnen gegevens.
+       Geserveerd onder _content/Boekerhouden.App.Schermen/. -->
+  <PropertyGroup>
+    <RootNamespace>Boekerhouden.App.Schermen</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+    <ProjectReference Include="..\Boekerhouden.Domain\Boekerhouden.Domain.csproj" />
+    <ProjectReference Include="..\Boekerhouden.Huisstijl\Boekerhouden.Huisstijl.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Boekerhouden.App.Tests" />
+  </ItemGroup>
+
+</Project>

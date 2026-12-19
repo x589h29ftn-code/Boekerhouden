@@ -1,0 +1,29 @@
+@* Het HTML-document om de schermen heen, zoals straks index.html in de app (MAUI): breedte van het toestel, tot in de
+   randen (viewport-fit=cover, de veilige randen via env()), het eigen stylesheet en de schermen interactief. *@
+<!DOCTYPE html>
+<html lang="nl">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#12161c" media="(prefers-color-scheme: dark)" />
+    <base href="/" />
+    <link rel="stylesheet" href="@Assets["_content/Boekerhouden.App.Schermen/app.css"]" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["_content/Boekerhouden.Huisstijl/favicon.svg"]" />
+    <HeadOutlet @rendermode="Modus" />
+</head>
+
+<body>
+    <Routes @rendermode="Modus" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script type="module" src="@Assets["_content/Boekerhouden.App.Schermen/beweging.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    /// <summary>Hoe de schermen renderen (Program.cs): interactief, standaard zonder vooraf renderen.</summary>
+    public static IComponentRenderMode Modus { get; set; } = new InteractiveServerRenderMode(prerender: false);
+}

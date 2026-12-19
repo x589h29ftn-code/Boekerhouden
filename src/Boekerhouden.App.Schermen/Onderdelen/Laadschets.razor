@@ -1,0 +1,12 @@
+@* Een rustige schets van wat er komt, in plaats van "Laden...". *@
+<div class="schets" aria-busy="true" aria-label="Laden">
+    @for (var i = 0; i < Regels; i++)
+    {
+        <div class="schets-blok"></div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Regels { get; set; } = 4;
+}

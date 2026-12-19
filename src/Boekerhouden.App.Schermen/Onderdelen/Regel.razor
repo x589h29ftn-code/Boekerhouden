@@ -1,0 +1,75 @@
+@* Eén regel in een lijst: icoon of beeld voorop, titel met een grijze regel eronder, rechts een bedrag of stand, en een
+   pijltje als hij ergens heen gaat. Eén regel per item; details staan op het volgende scherm. *@
+@if (Href is not null)
+{
+    <a class="regel @Klasse" href="@Href">@Inhoud</a>
+}
+else if (OnClick.HasDelegate)
+{
+    <button type="button" class="regel @Klasse" @onclick="OnClick">@Inhoud</button>
+}
+else
+{
+    <div class="regel @Klasse">@Inhoud</div>
+}
+
+@code {
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    [Parameter]
+    public string? Icoon { get; set; }
+
+    [Parameter]
+    public string? IcoonKlasse { get; set; }
+
+    [Parameter]
+    public RenderFragment? Voor { get; set; }
+
+    [Parameter]
+    public string? Titel { get; set; }
+
+    [Parameter]
+    public RenderFragment? TitelInhoud { get; set; }
+
+    [Parameter]
+    public string? Onder { get; set; }
+
+    [Parameter]
+    public RenderFragment? OnderInhoud { get; set; }
+
+    [Parameter]
+    public RenderFragment? Rechts { get; set; }
+
+    [Parameter]
+    public bool Pijl { get; set; } = true;
+
+    [Parameter]
+    public string? Klasse { get; set; }
+
+    private RenderFragment Inhoud => @<text>
+        @if (Icoon is not null)
+        {
+            <span class="regel-icoon @IcoonKlasse"><Boekerhouden.App.Schermen.Onderdelen.Icoon Naam="@Icoon" /></span>
+        }
+        @Voor
+        <span class="regel-tekst">
+            <span class="regel-titel">@(TitelInhoud ?? (RenderFragment)(b => b.AddContent(0, Titel)))</span>
+            @if (Onder is not null || OnderInhoud is not null)
+            {
+                <span class="regel-onder">@(OnderInhoud ?? (RenderFragment)(b => b.AddContent(0, Onder)))</span>
+            }
+        </span>
+        @if (Rechts is not null)
+        {
+            <span class="regel-rechts">@Rechts</span>
+        }
+        @if (Pijl && (Href is not null || OnClick.HasDelegate))
+        {
+            <Boekerhouden.App.Schermen.Onderdelen.Icoon Naam="caret-right" Klasse="regel-pijl" />
+        }
+    </text>;
+}

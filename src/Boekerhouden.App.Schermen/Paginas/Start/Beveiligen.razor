@@ -1,0 +1,21 @@
+@page "/activeren/beveiligen"
+@layout StartKader
+@* Stap 2 van 3: wachtwoord en tweede factor. Dat gebeurt in de systeembrowser op de inlogpagina van Sifer (RFC 8252),
+   zodat de app het wachtwoord nooit ziet; dit scherm leidt ernaartoe. *@
+
+<PageTitle>Account beveiligen · Sifer</PageTitle>
+
+<Navbalk Terug="activeren" TerugTekst="Code" />
+<div class="start-scherm">
+    <Stappen Nu="2" />
+    <span class="start-beeld"><Icoon Naam="shield-check" /></span>
+    <h1 class="start-titel">Wachtwoord en tweestap</h1>
+    <ol class="stappenlijst">
+        <li><span class="stappenlijst-nr">1</span><span>Kies een wachtwoord</span></li>
+        <li><span class="stappenlijst-nr">2</span><span>Stel een passkey of authenticator-app in</span></li>
+    </ol>
+    <div class="start-onder">
+        <a class="knop knop-hoofd knop-breed" href="koppelen"><span>Verder in de browser</span><Icoon Naam="arrow-square-out" /></a>
+        <p class="start-klein"><Icoon Naam="lock-simple" />Op de beveiligde pagina van Sifer</p>
+    </div>
+</div>

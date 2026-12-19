@@ -1,0 +1,43 @@
+@* De balk bovenaan een vervolgscherm: terug (of annuleren) links, de titel in het midden, een actie rechts. Blijft
+   staan bij scrollen. *@
+<header class="navbalk @(Donker ? "navbalk-donker" : "")">
+    <div class="navbalk-links">
+        @if (Terug is not null)
+        {
+            <a class="navknop" href="@Terug" aria-label="Terug naar @TerugTekst"><Icoon Naam="chevron-left" Klasse="terugpijl" /><span>@Teruglabel</span></a>
+        }
+        @Links
+    </div>
+    @if (string.IsNullOrEmpty(Titel))
+    {
+        <span class="navbalk-titel"></span>
+    }
+    else
+    {
+        <h1 class="navbalk-titel">@Titel</h1>
+    }
+    <div class="navbalk-rechts">@Rechts</div>
+</header>
+
+@code {
+    [Parameter]
+    public string Titel { get; set; } = "";
+
+    [Parameter]
+    public string? Terug { get; set; }
+
+    [Parameter]
+    public string TerugTekst { get; set; } = "Terug";
+
+    [Parameter]
+    public RenderFragment? Links { get; set; }
+
+    [Parameter]
+    public RenderFragment? Rechts { get; set; }
+
+    [Parameter]
+    public bool Donker { get; set; }
+
+    /// <summary>Met een titel ernaast past een lange naam niet: dan alleen "Terug" (zoals op een iPhone).</summary>
+    private string Teruglabel => !string.IsNullOrEmpty(Titel) && TerugTekst.Length + Titel.Length > 20 ? "Terug" : TerugTekst;
+}

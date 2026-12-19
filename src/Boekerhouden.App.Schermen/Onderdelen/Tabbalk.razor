@@ -1,0 +1,56 @@
+@implements IDisposable
+@inject AppStand Stand
+@inject NavigationManager Navigatie
+@* De tabbladen onderaan, per rol en werkwijze (Tabbladen.Voor). Scannen is de ronde knop in het midden. Een stipje in
+   de warme kleur bij Bank (betalingen zonder bon), Berichten (vragen van het kantoor) en Ingestuurd (even nakijken);
+   geen getal, geen gekleurde badge. *@
+<nav class="tabbalk" aria-label="Hoofdmenu">
+    @foreach (var tab in tabs)
+    {
+        var actief = tab == Tabbladen.Actief(Pad, tabs);
+        <a href="@tab.Adres" class="tab @(tab.Hoofd ? "tab-hoofd" : null) @(actief ? "actief" : null)" aria-current="@(actief ? "page" : null)">
+            <span class="tab-icoon" @key="actief">
+                <Icoon Naam="@tab.Icoon" />
+                @if (Open(tab) is > 0 and var open)
+                {
+                    <span class="tab-stip"><span class="visueel-verborgen">, @open open</span></span>
+                }
+            </span>
+            <span class="tab-naam">@tab.Naam</span>
+        </a>
+    }
+</nav>
+
+@code {
+    private IReadOnlyList<Tabblad> tabs = [];
+
+    private string Pad => Navigatie.ToBaseRelativePath(Navigatie.Uri);
+
+    protected override void OnInitialized()
+    {
+        Navigatie.LocationChanged += Verplaatst;
+        Stand.Gewijzigd += Gewijzigd;
+    }
+
+    protected override void OnParametersSet() => tabs = Stand.Huidige is { } a ? Tabbladen.Voor(a) : [];
+
+    private int Open(Tabblad tab) =>
+        tab == Tabbladen.Bank && Stand.Huidige is { } a && Rechten.MagBankAanvullen(a) ? Stand.Ontbrekend
+        : tab == Tabbladen.Berichten ? Stand.OpenVragen
+        : tab == Tabbladen.Ingestuurd && Rechten.MagScannen(Stand.Rol) ? Stand.Nakijken
+        : 0;
+
+    private void Verplaatst(object? afzender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void Gewijzigd() => _ = InvokeAsync(() =>
+    {
+        tabs = Stand.Huidige is { } a ? Tabbladen.Voor(a) : [];
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Navigatie.LocationChanged -= Verplaatst;
+        Stand.Gewijzigd -= Gewijzigd;
+    }
+}
