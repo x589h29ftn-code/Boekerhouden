@@ -717,7 +717,7 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
 
         Assert.Contains("sluiten niet", (await bank.Verdeel(wie, id, jansen.Id, [], [new Bankregelinvoer("4300", "I21", 150m)])).Fouten[0], StringComparison.Ordinal);
         Assert.Contains("openstaande post", (await bank.Verdeel(wie, id, jansen.Id, [], [new Bankregelinvoer("1600", null, 199.65m)])).Fouten[0], StringComparison.Ordinal);
-        // Te veel op een regel en het verschil met een min op een volgende regel (zoals "Regel toevoegen" voorstelt).
+        // Te veel op een regel en het verschil met een min op een volgende regel (zoals "Nog een regel" voorstelt).
         Assert.Contains("sluiten niet", (await bank.Verdeel(wie, id, jansen.Id, [], [new Bankregelinvoer("4300", "I21", 150m), new Bankregelinvoer("4330", null, 60m), new Bankregelinvoer("4330", null, 10.35m)])).Fouten[0], StringComparison.Ordinal);
         // Het btw-bedrag met de hand: alleen bij een code met btw, en niet hoger dan de regel.
         Assert.Contains("kies een btw-code met btw", (await bank.Verdeel(wie, id, jansen.Id, [], [new Bankregelinvoer("4300", null, 199.65m, Btw: 10m)])).Fouten[0], StringComparison.Ordinal);

@@ -438,10 +438,6 @@
                             <div class="me-auto min-w-0">
                                 <div class="paneelnaam text-truncate">@Weergave.Tegenpartij(g.Mutatie.TegenNaam, g.Mutatie.Omschrijving)</div>
                                 <div class="bedrag fs-5"><Euro Waarde="g.Mutatie.Bedrag" /></div>
-                                @if (mag && g.Mutatie.Status == Banktransactiestatus.TeVerwerken)
-                                {
-                                    <VerwijderKnop Klasse="p-0 mt-1" Bezig="bezig" Titel="De mutatie verdwijnt uit Te verwerken (bijv. dubbel ingelezen)" Bevestigd="VerwijderGekozen" />
-                                }
                             </div>
                             @if (g.Saldo is { } saldo)
                             {
@@ -526,7 +522,7 @@
                                                 <th class="k-btw">Btw</th>
                                             }<th class="text-end k-bedrag">Bedrag</th>@if (!ZonderBtw)
                                             {
-                                                <th class="text-end k-btwbedrag" title="De btw in het bedrag, volgens de btw-code of zelf ingevuld">Btw</th>
+                                                <th class="text-end k-btwbedrag" title="De btw in het bedrag, volgens de btw-code of zelf ingevuld">Btw-bedrag</th>
                                             }<th>Omschrijving</th>@if (kostenplaatsen.Count > 0)
                                             {
                                                 <th class="k-kostenplaats" title="Kostenplaats">Kpl.</th>
@@ -578,7 +574,9 @@
                                                         }
                                                     </td>
                                                 }
-                                                <td><input id="@($"regel-omschrijving-{n}")" autocomplete="off" class="form-control form-control-sm" @bind="regel.Omschrijving" aria-label="Omschrijving" placeholder="@(post is not null ? $"Betaling {post.Factuurnummer}" : Standaardomschrijving(g.Mutatie))" /></td>
+                                                @{ var standaard = post is not null ? $"Betaling {post.Factuurnummer}" : Standaardomschrijving(g.Mutatie); }
+                                                <td><input id="@($"regel-omschrijving-{n}")" autocomplete="off" class="form-control form-control-sm" @bind="regel.Omschrijving" aria-label="Omschrijving" placeholder="@standaard"
+                                                           title="@(string.IsNullOrWhiteSpace(regel.Omschrijving) ? standaard : regel.Omschrijving)" /></td>
                                                 @if (kostenplaatsen.Count > 0)
                                                 {
                                                     <td><KostenplaatsKeuze @bind-Waarde="regel.Kostenplaats" Lijst="kostenplaatsen" Uit="@(post is not null)" AlleenCode="true" /></td>
@@ -594,21 +592,41 @@
                                     </tbody>
                                 </table>
                             </div>
-                            <div class="d-flex flex-wrap align-items-center gap-3 small mb-3 totalen">
-                                <button class="btn btn-sm btn-outline-primary" @onclick="RegelErbij"><Icoon Naam="plus" /> Regel toevoegen</button>
+                            <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-1 small totalen">
+                                <button class="btn btn-sm btn-link nog-een-regel p-0 me-auto" @onclick="RegelErbij"><Icoon Naam="plus" /> Nog een regel</button>
                                 <span>Posten <Euro Waarde="Postentotaal" /></span>
                                 <span>Regels <Euro Waarde="Regeltotaal" /></span>
                                 <span class="@(Verschil == 0 ? "text-secondary" : "status let-op")">Verschil <Euro Waarde="Verschil" /></span>
+                            </div>
+                            @* Alles wat je met de mutatie doet in één balk, zoals bij een inkoopfactuur: boeken, bewaren, de factuur
+                               erbij en rechts verwijderen. *@
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-3 paneelknoppen">
+                                <button class="btn btn-sm btn-primary" disabled="@bezig" @onclick="Boeken">Boeken</button>
+                                <button class="btn btn-sm btn-outline-secondary bewaar-concept" disabled="@bezig" title="Tussentijds bewaren en later verder gaan" @onclick="BewaarConcept">Bewaren</button>
+                                <label class="btn btn-sm btn-outline-secondary bestandknop @(bezig ? "disabled" : null)" for="factuur" title="De factuur bij deze mutatie inlezen (PDF, e-factuur of foto)">Factuur toevoegen</label>
+                                <InputFile id="factuur" class="visually-hidden" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="UploadFactuur" disabled="@bezig" />
                                 @if (metConcept.Contains(g.Mutatie.Id))
                                 {
-                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-auto" disabled="@bezig" @onclick="OpnieuwBeginnen">Opnieuw beginnen</button>
+                                    <button class="btn btn-sm btn-link text-secondary p-0" disabled="@bezig" @onclick="OpnieuwBeginnen">Opnieuw beginnen</button>
                                 }
-                                <button class="btn btn-sm btn-outline-secondary @(metConcept.Contains(g.Mutatie.Id) ? null : "ms-auto") bewaar-concept" disabled="@bezig" title="Tussentijds bewaren en later verder gaan" @onclick="BewaarConcept">Bewaren</button>
-                                <button class="btn btn-sm btn-primary" disabled="@bezig" @onclick="Boeken">Boeken</button>
+                                @if (g.Mutatie.Status == Banktransactiestatus.TeVerwerken)
+                                {
+                                    <VerwijderKnop Bezig="bezig" Titel="De mutatie verdwijnt uit Te verwerken (bijv. dubbel ingelezen)" Bevestigd="VerwijderGekozen" />
+                                }
                             </div>
+                            @if (factuurUitkomst is { } fu)
+                            {
+                                <div class="small mt-2 @(fu.DocumentId is null || fu.Status == Documentstatus.Quarantaine ? "status let-op" : null)">
+                                    @fu.Melding
+                                    @if (fu.DocumentId is { } doc && fu.Status == Documentstatus.TeVerwerken)
+                                    {
+                                        <a class="ms-1" href="/a/@Id/inkoop/@doc">Factuur verwerken</a>
+                                    }
+                                </div>
+                            }
                             @if (magRegels)
                             {
-                                <div class="mb-3 autoherkenning">
+                                <div class="mt-3 autoherkenning">
                                     @if (g.Regel is { } treffer)
                                     {
                                         <div class="d-flex align-items-center gap-2 mb-1 small regeltreffer">
@@ -694,20 +712,6 @@
                                     }
                                 </div>
                             }
-                            <div>
-                                <label class="btn btn-sm btn-outline-secondary bestandknop @(bezig ? "disabled" : null)" for="factuur" title="De factuur bij deze mutatie inlezen (PDF, e-factuur of foto)">Factuur toevoegen</label>
-                                <InputFile id="factuur" class="visually-hidden" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="UploadFactuur" disabled="@bezig" />
-                                @if (factuurUitkomst is { } fu)
-                                {
-                                    <div class="small mt-1 @(fu.DocumentId is null || fu.Status == Documentstatus.Quarantaine ? "status let-op" : null)">
-                                        @fu.Melding
-                                        @if (fu.DocumentId is { } doc && fu.Status == Documentstatus.TeVerwerken)
-                                        {
-                                            <a class="ms-1" href="/a/@Id/inkoop/@doc">Factuur verwerken</a>
-                                        }
-                                    </div>
-                                }
-                            </div>
                         }
                     </div>
                 }

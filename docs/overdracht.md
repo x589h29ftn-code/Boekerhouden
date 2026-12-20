@@ -402,6 +402,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     of een vinkje (:focus, :checked); :hover mag de breedte van een cel niet veranderen. Controleer met
     `node scripts/ui/kolommeten.js`. Nog met de hand op Windows: een tweede factuur openen terwijl de viewer
     geminimaliseerd is of achter het verwerkscherm staat.
+39. **Schermen doorgelopen op wat beter of mooier kan** (20 december; bevindingen in §2, *Uitstraling: vervolg*). Gebouwd: bij een
+    nieuwe verkoopfactuur staat het voorbeeld op een laptop en in het venster van de Windows-app (1281-1760 breed)
+    naast tekst en knoppen, direct onder de regels, in plaats van onderaan buiten beeld (`verkoop-kop`/`verkoop-onder`
+    in `VerkoopfactuurPagina`; de regels houden de hele breedte, breder dan 1760 staat het voorbeeld naast het hele
+    formulier); controleer met `node scripts/ui/verkoopvoorbeeld.js`. Het bankpaneel heeft één knoppenbalk zoals
+    inkoop (*Boeken*, *Bewaren*, *Factuur toevoegen*, rechts *Verwijderen*), *Nog een regel* onder de regels, en de
+    btw-keuze en de kop *Btw-bedrag* passen ook op het smalste paneel, met en zonder kostenplaats
+    (`schermafbeeldingen.js` meet dat bij bank-breed-paneel).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -426,6 +434,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: knoppen in de kop gelijk (Bank: *PDF omzetten* in het menu van *Afschrift inlezen*; *Nieuw…* rechtsboven bij Relaties, Rekeningschema en Regels); niet-gekozen tabbladen bij Bank grijs zoals bij Inkoop; dashboard (tegels in een rij even hoog, geen losse grote pijl in de omzetwidget, *Grafiek*/*Tabel* gelijk, liquiditeit als lijn met nullijn); startpagina op een witte kaart en de zoektekst niet afgekapt; grootboekkaart (één soort pijltjes, geen losse terugknop); afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de knop in de lege staat van Regels |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

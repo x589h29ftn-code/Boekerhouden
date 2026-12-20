@@ -305,8 +305,8 @@
         else
         {
             var codes = Codes;
-            <div class="verkoop-maken @(Extern ? "verkoop-verwerken" : null)">
-            <div class="verkoopformulier">
+            <div class="verkoop-maken verkoop-invullen @(Extern ? "verkoop-verwerken" : null)">
+            <div class="verkoopformulier verkoop-kop">
                 @if (overgenomen is not null)
                 {
                     <div class="small text-secondary mb-2 overgenomen" role="status">@overgenomen</div>
@@ -416,7 +416,11 @@
                 <div class="mt-3">
                     <Verkoopregels Regels="invoer.Regels" Schema="Schema" Codes="codes" Kader="geopend" Omzetrekening="@(Gekozen?.Omzetrekening ?? verkoop.Omzetrekening)" BtwCode="@(Gekozen?.Verkoopbtwcode)" Kostenplaatsen="kostenplaatsen" Kostenplaats="@(Gekozen?.Kostenplaats)" Gewijzigd="StateHasChanged" Aanwijzen="Extern" />
                 </div>
+            </div>
 
+            @* Tekst, verdelen en de knoppen: op een laptop of het venster van de Windows-app staat het voorbeeld hiernaast,
+               direct onder de regels (die hebben de hele breedte nodig); op een breed scherm naast het hele formulier. *@
+            <div class="verkoopformulier verkoop-onder">
                 <div class="formulier-rij mt-3 @(Extern ? "d-none" : null)">
                     <label for="tekst">Tekst</label>
                     <textarea id="tekst" class="form-control form-control-sm" rows="2" @bind="invoer.Tekst" @bind:event="oninput" placeholder="Tekst onder de regels"></textarea>

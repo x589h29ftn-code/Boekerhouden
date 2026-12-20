@@ -600,18 +600,18 @@ body.scheiding-slepen {
 .bankregels { table-layout: fixed; }
 .bankregels > :not(caption) > * > * { padding: .2rem .25rem; border-bottom: 0; background: transparent; }
 .bankregels th { font-size: .75rem; font-weight: 400; color: var(--bs-secondary-color); }
-.bankregels th.k-factuur { width: 15%; }
-.bankregels th.k-rekening { width: 22%; }
-.bankregels th.k-btw { width: 14%; }
+/* Ook op het smalste paneel (40rem) past de gekozen btw ("Geen btw", "Hoog 21%") en de kop Btw-bedrag; de naam van de
+   rekening staat in zijn geheel in de tooltip. */
+.bankregels th.k-factuur { width: 13%; }
+.bankregels th.k-rekening { width: 20%; }
+.bankregels th.k-btw { width: 18%; }
 .bankregels th.k-bedrag { width: 13%; }
+.bankregels th.k-btwbedrag { width: 14%; }
 .bankregels th.k-kostenplaats { width: 11%; }
-/* Met een kolom kostenplaats: de andere wat smaller, zodat de omschrijving leesbaar blijft. */
-.bankregels.met-kostenplaats th.k-factuur { width: 12%; }
-.bankregels.met-kostenplaats th.k-rekening { width: 19%; }
-.bankregels.met-kostenplaats th.k-btw { width: 11%; }
-.bankregels.met-kostenplaats th.k-bedrag { width: 11%; }
-.bankregels.met-kostenplaats th.k-btwbedrag { width: 9%; }
-.bankregels th.k-btwbedrag { width: 12%; }
+/* Met een kolom kostenplaats: factuur, rekening en bedrag smaller; btw en btw-bedrag houden wat ze nodig hebben. */
+.bankregels.met-kostenplaats th.k-factuur { width: 10%; }
+.bankregels.met-kostenplaats th.k-rekening { width: 15%; }
+.bankregels.met-kostenplaats th.k-bedrag { width: 12%; }
 .bankregels .form-select-sm { padding-right: 1.4rem; background-position: right .3rem center; }
 .bankregels .form-control-sm { padding-left: .35rem; padding-right: .35rem; }
 .bankregels th.k-weg { width: 1.5rem; }
@@ -1419,12 +1419,24 @@ body.kolom-slepen { cursor: col-resize; user-select: none; }
     .verkoop-voorbeeld { position: static; justify-self: start; }
 }
 
-/* Een factuur invullen heeft de breedte nodig voor de regels (omschrijving, aantal, prijs, rekening, btw): op het
-   gewone venster van de Windows-app (1440 breed) en op een laptop (1600) staat het voorbeeld daarom onder het formulier,
-   pas op een breed scherm ernaast. */
+/* Een factuur invullen: bovenaan de gegevens en de regels (verkoop-kop), daaronder tekst, verdelen en de knoppen
+   (verkoop-onder). Op een breed scherm staat het voorbeeld naast beide; de tweede rij krijgt wat het voorbeeld langer
+   is, zodat de knoppen direct onder de regels blijven. */
+.verkoop-invullen { grid-template-rows: auto 1fr; row-gap: 0; }
+.verkoop-invullen > .verkoop-kop { grid-column: 1; grid-row: 1; }
+.verkoop-invullen > .verkoop-onder { grid-column: 1; grid-row: 2; }
+.verkoop-invullen > .verkoop-kop ~ aside { grid-column: 2; grid-row: 1 / span 2; }
+
+/* De regels (omschrijving, aantal, prijs, rekening, btw) hebben de hele breedte nodig: op het gewone venster van de
+   Windows-app (1440 breed) en op een laptop (1600) staat het voorbeeld daarom naast tekst en knoppen, direct onder de
+   regels, en pas op een breed scherm naast het hele formulier. */
 @media (max-width: 1760px) {
-    .verkoop-maken:not(.verkoop-definitief, .verkoop-verwerken) { grid-template-columns: 1fr; }
-    .verkoop-maken:not(.verkoop-definitief, .verkoop-verwerken) > .verkoop-voorbeeld { position: static; justify-self: start; }
+    .verkoop-invullen:not(.verkoop-verwerken) > .verkoop-kop { grid-column: 1 / -1; }
+    .verkoop-invullen:not(.verkoop-verwerken) > .verkoop-kop ~ .verkoop-voorbeeld { grid-row: 2; position: static; margin-top: 1rem; }
+}
+/* Smaller: alles onder elkaar, het voorbeeld onderaan. */
+@media (max-width: 1280px) {
+    .verkoop-invullen:not(.verkoop-verwerken) > .verkoop-kop ~ .verkoop-voorbeeld { grid-column: 1; grid-row: 3; margin-top: 1.5rem; }
 }
 
 /* Het verwerkpaneel van de bank: rechtsboven de stand van de bankrekening, daaronder de transactiegegevens. */

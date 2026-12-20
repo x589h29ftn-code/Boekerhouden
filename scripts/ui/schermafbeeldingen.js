@@ -190,7 +190,39 @@ function totp(sleutel) {
   await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1200);
   const lijst = await page.locator('.banklijst').boundingBox(); const paneelvak = await page.locator('.bankpaneel .verwerkpaneel').boundingBox();
   if (!lijst || !paneelvak || lijst.x + lijst.width > paneelvak.x + 1) log.push('lijst en paneel overlappen');
+  // Het paneel op zijn smalst: elke kolomkop en de gekozen btw passen in hun kolom (niet "Geen bt" of koppen door elkaar),
+  // en alle knoppen van de mutatie staan in één balk (boeken, bewaren, factuur, verwijderen).
+  const paneelPast = async soort => {
+    const krap = await page.evaluate(() => {
+      const uit = []; const c = document.createElement('canvas').getContext('2d');
+      const past = (el, tekst) => { const st = getComputedStyle(el); c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+        return c.measureText(tekst).width <= el.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) + 1; };
+      for (const th of document.querySelectorAll('.bankregels thead th')) if (!past(th, th.textContent.trim())) uit.push(`kop ${th.textContent.trim()}`);
+      for (const s of document.querySelectorAll('.bankregels select')) if (!past(s, s.selectedOptions[0]?.text ?? '')) uit.push(`btw "${s.selectedOptions[0]?.text}"`);
+      return uit;
+    });
+    for (const k of krap) log.push(`bankpaneel${soort}: ${k} past niet`);
+    const balk = await page.locator('.verwerkpaneel .paneelknoppen').boundingBox();
+    for (const knop of ['button:has-text("Boeken")', 'button:has-text("Bewaren")', 'label:has-text("Factuur toevoegen")', '.verwijderknop']) {
+      const vak = await page.locator(`.verwerkpaneel ${knop}`).first().boundingBox();
+      if (!balk || !vak || vak.y < balk.y - 1 || vak.y + vak.height > balk.y + balk.height + 1) log.push(`bankpaneel${soort}: ${knop} niet in de knoppenbalk`);
+    }
+  };
+  await paneelPast('');
   await page.screenshot({ path: `${uit}/${pre}-bank-breed-paneel.png` });
+  const kostenplaatsen = async aan => {
+    await page.goto(`${basis}/a/${id}/instellingen/verwerken`); await page.waitForSelector('#kostenplaatsen'); await page.waitForTimeout(800);
+    if (await page.isChecked('#kostenplaatsen') !== aan) { await page.click('#kostenplaatsen'); await page.click('button.btn-primary:has-text("Opslaan")'); await page.waitForTimeout(1000); }
+  };
+  await kostenplaatsen(true);
+  await page.goto(`${basis}/a/${id}/kostenplaatsen`); await page.waitForSelector('#kp-code'); await page.waitForTimeout(800);
+  await page.fill('#kp-code', 'AUTO1'); await page.fill('#kp-naam', 'Auto AB-123-C'); await page.click('button:has-text("Toevoegen")'); await page.waitForTimeout(1000);
+  await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
+  await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1200);
+  if (await page.locator('.bankregels.met-kostenplaats').count() === 0) log.push('bankpaneel zonder kolom kostenplaats');
+  await paneelPast(' met kostenplaats');
+  await page.screenshot({ path: `${uit}/${pre}-bank-breed-kostenplaats.png` });
+  await kostenplaatsen(false);
   await page.evaluate(() => localStorage.removeItem('kolommen:bankmutaties'));
 
   // Journaal: een boeking aanklikken opent de boeking (bekijken of aanpassen); de pijl brengt je terug.
@@ -238,7 +270,9 @@ function totp(sleutel) {
   for (const rekening of ['8000', '4310']) {
     await page.goto(`${basis}/a/${id}/rekeningschema`); await page.waitForSelector('table.rekeningschema'); await page.waitForTimeout(800);
     await page.locator('table.rekeningschema tbody tr', { has: page.locator(`td:first-child a:text-is("${rekening}")`) }).locator('td').nth(1).click(); await page.waitForTimeout(400);
-    await page.fill('input[aria-label="Margegroep"]', 'Advies'); await page.click('tr.bewerken button:has-text("Opslaan")'); await page.waitForTimeout(800);
+    await page.click('tr.bewerken .zoekkeuze-knop[aria-label="Margegroep"]'); await page.waitForTimeout(300);
+    await page.keyboard.type('Advies'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+    await page.click('tr.bewerken button:has-text("Opslaan")'); await page.waitForTimeout(800);
   }
   await page.screenshot({ path: `${uit}/${pre}-rekeningschema-margegroep.png` });
   await page.goto(`${basis}/a/${id}`); await page.waitForSelector('.dashboard'); await page.waitForTimeout(1200);
