@@ -85,7 +85,9 @@ public sealed class StapelTests(StapelFixture app) : IClassFixture<StapelFixture
     private async Task<int> Aantal<T>(Guid id)
         where T : class, IVanAdministratie
     {
+        // Tellen buiten de app om, over administraties heen: als systeemtaak (anders laat de rijbeveiliging niets zien).
         await using var db = await app.Dienst<IDbContextFactory<AdministratieDbContext>>().CreateDbContextAsync();
+        db.Systeemtaak = true;
         return await db.Set<T>().IgnoreQueryFilters().CountAsync(e => e.AdministratieId == id);
     }
 

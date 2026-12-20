@@ -45,6 +45,18 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
     /// <summary>De administratie waarvan deze context gegevens laat zien; leeg = geen.</summary>
     public Guid? Geopend { get; set; }
 
+    /// <summary>
+    /// Het kantooroverzicht: de administraties waarvan de gebruiker lid is, om over allemaal te tellen (alleen met
+    /// <c>IgnoreQueryFilters</c>). In PostgreSQL laat de rijbeveiliging dan alleen die administraties door (<see cref="Rijbeveiliging"/>).
+    /// </summary>
+    public IReadOnlyCollection<Guid>? Overzicht { get; set; }
+
+    /// <summary>
+    /// Een systeemtaak die over administraties heen moet (bijv. een administratie helemaal verwijderen); alleen
+    /// uitdrukkelijk en met een reden in de code. Voor gebruikers nooit.
+    /// </summary>
+    public bool Systeemtaak { get; set; }
+
     public DbSet<Administratie> Administraties => Set<Administratie>();
 
     public DbSet<Lidmaatschap> Lidmaatschappen => Set<Lidmaatschap>();

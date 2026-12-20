@@ -223,7 +223,8 @@ public static class Opstart
         }
         else
         {
-            services.AddDbContextFactory<AdministratieDbContext>(o => o.UseNpgsql(verbinding));
+            // Row Level Security: de geopende administratie gaat met elke verbinding mee (Rijbeveiliging).
+            services.AddDbContextFactory<AdministratieDbContext>(o => o.UseNpgsql(verbinding).AddInterceptors(new Rijbeveiliging()));
         }
     }
 

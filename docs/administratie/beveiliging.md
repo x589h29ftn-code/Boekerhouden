@@ -99,9 +99,9 @@ ziet. Daarom nemen we drie lagen maatregelen, plus tests die bewijzen dat ze wer
 1. **In de code**: elke tabel met administratiegegevens heeft een `AdministratieId`, en EF Core filtert daar
    altijd op (een *global query filter*). Diensten krijgen de administratie uit de sessie, nooit uit de URL of uit
    wat de browser stuurt. Bij elke aanroep wordt gecontroleerd of de gebruiker lid is van die administratie.
-2. **In de database**: PostgreSQL **Row Level Security** als tweede slot. De app zet per verzoek
-   `app.administratie`, en een policy laat alleen die rijen zien. Een vergeten filter in de code geeft dan nog
-   steeds geen gegevens van een ander.
+2. **In de database**: PostgreSQL **Row Level Security** als tweede slot. De app zet per verbinding en zo nodig per
+   opdracht `app.administratie`, en een policy laat alleen die rijen zien. Een vergeten filter in de code geeft dan nog
+   steeds geen gegevens van een ander (✅ december 2026, §4.14).
 3. **Rechten per administratie**:
 
    | Rol | Mag |
@@ -125,7 +125,7 @@ interne velden, en een inventaristest die elk eindpunt een negatieve test laat h
 
 *Gebouwd in A6a:* punt 1 (`Toegang` en de query filters in `AdministratieDbContext`, dat bovendien weigert op te
 slaan in een andere dan de geopende administratie), punt 3 (rollen inzien, ondernemer en kantoor; de beheerder ziet
-geen cijfers zonder lidmaatschap), punt 4 (`ToegangTests`) en punt 5. Row Level Security (punt 2) volgt vóór F2.
+geen cijfers zonder lidmaatschap), punt 4 (`ToegangTests`) en punt 5. Row Level Security (punt 2) is gebouwd in december 2026 (§4.14).
 
 *Eén uitzondering op de query filter:* het kantooroverzicht op de startpagina telt over alle administraties van de
 gebruiker tegelijk. Dat gaat via `Toegang.OpenOverzicht`, dat de administraties geeft waarvan de gebruiker actief lid
@@ -378,7 +378,7 @@ basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccou
 | **Herstelprocedure op papier** voor de beheerder, die voor de klanten de helpdesk is: terugbellen naar het nummer dat al bekend is, geen controlevragen, vier ogen bij het resetten van een beheerder, een afkoelperiode; klanten weten dat Sifer en het kantoor nooit om codes vragen | Helpdesk | F2 | ✅ op papier ([procedures.md](procedures.md) §1); vier ogen en afkoelperiode nog niet in Sifer zelf |
 | Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | Deels (`Stempelcontrole`) |
 | Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | Deels (negatieve tests per dienst) |
-| **Row Level Security zonder valkuilen** (§4.2): `FORCE ROW LEVEL SECURITY`; de app-rol is geen eigenaar, superuser of `BYPASSRLS`; de administratie per transactie gezet (`set_config(..., true)`), nooit per verbinding (die worden hergebruikt); views met `security_invoker`; tests als die rol; PostgreSQL bijgewerkt | Vergeten controle | F2 | Open |
+| **Row Level Security zonder valkuilen** (§4.2): op alle 30 tabellen met een `AdministratieId` (niet het lidmaatschap, het log en de verwijderde administraties) `ENABLE` en `FORCE ROW LEVEL SECURITY` met de regel `per_administratie`: alleen de rijen van `app.administratie`, van de lijst `app.administraties` (kantooroverzicht) of bij een uitdrukkelijke systeemtaak (`app.systeem`). `Rijbeveiliging` (interceptor) zet die bij elke verbinding uit de pool opnieuw (nooit een waarde van een vorig verzoek) en vóór elke opdracht als de context intussen een andere administratie opende; zonder opgave ziet een verbinding niets. De tests draaien als gewone rol (geen superuser, die omzeilt RLS; ook in de CI). Nog te doen: aparte databaserollen (de app geen eigenaar van de tabellen), views (er zijn er nu geen) met `security_invoker` | Vergeten controle | F2 | ✅ RLS (`Rijbeveiliging`, `Rijbeveiligingsregels`, `RijbeveiligingTests`); aparte rollen open |
 | Documenten lezen in een **apart proces zonder databasewachtwoord en zonder netwerk**, met tijd- en geheugenlimiet; ClamAV in een eigen container; foto's opnieuw coderen (weg met metadata zoals de locatie). Een lezer die vastloopt (bijv. een te diep genest bestand) mag nooit de hele webapp meenemen | Bestandslezers | F2 | Gepland (§4.5); "zonder databasewachtwoord" nieuw |
 | **Inzage en exports vastleggen**: elk geopend document en elke stapel (één regel per keer bekijken, ook als de viewer de PDF in delen haalt) en elke download van een overzicht (Excel, PDF, openstaande posten; de auditfile stond er al in) komt in het wijzigingslog met de administratie (`Inzagelog`). Meer dan 300 in een uur geeft één signaal, dat de beheerder bovenaan het wijzigingslog ziet; boven 1.500 in een uur weigert Sifer verdere documenten | Stelen | F1 | ✅ (`InzagelogTests`); nog open: een melding buiten Sifer, een nieuwe plek (IP-adres) als signaal, en het openen van schermen |
 | **Patchbeleid**: actief misbruikt binnen 24 uur, kritiek binnen 72 uur, hoog binnen 7 dagen, .NET elke maand; de meldingen volgen van .NET, PostgreSQL, ClamAV, Caddy, pdf.js, PdfPig en SkiaSharp | Alle | F1 | ✅ op papier ([procedures.md](procedures.md) §2) |

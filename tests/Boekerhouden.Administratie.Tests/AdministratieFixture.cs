@@ -161,9 +161,21 @@ public class AdministratieFixture : WebApplicationFactory<Program>, IAsyncLifeti
     }
 
     /// <summary>Een databaseverbinding buiten de app om, zoals iemand met toegang tot de server die zou hebben.</summary>
+    /// <remarks>
+    /// Als systeemtaak: wie op de server als eigenaar van de tabellen werkt, kan de rijbeveiliging uitzetten. Daar
+    /// helpen aparte databaserollen tegen (beveiliging §4.14), niet de rijbeveiliging zelf.
+    /// </remarks>
     public async Task<int> VoerSqlUit(string sql)
     {
         await using var db = await Dienst<IDbContextFactory<AdministratieDbContext>>().CreateDbContextAsync();
+        db.Systeemtaak = true;
         return await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    /// <summary>SQL buiten de app om zonder opgave van een administratie: zoals een vergeten filter of een lek in een query.</summary>
+    public async Task<List<T>> LeesSqlZonderOpgave<T>(string sql)
+    {
+        await using var db = await Dienst<IDbContextFactory<AdministratieDbContext>>().CreateDbContextAsync();
+        return await db.Database.SqlQueryRaw<T>(sql).ToListAsync();
     }
 }

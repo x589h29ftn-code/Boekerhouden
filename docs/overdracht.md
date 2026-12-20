@@ -433,8 +433,12 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     kantoorinstelling), inzage en downloads in het wijzigingslog met een signaal en een grens per uur (`Inzagelog`),
     verborgen tekst en een tweede IBAN in een PDF houden automatisch boeken tegen (`PdfTekst.Splits`), achtergebleven
     bestanden altijd "niet gevonden" en `security.txt` (`Verborgenpaden`, `Beveiliging:Meldadres`), en de procedures
-    op papier (`docs/administratie/procedures.md`). Nog open in §4.14: RLS, documenten lezen in een apart proces, de
-    toegangstest per route voor de API, het tweede back-uplocatie, ondertekenen van de apps.
+    op papier (`docs/administratie/procedures.md`). Daarna Row Level Security in PostgreSQL (`Rijbeveiliging`,
+    migratie `Rijbeveiliging`): valkuil voor nieuwe tabellen met een `AdministratieId`: in de migratie
+    `Rijbeveiligingsregels.Zet("Tabel")` toevoegen (`RijbeveiligingTests` faalt anders); code die buiten `Toegang`
+    om over administraties heen moet, zet `Systeemtaak` (bewust en met een reden); de testrol mag geen superuser zijn
+    (de CI maakt de rol `sifer`). Nog open in §4.14: aparte databaserollen, documenten lezen in een apart proces, de
+    toegangstest per route voor de API, de tweede back-uplocatie, ondertekenen van de apps.
 
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste

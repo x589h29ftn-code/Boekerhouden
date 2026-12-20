@@ -125,6 +125,7 @@ public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory)
                            join g in db.Users on l.GebruikerId equals g.Id
                            where l.GebruikerId == gebruiker && g.Actief
                            select new { l.AdministratieId, l.Rol }).ToDictionaryAsync(l => l.AdministratieId, l => l.Rol);
+        db.Overzicht = [.. leden.Keys];
         return (db, leden);
     }
 }
