@@ -451,6 +451,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     menu. De acties in de kop zijn één groep (`.kaartacties`): is er naast de titel geen plek (1366 breed), dan staan
     rekening, periode en Downloaden samen op de regel eronder. Controleer met `node scripts/ui/grootboekkaart.js
     /tmp/afdruk.xaf` (pijltjes even groot en op één lijn, terug, bladeren, alle rekeningen, 1366, donker).
+44. **Knoppen in de kop even hoog** (20 december, uit de doorloop in §2): de regels voor de paginakop in
+    `uitstraling.css` (ruimte eronder, alle knoppen en keuzelijsten klein en 30 px, vinkjes op één lijn) zochten
+    `.administratie-inhoud > .d-flex:first-child`, maar sinds de afdrukkop (21 november) staat die vóór de kop, dus
+    golden ze in een administratie nergens: *Facturen inlezen*, *Nieuwe factuur*, *Opslaan* en de jaarkeuze waren
+    36 px, knoppengroepen 29 px, de rest 30 px. De selector is nu `.administratie-inhoud > .afdrukkop + .d-flex` (en
+    `.startinhoud > .d-flex:first-child`); onder de kop staat weer de bedoelde ruimte (24 px). `consistentie.js` meldt
+    nu ook knoppen en velden in de kop die niet even hoog zijn (op de oude stand 18 pagina's op twee maten, nu geen).
+    Valkuil: zet niets vóór de kop in `AdministratieKader` zonder deze selector mee te nemen (`PaginakopTests`).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -475,7 +483,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de hoogte van de knoppen in de kop (filters en kleine knoppen 30 px, *Facturen inlezen* en *Nieuw…* 36 px; oorzaak gevonden: de regels voor de paginakop in `uitstraling.css` zoeken `.administratie-inhoud > .d-flex:first-child`, maar in een administratie is de afdrukkop het eerste element, dus ze gelden daar nergens) |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

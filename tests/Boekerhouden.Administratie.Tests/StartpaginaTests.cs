@@ -26,7 +26,7 @@ public sealed class StartpaginaTests
         var uitstraling = File.ReadAllText(Path.Combine(ViewerwisselTests.Repository(), "src", "Boekerhouden.Huisstijl", "wwwroot", "uitstraling.css"));
         Assert.DoesNotContain("\n.administratie-inhoud > .d-flex:first-child", uitstraling, StringComparison.Ordinal);
         Assert.DoesNotContain("beheer-inhoud", uitstraling, StringComparison.Ordinal);
-        Assert.Equal(7, Regex.Count(uitstraling, Regex.Escape(":is(.administratie-inhoud, .startinhoud) > .d-flex:first-child")));
+        Assert.Equal(7, Regex.Count(uitstraling, Regex.Escape(PaginakopTests.Kopregel)));
     }
 
     [Fact]

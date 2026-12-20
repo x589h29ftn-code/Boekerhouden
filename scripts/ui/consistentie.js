@@ -1,5 +1,6 @@
 // Lay-out en consistentie van alle pagina's, op een laptop (1366x768) en een breed scherm (1920x1080): geen
-// horizontale schuifbalk, precies één titel, hoogstens een paar knoppen in de kop en één primaire knop, geen losse tekens
+// horizontale schuifbalk, precies één titel, hoogstens een paar knoppen in de kop en één primaire knop, de knoppen en
+// velden in de kop even hoog, geen losse tekens
 // als icoon, geen Engelse woorden, geen afgekapte tekst zonder tooltip, geen samengeknepen kolommen, elk veld met een label, geen fouten in de
 // console. Meldt per pagina wat afwijkt; de schermafbeeldingen in <map>.
 // Gebruik: scripts/ui/herstart.sh && node scripts/ui/consistentie.js <auditfile.xaf> <map>
@@ -67,6 +68,11 @@ function totp(sleutel) {
           // Een groep schakelaars (Totaal | Per maand) of pijltjes (vorige | volgende) telt als één element.
           uit.kopknoppen = new Set(knoppen.map(e => e.closest('.btn-group, .periodekeuze, .bladeren') ?? e)).size;
           uit.primair = new Set(knoppen.filter(e => e.classList.contains('btn-primary')).map(e => e.closest('.splitsknop') ?? e)).size;
+          // Alle knoppen (met rand) en velden in de kop even hoog; pijltjes en andere knoppen zonder rand tellen niet mee.
+          const velden = [...kop.querySelectorAll('.btn:not(.btn-link), select, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden])')]
+            .filter(e => zichtbaar(e) && e.getBoundingClientRect().height >= 10 && !e.closest('.paginakop') && !e.closest('.menu'));
+          uit.kophoogtes = [...new Set(velden.map(e => Math.round(e.getBoundingClientRect().height)))].sort((x, y) => x - y);
+          uit.kophoogteVan = velden.map(e => `${(e.textContent || e.getAttribute('aria-label') || e.placeholder || e.type || '').trim().replace(/\s+/g, ' ').slice(0, 20)} ${Math.round(e.getBoundingClientRect().height)}`);
         }
         uit.los = [...document.querySelectorAll('button, a')].filter(e => zichtbaar(e) && los.test(e.textContent.trim())).map(e => e.textContent.trim()).slice(0, 3);
         const tekst = document.querySelector('main')?.innerText ?? document.body.innerText;
@@ -89,6 +95,7 @@ function totp(sleutel) {
       if (r.titels !== 1) meld(huidig, `${r.titels} titels (h1)`);
       if (r.kopknoppen > 6) meld(huidig, `${r.kopknoppen} knoppen en keuzes in de kop`);
       if (r.primair > 1) meld(huidig, `${r.primair} primaire knoppen in de kop`);
+      if (r.kophoogtes?.length > 1) meld(huidig, `knoppen en velden in de kop niet even hoog: ${r.kophoogteVan.join(', ')}`);
       if (r.los.length) meld(huidig, `losse tekens als knop: ${r.los.join(' ')}`);
       if (r.engels.length) meld(huidig, `Engels: ${r.engels.join(', ')}`);
       if (r.afgekapt.length) meld(huidig, `afgekapt zonder tooltip: ${r.afgekapt.join(', ')}`);
