@@ -114,6 +114,11 @@
 
             Doorverwijzer.NaarLokaal(TerugNaar);
         }
+        else if (resultaat is PasskeyNodig)
+        {
+            await Audit.Log(wie, AuditActies.WachtwoordGeweigerdPasskey);
+            fouten = ["Log in met je passkey."];
+        }
         else if (resultaat.RequiresTwoFactor)
         {
             Navigatie.NavigateTo($"/inloggen/tweede-stap?ReturnUrl={Uri.EscapeDataString(TerugNaar ?? "/")}");

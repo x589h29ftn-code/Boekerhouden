@@ -67,6 +67,55 @@ public sealed class KantoorDienst(IDbContextFactory<AdministratieDbContext> dbFa
         return Uitkomst.Gelukt;
     }
 
+    /// <summary>Of beheerders en kantoormedewerkers alleen met een passkey inloggen (<see cref="Kantoorinstellingen.AlleenPasskeys"/>).</summary>
+    public async Task<bool> AlleenPasskeys()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.Kantoorinstellingen.AsNoTracking().Where(k => k.Id == Kantoorinstellingen.EnigeId).Select(k => k.AlleenPasskeys).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// Zet "alleen passkeys" aan of uit; alleen de beheerder, en aanzetten alleen als hij zelf een passkey heeft (anders
+    /// sluit hij zichzelf buiten). Wie nog geen passkey heeft, logt daarna nog één keer met wachtwoord en code in en
+    /// moet dan eerst een passkey toevoegen.
+    /// </summary>
+    public async Task<Uitkomst> ZetAlleenPasskeys(Uitvoerder wie, bool aan)
+    {
+        ArgumentNullException.ThrowIfNull(wie);
+        if (!await IsBeheerder(wie))
+        {
+            throw new GeenToegangException();
+        }
+
+        if (aan)
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
+            if (await users.FindByIdAsync(wie.Id!.Value.ToString()) is not { } beheerder || (await users.GetPasskeysAsync(beheerder)).Count == 0)
+            {
+                return Uitkomst.Mislukt("Voeg eerst zelf een passkey toe (Beveiliging), anders kun je na het aanzetten niet meer inloggen.");
+            }
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var rij = await db.Kantoorinstellingen.FirstOrDefaultAsync(k => k.Id == Kantoorinstellingen.EnigeId);
+        if (rij is null)
+        {
+            rij = new Kantoorinstellingen();
+            db.Kantoorinstellingen.Add(rij);
+        }
+
+        if (rij.AlleenPasskeys == aan)
+        {
+            return Uitkomst.Gelukt;
+        }
+
+        rij.AlleenPasskeys = aan;
+        await db.SaveChangesAsync();
+        await audit.Log(wie, AuditActies.KantoorinstellingenGewijzigd, "Kantoor", aan ? "alleen passkeys aan" : "alleen passkeys uit");
+        return Uitkomst.Gelukt;
+    }
+
     public async Task<Overzichtsweergave> Weergave()
     {
         await using var db = await dbFactory.CreateDbContextAsync();

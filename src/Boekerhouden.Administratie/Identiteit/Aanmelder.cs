@@ -7,7 +7,8 @@ namespace Boekerhouden.Administratie.Identiteit;
 
 /// <summary>
 /// Inloggen (wachtwoord, passkey, tweede stap) alleen voor een gebruiker die actief is: een uitgezette gebruiker komt
-/// er niet meer in, ook niet bij Beheer. Hij krijgt dezelfde melding als bij een verkeerd wachtwoord.
+/// er niet meer in, ook niet bij Beheer. Hij krijgt dezelfde melding als bij een verkeerd wachtwoord. Met "alleen
+/// passkeys" komt wie een passkey heeft niet meer binnen met wachtwoord en code (<see cref="Passkeybeleid"/>).
 /// </summary>
 public sealed class Aanmelder(
     UserManager<Gebruiker> gebruikers,
@@ -16,9 +17,26 @@ public sealed class Aanmelder(
     IOptions<IdentityOptions> opties,
     ILogger<SignInManager<Gebruiker>> logger,
     IAuthenticationSchemeProvider schemas,
-    IUserConfirmation<Gebruiker> bevestiging)
+    IUserConfirmation<Gebruiker> bevestiging,
+    Passkeybeleid passkeys)
     : SignInManager<Gebruiker>(gebruikers, context, claims, opties, logger, schemas, bevestiging)
 {
+    /// <summary>
+    /// Het wachtwoord wordt wel gecontroleerd (een fout telt mee voor de blokkade), maar wie alleen met een passkey
+    /// inlogt, wordt nooit aangemeld en komt ook niet bij de tweede stap.
+    /// </summary>
+    public override async Task<SignInResult> PasswordSignInAsync(Gebruiker user, string password, bool isPersistent, bool lockoutOnFailure)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (!await passkeys.MoetPasskey(user))
+        {
+            return await base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
+        }
+
+        var controle = await CheckPasswordSignInAsync(user, password, lockoutOnFailure);
+        return controle.Succeeded ? PasskeyNodig.Resultaat : controle;
+    }
+
     public override async Task<bool> CanSignInAsync(Gebruiker user)
     {
         ArgumentNullException.ThrowIfNull(user);

@@ -1804,6 +1804,9 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.Property<bool>("Adrescontrole")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("AlleenPasskeys")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("Bandbreedte")
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)");

@@ -1780,6 +1780,9 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.Property<bool>("Adrescontrole")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AlleenPasskeys")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("Bandbreedte")
                         .HasPrecision(6, 2)
                         .HasColumnType("INTEGER");

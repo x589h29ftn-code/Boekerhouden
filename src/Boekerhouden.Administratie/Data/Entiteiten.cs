@@ -695,6 +695,12 @@ public sealed class Kantoorinstellingen
     /// <summary>Bedragen in de overzichten afgerond op hele euro's (1.200 in plaats van 1.200,45).</summary>
     public bool OverzichtHeleEuros { get; set; }
 
+    /// <summary>
+    /// Beheerders en medewerkers van het kantoor loggen alleen in met een passkey, niet met wachtwoord en een code
+    /// (beveiliging §4.14: een code geeft een phishingsite live door, een passkey werkt alleen op de echte site).
+    /// </summary>
+    public bool AlleenPasskeys { get; set; }
+
     /// <summary>De standaardomschrijving van een inkoopfactuur, met variabelen; leeg = uit.</summary>
     public string? Standaardomschrijving { get; set; }
 

@@ -373,7 +373,7 @@ basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccou
 | Bouwstraat alleen-lezen, actions op een commit, pakketten volgens de lockbestanden, alleen nuget.org (§4.10) | Bouwstraat | F1 | ✅ |
 | Data Protection-sleutels versleuteld met een certificaat buiten de database; een server zonder certificaat start niet (§4.7). Plus een draaiboek "certificaat vervangen, alle sessies intrekken, iedereen opnieuw laten inloggen" en per omgeving een eigen certificaat | Sessies | F1; draaiboek F2 | ✅ sleutels; draaiboek open |
 | **Inlogmethoden beschermen**: een authenticator, herstelcodes of passkey toevoegen of verwijderen mag alleen binnen 10 minuten na echt inloggen (`Inlogmoment`, het moment staat in het cookie en blijft bij verversen gelijk), anders eerst opnieuw inloggen; elke wijziging vernieuwt het stempel, zodat de andere sessies van de gebruiker binnen een minuut vervallen; de pagina Beveiliging toont de laatste wijzigingen | Helpdesk, sessies | F1 | ✅ (`InlogmomentTests`); een melding buiten Sifer (e-mail) volgt met het versturen van e-mail (F2) |
-| **Alleen passkeys** voor kantoor en beheerder (geen terugval op een code uit een app, die een phishingsite live doorgeeft) | Helpdesk, sessies | F2 | Open (B1 staat beide toe) |
+| **Alleen passkeys** voor kantoor en beheerder (geen terugval op een code uit een app, die een phishingsite live doorgeeft): kantoorinstelling *Inloggen*, alleen aan te zetten door een beheerder met een eigen passkey. Wie een passkey heeft, komt er met wachtwoord en code niet meer in (het wachtwoord telt wel mee voor de blokkade); wie er nog geen heeft, logt nog één keer zo in en moet eerst een passkey toevoegen; een ondernemer merkt er niets van; niet in de Windows-app en op de kantoorserver | Helpdesk, sessies | F1 | ✅ (`Passkeybeleid`, `PasskeybeleidTests`); bij online gaan aanzetten |
 | **Herstelprocedure op papier** voor de beheerder, die voor de klanten de helpdesk is: terugbellen naar het nummer dat al bekend is, geen controlevragen, vier ogen bij het resetten van een beheerder, een afkoelperiode; klanten weten dat Sifer en het kantoor nooit om codes vragen | Helpdesk | F2 | Open |
 | Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | Deels (`Stempelcontrole`) |
 | Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | Deels (negatieve tests per dienst) |
@@ -509,7 +509,7 @@ hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eig
 
 | # | Onderwerp | Besluit |
 |---|---|---|
-| B1 | Tweede factor | **TOTP én passkeys**. De gebruiker kiest; verplicht voor de beheerder en voor iedereen online |
+| B1 | Tweede factor | **TOTP én passkeys**. De gebruiker kiest; verplicht voor de beheerder en voor iedereen online. December 2026: het kantoor kan voor beheerders en medewerkers *alleen passkeys* aanzetten (§4.14) |
 | B2 | Bedraglimiet automatisch verwerken | **Standaard geen limiet**, maar per administratie in te stellen als optie |
 | B3 | Virusscan | **Al op kantoor**: ClamAV op de server-pc. Elk bestand wordt gescand voordat het pakket het opent |
 | B4 | Certificering | **Mogelijk op termijn** (ISO 27001 of ISAE 3402). Daarom nu al het register van maatregelen en bewijs bijhouden (§4.13) |

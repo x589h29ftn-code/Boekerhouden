@@ -13,6 +13,9 @@ public static class AdministratieClaims
     public const string MoetWachtwoordWijzigen = "moet_wachtwoord_wijzigen";
     public const string TweestapAan = "tweestap_aan";
 
+    /// <summary>"Alleen passkeys" staat aan en deze gebruiker heeft er nog geen (<see cref="Passkeybeleid"/>).</summary>
+    public const string PasskeyOntbreekt = "passkey_ontbreekt";
+
     /// <summary>Op de kantoorserver: de vingerafdruk van de werkplek waarmee deze sessie inlogde (<see cref="ApparaatDienst.HoortBijWerkplek"/>).</summary>
     public const string Werkplek = "werkplek";
 
@@ -47,7 +50,8 @@ public static class AdministratieClaims
 public sealed class GebruikerClaimsFactory(
     UserManager<Gebruiker> userManager,
     RoleManager<IdentityRole<Guid>> roleManager,
-    IOptions<IdentityOptions> options)
+    IOptions<IdentityOptions> options,
+    Passkeybeleid passkeys)
     : UserClaimsPrincipalFactory<Gebruiker, IdentityRole<Guid>>(userManager, roleManager, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(Gebruiker user)
@@ -64,6 +68,11 @@ public sealed class GebruikerClaimsFactory(
         if (user.TwoFactorEnabled)
         {
             identiteit.AddClaim(new Claim(AdministratieClaims.TweestapAan, "true"));
+        }
+
+        if (await passkeys.PasskeyOntbreekt(user))
+        {
+            identiteit.AddClaim(new Claim(AdministratieClaims.PasskeyOntbreekt, "true"));
         }
 
         return identiteit;

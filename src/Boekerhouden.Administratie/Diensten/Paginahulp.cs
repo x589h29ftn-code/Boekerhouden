@@ -435,6 +435,8 @@ public static class Paginahulp
                 "Zet tweestapsverificatie aan met een app op je telefoon.",
                 "Bewaar de herstelcodes op een veilige plek.",
                 "Met een passkey log je in zonder wachtwoord.",
+                "Wijzigen kan tot 10 minuten na het inloggen; daarna log je eerst opnieuw in.",
+                "Na een wijziging worden je andere sessies uitgelogd.",
             ]),
     };
 }

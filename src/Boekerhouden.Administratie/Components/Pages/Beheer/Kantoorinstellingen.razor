@@ -4,6 +4,7 @@
 @inject KantoorDienst Kantoor
 @inject RgsDienst Rgs
 @inject Meldingen Meldingen
+@inject Werkomgeving Omgeving
 
 <PageTitle>Kantoorinstellingen - Sifer</PageTitle>
 
@@ -31,6 +32,15 @@
                 <span class="text-secondary small" title="Voorbeeld">@(heleEuros ? Bedragen.Heel(1200.45m) : Weergave.Bedrag(1200.45m))</span>
             </div>
         </Formulierblok>
+        @if (!Omgeving.ZonderWachtwoord)
+        {
+            <Formulierblok Titel="Inloggen">
+                <span class="form-check mb-0">
+                    <input id="alleenpasskeys" class="form-check-input" type="checkbox" @bind="alleenPasskeys" />
+                    <label class="form-check-label" for="alleenpasskeys">Beheerders en kantoor loggen alleen in met een passkey</label>
+                </span>
+            </Formulierblok>
+        }
         <Formulierblok Titel="RGS-werkboek">
             <div class="d-flex align-items-center flex-wrap gap-3">
                 @if (rgs is { Versie: { } versie })
@@ -58,6 +68,8 @@
     private string? vorige;
     private bool opgeslagen;
     private bool bezig;
+    private bool alleenPasskeys;
+    private bool alleenPasskeysOpgeslagen;
 
     [CascadingParameter]
     private Task<AuthenticationState> Status { get; set; } = default!;
@@ -96,12 +108,13 @@
         rgs = await Rgs.Stand();
         invoer = InstellingenInvoer.Van(await Kantoor.Instellingen());
         weergave = await Kantoor.Weergave();
+        alleenPasskeys = alleenPasskeysOpgeslagen = await Kantoor.AlleenPasskeys();
         (letter, heleEuros, fouten, opgeslagen) = (weergave.Lettergrootte, weergave.HeleEuros, null, false);
         vorige = Stand();
     }
 
     /// <summary>Alles wat in het formulier staat, om te zien of er iets is gewijzigd.</summary>
-    private string Stand() => System.Text.Json.JsonSerializer.Serialize(new object?[] { invoer, letter, heleEuros });
+    private string Stand() => System.Text.Json.JsonSerializer.Serialize(new object?[] { invoer, letter, heleEuros, alleenPasskeys });
 
     private bool Gewijzigd => vorige is not null && Stand() != vorige;
 
@@ -122,6 +135,12 @@
         {
             uitkomst = await Kantoor.WijzigWeergave(wie, new Overzichtsweergave(letter, heleEuros));
             weergave = new Overzichtsweergave(letter, heleEuros);
+        }
+
+        if (uitkomst.IsGelukt && alleenPasskeys != alleenPasskeysOpgeslagen)
+        {
+            uitkomst = await Kantoor.ZetAlleenPasskeys(wie, alleenPasskeys);
+            alleenPasskeysOpgeslagen = uitkomst.IsGelukt ? alleenPasskeys : alleenPasskeysOpgeslagen;
         }
 
         bezig = false;
