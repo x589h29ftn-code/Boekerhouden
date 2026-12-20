@@ -459,6 +459,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     `.startinhoud > .d-flex:first-child`); onder de kop staat weer de bedoelde ruimte (24 px). `consistentie.js` meldt
     nu ook knoppen en velden in de kop die niet even hoog zijn (op de oude stand 18 pagina's op twee maten, nu geen).
     Valkuil: zet niets vóór de kop in `AdministratieKader` zonder deze selector mee te nemen (`PaginakopTests`).
+45. **Voorbeeldtekst niet afgekapt** (20 december, uit de doorloop in §2): de kolom Eenheid van een verkoopregel is
+    6,25rem (was 5,5rem: *uur, stuk* viel weg achter *uur, stu*). In een inkoopregel staat de omschrijving van de
+    factuur als voorbeeldtekst; die is meestal langer dan de kolom en eindigt nu op puntjes, met de hele tekst in de
+    tooltip (`Regelomschrijving`; regelvelden in `.regeltabel` en `.bankregels` hebben `text-overflow: ellipsis`).
+    `consistentie.js` meet de voorbeeldtekst in elk veld (lettertype van het veld, ruimte uit de echte breedte:
+    `clientWidth` van een invoerveld laat de padding al weg) en bezoekt nu ook Factuur verwerken; puntjes mét
+    tooltip mogen. Op de oude stand 2 pagina's op twee maten, nu geen.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -483,7 +490,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

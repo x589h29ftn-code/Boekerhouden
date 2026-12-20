@@ -1129,6 +1129,12 @@ body.scheiding-slepen {
     min-width: 0;
 }
 
+/* Wat niet in een regelveld past (een lange standaardomschrijving als voorbeeldtekst), eindigt op puntjes; de hele
+   tekst staat in de tooltip. */
+:is(.regeltabel, .bankregels) input.form-control {
+    text-overflow: ellipsis;
+}
+
 .boekformulier .regeltabel .form-select-sm {
     padding-right: 1.6rem;
     background-position: right .4rem center;

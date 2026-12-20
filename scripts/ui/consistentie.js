@@ -1,6 +1,6 @@
 // Lay-out en consistentie van alle pagina's, op een laptop (1366x768) en een breed scherm (1920x1080): geen
 // horizontale schuifbalk, precies één titel, hoogstens een paar knoppen in de kop en één primaire knop, de knoppen en
-// velden in de kop even hoog, geen losse tekens
+// velden in de kop even hoog, geen afgekapte voorbeeldtekst, geen losse tekens
 // als icoon, geen Engelse woorden, geen afgekapte tekst zonder tooltip, geen samengeknepen kolommen, elk veld met een label, geen fouten in de
 // console. Meldt per pagina wat afwijkt; de schermafbeeldingen in <map>.
 // Gebruik: scripts/ui/herstart.sh && node scripts/ui/consistentie.js <auditfile.xaf> <map>
@@ -48,6 +48,12 @@ function totp(sleutel) {
     a(`/journaal?${j}`), a('/debiteuren'), a('/debiteuren?weergave=totalen'), a('/debiteuren?weergave=posten'), a('/crediteuren'), a('/btw?jaar=2025'), a('/btw/rondrekening'), a('/vpb?jaar=2025'), a('/activa'), a('/activa/staat'),
     a('/activa/nieuw'), a('/aansluitingen'), a(`/inkoopboek?${j}`), a(`/verkoopboek?${j}`), a('/relaties'), a('/regels'), a('/rekeningschema'),
     a('/perioden'), a('/instellingen'), a('/instellingen/btw'), a('/instellingen/verwerken'), a('/beginbalans'), a('/balans?jaar=2025'), a('/proefbalans?jaar=2025')];
+  // Een inkoopfactuur om te verwerken: de regels met de standaardomschrijving als voorbeeldtekst.
+  await page.goto(basis + a('/inkoop')); await page.waitForTimeout(1200);
+  await page.setInputFiles('#bestanden', path.resolve(__dirname, '../../tests/Fictief/administratie/belnet-2026-0411.xml')); await page.waitForTimeout(3000);
+  await page.goto(basis + a('/inkoop')); await page.waitForTimeout(1200);
+  const verwerken = await page.locator('table tbody a').first().getAttribute('href').catch(() => null);
+  if (verwerken) { const u = new URL(verwerken, page.url()); paginas.push(u.pathname + u.search); } else meld('/a/…/inkoop', 'geen factuur om te verwerken');
   const engels = /\b(Save|Cancel|Delete|Loading|Submit|Search|Edit|Close|Settings|Error|Upload|Download|Back|Next|Previous)\b/;
   const losseTekens = /^[‹›×↻→←«»✕✓+\-]$/;
 
@@ -89,6 +95,17 @@ function totp(sleutel) {
           && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.closest('label')
           && !(e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) && !e.title)
           .map(e => e.id || e.name || e.placeholder || e.type).slice(0, 4);
+        // Voorbeeldtekst (placeholder) die niet in zijn veld past, gemeten in het lettertype van het veld (de ruimte uit
+        // de echte breedte: clientWidth van een invoerveld laat de padding al weg). Mag alleen met puntjes en tooltip.
+        const doek = document.createElement('canvas').getContext('2d');
+        uit.voorbeeld = [...document.querySelectorAll('main input[placeholder], main textarea[placeholder]')].filter(e => zichtbaar(e) && !e.value).flatMap(e => {
+          const p = getComputedStyle(e, '::placeholder'), v = getComputedStyle(e);
+          doek.font = `${p.fontStyle} ${p.fontWeight} ${p.fontSize} ${p.fontFamily}`;
+          const nodig = doek.measureText(e.placeholder).width;
+          const ruimte = e.getBoundingClientRect().width - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((t, k) => t + parseFloat(v[k]), 0);
+          const metPuntjes = v.textOverflow === 'ellipsis' && e.title === e.placeholder;
+          return nodig > ruimte + .5 && !metPuntjes ? [`"${e.placeholder.slice(0, 30)}" (${Math.round(nodig)} in ${Math.round(ruimte)} px)`] : [];
+        }).slice(0, 4);
         return uit;
       }, [engels.source, losseTekens.source]);
       if (r.schuif > 1) meld(huidig, `horizontale schuifbalk (${r.schuif}px)`);
@@ -101,6 +118,7 @@ function totp(sleutel) {
       if (r.afgekapt.length) meld(huidig, `afgekapt zonder tooltip: ${r.afgekapt.join(', ')}`);
       if (r.geknepen.length) meld(huidig, `samengeknepen kolom: ${r.geknepen.join(', ')}`);
       if (r.zonderLabel.length) meld(huidig, `velden zonder label: ${r.zonderLabel.join(', ')}`);
+      if (r.voorbeeld.length) meld(huidig, `voorbeeldtekst afgekapt: ${r.voorbeeld.join(', ')}`);
       if (breedte === 1366) await page.screenshot({ path: path.join(uit, pad.replace(`/a/${id}`, 'a').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '.png') || 'start.png' });
     }
   }

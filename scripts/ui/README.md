@@ -21,7 +21,7 @@ scripts/ui/herstart.sh && node scripts/ui/grootboekkaart.js /tmp/afdruk.xaf [/tm
 scripts/ui/herstart.sh && node scripts/ui/kopknoppen.js [/tmp/schermen]   # knoppen in de kop: Afschrift inlezen met PDF omzetten in het menu, Nieuw… rechtsboven, tabbladen bij Bank; met BANKPDF=afschrift.pdf ook het omzetten
 scripts/ui/herstart.sh && node scripts/ui/openen.js /tmp/afdruk.xaf [/tmp/schermen]   # bestanden openen vanuit Windows (openen.js): de pagina blijft staan, wachtrij, melding, loslaten, binnengekomen in een andere administratie
 scripts/ui/herstart.sh && node scripts/ui/afdrukken.js /tmp/afdruk.xaf /tmp/afdruk   # elk overzicht afdrukken (licht en donker), meldt fouten
-scripts/ui/herstart.sh && node scripts/ui/consistentie.js /tmp/afdruk.xaf /tmp/consistentie   # lay-out over 41 schermen op twee maten: scrollen, knoppen (ook even hoog in de kop), tekens, Engels, labels
+scripts/ui/herstart.sh && node scripts/ui/consistentie.js /tmp/afdruk.xaf /tmp/consistentie   # lay-out over 46 schermen op twee maten (ook Factuur verwerken): scrollen, knoppen (ook even hoog in de kop), tekens, Engels, labels, afgekapte voorbeeldtekst
 scripts/ui/herstart.sh && node scripts/ui/rgskeuze.js /tmp/rgs werkboek.xlsx   # RGS-werkboek inlezen, RGS-code en margegroep zoeken en kiezen op het rekeningschema
 scripts/ui/herstart.sh && node scripts/ui/zoekkeuze.js /tmp/relaties   # 100 leveranciers en 200 klanten: zoeken in de keuzelijst van leverancier of klant
 scripts/ui/herstart.sh && node scripts/ui/openposten-volume.js /tmp/volume   # 1500 openstaande posten: venster bij het afletteren en de lijst, met tijdsgrenzen (AANTAL=...)

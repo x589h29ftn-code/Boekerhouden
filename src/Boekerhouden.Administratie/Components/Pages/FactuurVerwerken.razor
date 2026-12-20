@@ -311,7 +311,7 @@
                                         <tr>
                                             @if (Toon("regelomschrijving"))
                                             {
-                                                <td><input class="form-control form-control-sm @Doel($"regel:{n}")" @bind="regel.Omschrijving" @bind:event="oninput" data-doel="regel:@n" data-doelnaam="Omschrijving regel @(n + 1)" @onfocus='() => Kies($"regel:{n}", $"Omschrijving regel {n + 1}")' placeholder="@(Omschrijvingssjabloon.IsSjabloon(omschrijving) ? Omschrijvingssjabloon.Vul(omschrijving, Variabelen) : omschrijving)" aria-label="Omschrijving regel" /></td>
+                                                <td><input class="form-control form-control-sm @Doel($"regel:{n}")" @bind="regel.Omschrijving" @bind:event="oninput" data-doel="regel:@n" data-doelnaam="Omschrijving regel @(n + 1)" @onfocus='() => Kies($"regel:{n}", $"Omschrijving regel {n + 1}")' placeholder="@Regelomschrijving" title="@(string.IsNullOrEmpty(regel.Omschrijving) ? Regelomschrijving : regel.Omschrijving)" aria-label="Omschrijving regel" /></td>
                                             }
                                             <td>
                                                 <RekeningKeuze @bind-Waarde:get="regel.Rekening" @bind-Waarde:set="v => KiesRekening(regel, v)" Schema="verwerking.Schema" Voorkeur="voorkeur" Kader="geopend" />
@@ -593,6 +593,9 @@
 
     /// <summary>De plaats van dit document in de werkvoorraad, of leeg als het er niet (meer) in staat.</summary>
     private int? Positie => werkvoorraad?.Select((d, i) => (d, i)).Where(x => x.d.Id == DocumentId).Select(x => (int?)x.i).FirstOrDefault();
+
+    /// <summary>De omschrijving die een regel zonder eigen omschrijving krijgt: die van de factuur, met de variabelen ingevuld.</summary>
+    private string Regelomschrijving => Omschrijvingssjabloon.IsSjabloon(omschrijving) ? Omschrijvingssjabloon.Vul(omschrijving, Variabelen) : omschrijving;
 
     private Factuurvariabelen Variabelen => new(
         factuurnummer, verwerking?.Herkend?.Omschrijving,

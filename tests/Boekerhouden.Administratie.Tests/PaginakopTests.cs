@@ -7,7 +7,7 @@ namespace Boekerhouden.Administratie.Tests;
 /// gelden ook in een administratie. Daar staat de afdrukkop (alleen op papier) vóór de kop, dus zocht de oude selector
 /// (<c>.administratie-inhoud &gt; .d-flex:first-child</c>) daar niets en waren <em>Facturen inlezen</em>, <em>Nieuwe
 /// factuur</em>, de jaarkeuze en de knoppengroepen anders hoog dan de rest. In de browser: <c>scripts/ui/consistentie.js</c>
-/// (knoppen en velden in de kop even hoog, 41 schermen).
+/// (knoppen en velden in de kop even hoog, 46 schermen).
 /// </summary>
 public sealed class PaginakopTests
 {
