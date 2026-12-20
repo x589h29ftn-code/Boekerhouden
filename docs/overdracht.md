@@ -412,9 +412,18 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     van een bestaande bank): kop over de volle breedte met vegen tussen rekeningen en snelknoppen, het paneel met maand- en
     vaste dagkoppen, iconen per soort betaling en de categorie (waar geboekt), bedragen zonder euroteken, krimpen bij
     scrollen (scroll-driven CSS) en per betaling een eigen scherm (`BankbetalingPagina`).
+    Daarna verder van bank-apps af gehaald (eigen gezicht, niet lijken op een bestaande bank): kasboeklijnen in de kop,
+    rekeningen als tabs, het saldo met een dubbele streep in roest, tegels *Zonder bon*, *Uploaden*, *Zoeken* en
+    *Filter*. Vegen is per gebruiker in te stellen (`Voorkeuren`, `VegenPagina`, `Veegweergave`: privé, foto maken,
+    uploaden of niets). Scannen vraagt de camera pas na een eigen uitleg, met een scherm voor geweigerd (`IApparaat`,
+    `VoorbeeldApparaat`; in het voorbeeld `?camera=vragen|geweigerd|aan`); *Uploaden* (`Uploadkeuze`) kiest een foto of
+    bestand zonder toestemming; na elke foto `Bijsnijden` (hoeken en randen slepen met een loep, draaien, filter; de
+    hoeken als aanwijzing voor de server). De pagina's van een zending staan in `Scansessie` (scoped). Valkuil: in een
+    `.razor` heet een eigenschap niet `Pagina` of `Gegevens` (botst met het type `Pagina` en `Scherm.Gegevens`).
 
-**Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
-(`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
+**Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
+(punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste
+van de twee.
 
 Alle tests zijn groen op PostgreSQL en SQLite. De CI (GitHub Actions) bouwt bij elke push ook de Windows-app als
 artefact `Sifer-win-x64`.
@@ -436,7 +445,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| App voor ondernemers | Ontwerp in `docs/administratie/mobiele-app.md` (19 december 2026): iOS en Android, inzien, scannen naar inkoop of verkoop, overzicht, vragen aan de boekhouder; klanten met tweestap en een sleutel per toestel. Besluiten MA1–MA12 genomen volgens het advies; schermontwerp in `src/Boekerhouden.App.Schermen`; daarna de plakjes M0 (online) t/m M7 |
+| App voor ondernemers | Ontwerp in `docs/administratie/mobiele-app.md` (19 december 2026): iOS en Android, inzien, scannen naar inkoop of verkoop, overzicht, vragen aan de boekhouder; klanten met tweestap en een sleutel per toestel. Besluiten MA1–MA13 genomen volgens het advies; schermontwerp in `src/Boekerhouden.App.Schermen` (bank of alleen uploaden per administratie, vegen instelbaar, camera met toestemming en bijsnijden); daarna de plakjes M0 (online) t/m M7 |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

@@ -4,7 +4,8 @@
 //   node scripts/ui/app-schermen.js <map> [licht|donker|beide] [schaal]
 //
 // Maakt per scherm <naam>-<thema>.png op 390 × 844 (een gangbare telefoon), een paar tussenstanden (administratie
-// wisselen, camera met pagina's, versturen in uitvoering, de rollen alleen inzien en alleen aanleveren) en per rij van
+// wisselen, camera toestaan, bijsnijden met de loep, twee pagina's, versturen in uitvoering, vegen in de bank, de bladen
+// uploaden en filter) en per rij van
 // het ontwerpbord bord-<rij>-<thema>.png. Meldt fouten in de console van de browser en tekst die buiten zijn vak valt.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -35,7 +36,10 @@ const schermen = [
     ['bon-bij-betaling', `scannen/versturen?paginas=1&mutatie=${deHamer}&rekening=${bakkerijRekening}`],
     ['vraag', 'vraag/00000006-0002-0000-0000-000000000000'],
     ['vraag-onleesbaar', 'vraag/00000004-0002-0000-0000-000000000000'],
-    ['scannen', 'scannen'],
+    ['camera-toestaan', 'scannen?camera=vragen'],
+    ['camera-geweigerd', 'scannen?camera=geweigerd'],
+    ['scannen', 'scannen?camera=aan'],
+    ['bijsnijden', 'scannen/bijsnijden?pagina=0'],
     ['versturen', 'scannen/versturen?paginas=2'],
     ['ingestuurd', 'ingestuurd'],
     ['zending', 'ingestuurd/00000001-0003-0000-0000-000000000000'],
@@ -49,6 +53,7 @@ const schermen = [
     ['openstaand', 'openstaand'],
     ['openstaand-betalen', 'openstaand?soort=betalen'],
     ['apparaten', 'apparaten'],
+    ['vegen', 'instellingen/vegen'],
     ['uploaden-overzicht', `overzicht?a=${schilder}`],
     ['uploaden-ingestuurd', `ingestuurd?a=${schilder}`],
     ['uploaden-versturen', `scannen/versturen?paginas=1&a=${schilder}`],
@@ -116,12 +121,35 @@ async function controleer(pagina, naam, meldingen) {
         await pagina.waitForTimeout(700);
         await pagina.screenshot({ path: path.join(map, `administratie-kiezen-${thema}.png`) });
 
+        // Camera toestaan, een foto, bijsnijden met de loep, een tweede pagina en dan versturen.
         await pagina.goto(`${basis}/scannen`);
         await klaar(pagina);
+        await pagina.getByText('Camera toestaan').click();
+        await pagina.waitForSelector('.sluiter');
+        await pagina.waitForTimeout(400);
         await pagina.locator('.sluiter').click();
-        await pagina.waitForTimeout(350);
+        await pagina.waitForTimeout(250);
+        await pagina.screenshot({ path: path.join(map, `scannen-flits-${thema}.png`) });
+        await pagina.waitForURL('**/scannen/bijsnijden**');
+        await pagina.waitForSelector('.hoekgreep');
+        await pagina.waitForTimeout(500);
+        const greep = await pagina.locator('.hoekgreep').nth(1).boundingBox();
+        await pagina.mouse.move(greep.x + greep.width / 2, greep.y + greep.height / 2);
+        await pagina.mouse.down();
+        for (let i = 1; i <= 8; i++) await pagina.mouse.move(greep.x + greep.width / 2 + i, greep.y + greep.height / 2 - i);
+        await pagina.waitForTimeout(200);
+        await pagina.screenshot({ path: path.join(map, `bijsnijden-loep-${thema}.png`) });
+        await pagina.mouse.up();
+        await pagina.waitForTimeout(300);
+        await pagina.getByText('Pagina erbij').click();
+        await pagina.waitForSelector('.sluiter');
+        await pagina.waitForTimeout(400);
         await pagina.locator('.sluiter').click();
-        await pagina.waitForTimeout(450);
+        await pagina.waitForURL('**/scannen/bijsnijden?pagina=1');
+        await pagina.waitForTimeout(500);
+        await pagina.getByText('Klaar', { exact: true }).click();
+        await pagina.waitForURL('**/scannen/versturen**');
+        await pagina.waitForTimeout(900);
         await pagina.screenshot({ path: path.join(map, `scannen-twee-${thema}.png`) });
 
         await pagina.goto(`${basis}/scannen/versturen?paginas=1`);
@@ -139,13 +167,22 @@ async function controleer(pagina, naam, meldingen) {
         await pagina.waitForTimeout(700);
         await pagina.screenshot({ path: path.join(map, `uitloggen-${thema}.png`) });
 
-        // Bank: een veeg halverwege naar rechts (privé) en naar links (bon), dan helemaal: privé met "Ongedaan maken".
+        // Bank: de bladen uploaden en filter, een veeg halverwege naar rechts (privé) en naar links (foto), dan helemaal:
+        // privé met "Ongedaan maken".
         await pagina.goto(`${basis}/bank`);
         await klaar(pagina);
+        for (const [naam, tegel] of [['bank-uploaden', 'Uploaden'], ['bank-filter', 'Filter']]) {
+            await pagina.locator('.snelknop', { hasText: tegel }).click();
+            await pagina.waitForTimeout(700);
+            await pagina.screenshot({ path: path.join(map, `${naam}-${thema}.png`) });
+            await pagina.keyboard.press('Escape');
+            await pagina.locator('.blad-achter').click({ position: { x: 20, y: 20 } }).catch(() => {});
+            await pagina.waitForTimeout(600);
+        }
         const regel = pagina.locator('.veeg[data-veeg="aan"] .veeg-voor').first();
         const vak = await regel.boundingBox();
         const midden = vak.y + vak.height / 2;
-        for (const [naam, tot] of [['bank-veeg-prive', 150], ['bank-veeg-bon', -150]]) {
+        for (const [naam, tot] of [['bank-veeg-prive', 150], ['bank-veeg-foto', -150]]) {
             await pagina.mouse.move(vak.x + vak.width / 2, midden);
             await pagina.mouse.down();
             for (let i = 1; i <= 8; i++) await pagina.mouse.move(vak.x + vak.width / 2 + tot * i / 8, midden + 1);

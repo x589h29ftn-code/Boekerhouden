@@ -17,6 +17,9 @@ public sealed class AppStand(IAppGegevens gegevens, TimeProvider tijd)
 
     public Profiel? Profiel { get; private set; }
 
+    /// <summary>Wat vegen doet (Meer, Vegen).</summary>
+    public Voorkeuren Voorkeuren { get; private set; } = new();
+
     /// <summary>Vragen van het kantoor die nog een antwoord nodig hebben (stipje bij Berichten).</summary>
     public int OpenVragen { get; private set; }
 
@@ -56,6 +59,7 @@ public sealed class AppStand(IAppGegevens gegevens, TimeProvider tijd)
         }
 
         Profiel = await gegevens.Profiel();
+        Voorkeuren = await gegevens.Voorkeuren();
         Administraties = await gegevens.Administraties();
         Huidige = Administraties.FirstOrDefault(a => a.Id == voorkeur) ?? (Administraties.Count > 0 ? Administraties[0] : null);
         await Tel();
@@ -70,6 +74,14 @@ public sealed class AppStand(IAppGegevens gegevens, TimeProvider tijd)
         {
             await scherm();
         }
+    }
+
+    /// <summary>Bewaart andere voorkeuren (bij het account, dus op elk toestel).</summary>
+    public async Task BewaarVoorkeuren(Voorkeuren nieuw)
+    {
+        await gegevens.BewaarVoorkeuren(nieuw);
+        Voorkeuren = nieuw;
+        Gewijzigd?.Invoke();
     }
 
     /// <summary>Telt opnieuw wat er openstaat (na een antwoord, een bon of privé).</summary>

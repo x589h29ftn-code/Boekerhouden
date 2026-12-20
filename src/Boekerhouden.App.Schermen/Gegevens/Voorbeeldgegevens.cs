@@ -248,6 +248,17 @@ public sealed class Voorbeeldgegevens : IAppGegevens
         return Task.FromResult(new Openstaand([.. teOntvangen.OrderBy(p => p.Vervaldatum)], [.. set.TeBetalen.OrderBy(p => p.Vervaldatum)]));
     }
 
+    private Voorkeuren huidigeVoorkeuren = new();
+
+    public Task<Voorkeuren> Voorkeuren() => Task.FromResult(huidigeVoorkeuren);
+
+    public Task BewaarVoorkeuren(Voorkeuren voorkeuren)
+    {
+        ArgumentNullException.ThrowIfNull(voorkeuren);
+        huidigeVoorkeuren = voorkeuren;
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<Toestel>> Toestellen() => Task.FromResult<IReadOnlyList<Toestel>>([.. toestellen]);
 
     public Task Ontkoppel(Guid toestel)

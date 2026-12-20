@@ -1,111 +1,180 @@
 @page "/scannen"
 @layout VolKader
 @inherits Scherm
-@* De camera (mobiele-app.md §7 en §9): de foto wordt vanzelf genomen zodra de randen van de bon stilstaan, of met de
-   knop. Meer pagina's achter elkaar; Klaar gaat naar Versturen. Op iOS is dit straks de documentscanner van iOS zelf
-   (VisionKit), op Android de eigen camera (CameraX); dit scherm is het ontwerp daarvan, met een verzonnen bon in beeld. *@
+@* De camera (mobiele-app.md §7b). De toestemming wordt pas gevraagd als de klant een foto wil maken, en eerst met een
+   eigen uitleg; pas na "Camera toestaan" komt de vraag van het systeem (die komt maar één keer). Geweigerd: naar de
+   instellingen, of een foto of bestand kiezen (daar is geen toestemming voor nodig). De foto wordt vanzelf genomen zodra
+   de randen stilstaan, of met de knop; daarna bijsnijden. Op de telefoon is dit de eigen camera (CameraView), hier het
+   ontwerp ervan met een verzonnen bon in beeld. *@
 
 <PageTitle>Scannen · Sifer</PageTitle>
 
-<div class="camera">
-    <div class="camera-boven">
-        <a class="rondknop" href="@Terug" aria-label="Sluiten"><Icoon Naam="x" /></a>
-        <button type="button" class="pil @(automatisch ? "aan" : null)" aria-pressed="@(automatisch ? "true" : "false")" @onclick="() => automatisch = !automatisch">Automatisch</button>
-        <button type="button" class="rondknop @(flitser ? "aan" : null)" aria-pressed="@(flitser ? "true" : "false")" aria-label="Flitser" @onclick="() => flitser = !flitser"><Icoon Naam="lightning" /></button>
+@if (toestemming is null)
+{
+    <div class="camera"></div>
+}
+else if (toestemming == Toestemming.NogNietGevraagd)
+{
+    <div class="camera toestemming">
+        <div class="camera-boven"><a class="rondknop" href="@Terug" aria-label="Sluiten"><Icoon Naam="x" /></a></div>
+        <div class="toestemming-midden">
+            <span class="toestemming-beeld"><Icoon Naam="camera" /></span>
+            <h1>Foto's van je bonnen</h1>
+            <p>Sifer gebruikt de camera alleen als je zelf een foto maakt. Je foto's komen niet in je fotobibliotheek.</p>
+        </div>
+        <div class="toestemming-knoppen">
+            <button type="button" class="knop knop-wit knop-breed" @onclick="Sta">Camera toestaan</button>
+            <button type="button" class="knop knop-op-donker knop-breed" @onclick="() => kiezen = true">Foto of bestand kiezen</button>
+        </div>
     </div>
+}
+else if (toestemming == Toestemming.Geweigerd)
+{
+    <div class="camera toestemming">
+        <div class="camera-boven"><a class="rondknop" href="@Terug" aria-label="Sluiten"><Icoon Naam="x" /></a></div>
+        <div class="toestemming-midden">
+            <span class="toestemming-beeld uit"><Icoon Naam="camera-slash" /></span>
+            <h1>Camera staat uit voor Sifer</h1>
+            <p>Zet hem aan in de instellingen van je telefoon, of kies een foto of bestand.</p>
+        </div>
+        <div class="toestemming-knoppen">
+            <button type="button" class="knop knop-wit knop-breed" @onclick="Instellingen">Naar instellingen</button>
+            <button type="button" class="knop knop-op-donker knop-breed" @onclick="() => kiezen = true">Foto of bestand kiezen</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="camera">
+        <div class="camera-boven">
+            <a class="rondknop" href="@Terug" aria-label="Sluiten"><Icoon Naam="x" /></a>
+            <button type="button" class="pil @(automatisch ? "aan" : null)" aria-pressed="@(automatisch ? "true" : "false")" @onclick="() => automatisch = !automatisch">Automatisch</button>
+            <button type="button" class="rondknop @(flitser ? "aan" : null)" aria-pressed="@(flitser ? "true" : "false")" aria-label="Flitser" @onclick="() => flitser = !flitser"><Icoon Naam="lightning" /></button>
+        </div>
 
-    <div class="zoeker" aria-hidden="true">
-        <img class="zoeker-bon" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
-        <svg class="zoeker-randen" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polygon points="27.5,13 73,11.5 75,88.5 25.5,90" class="zoeker-vlak" />
-        </svg>
-        <span class="hoek hoek-lb"></span><span class="hoek hoek-rb"></span><span class="hoek hoek-lo"></span><span class="hoek hoek-ro"></span>
+        <div class="zoeker" aria-hidden="true">
+            <img class="zoeker-bon" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
+            <svg class="zoeker-randen" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polygon points="27.5,13 73,11.5 75,88.5 25.5,90" class="zoeker-vlak" />
+            </svg>
+            <span class="hoek hoek-lb"></span><span class="hoek hoek-rb"></span><span class="hoek hoek-lo"></span><span class="hoek hoek-ro"></span>
+            @if (flits > 0)
+            {
+                <span class="flits" @key="flits"></span>
+            }
+        </div>
+
         @if (flits > 0)
         {
-            <span class="flits" @key="flits"></span>
+            <img class="vlieg" @key="@($"v{flits}")" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" aria-hidden="true" />
         }
-    </div>
 
-    @* De gemaakte foto vliegt naar het stapeltje linksonder. *@
-    @if (flits > 0)
-    {
-        <img class="vlieg" @key="@($"v{flits}")" src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" aria-hidden="true" />
-    }
+        <div class="camera-tip">@(Aantal == 0 ? "Houd de bon in beeld" : Aantal == 1 ? "1 pagina, nog een?" : $"{Aantal} pagina's, nog een?")</div>
 
-    <div class="camera-tip">@(Paginas == 0 ? "Houd de bon in beeld" : Paginas == 1 ? "1 pagina, nog een?" : $"{Paginas} pagina's, nog een?")</div>
-
-    <div class="camera-onder">
-        <div class="camera-links">
-            @if (Paginas > 0)
-            {
-                <a class="stapeltje" href="@Versturen" aria-label="@($"{Paginas} pagina's bekijken")">
-                    <img src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
-                    <span class="stapeltje-teller" @key="Paginas">@Paginas</span>
-                </a>
-            }
-            else
-            {
-                <button type="button" class="rondknop" aria-label="Uit bestanden" @onclick="UitBestanden"><Icoon Naam="image" /></button>
-            }
-        </div>
-        <button type="button" class="sluiter" aria-label="Foto maken" @onclick="Neem"><span></span></button>
-        <div class="camera-rechts">
-            @if (Paginas > 0)
-            {
-                <a class="knop knop-wit knop-klein" href="@Versturen">Klaar</a>
-            }
+        <div class="camera-onder">
+            <div class="camera-links">
+                @if (Aantal > 0)
+                {
+                    <a class="stapeltje" href="scannen/versturen?verder=1" aria-label="@($"{Aantal} pagina's bekijken")">
+                        <img src="_content/Boekerhouden.App.Schermen/voorbeeld/bon.svg" alt="" />
+                        <span class="stapeltje-teller" @key="Aantal">@Aantal</span>
+                    </a>
+                }
+                else
+                {
+                    <button type="button" class="rondknop" aria-label="Foto of bestand kiezen" @onclick="() => kiezen = true"><Icoon Naam="image" /></button>
+                }
+            </div>
+            <button type="button" class="sluiter" aria-label="Foto maken" disabled="@bezig" @onclick="Neem"><span></span></button>
+            <div class="camera-rechts">
+                @if (Aantal > 0)
+                {
+                    <a class="knop knop-wit knop-klein" href="scannen/versturen?verder=1">Klaar</a>
+                }
+            </div>
         </div>
     </div>
-</div>
+}
+
+<Uploadkeuze @bind-Open="kiezen" Vraag="Vraag" Mutatie="Mutatie" Rekening="Rekening" />
 
 @code {
+    private Toestemming? toestemming;
     private bool automatisch = true;
     private bool flitser;
+    private bool kiezen;
+    private bool bezig;
     private int flits;
 
-    /// <summary>Al gemaakte pagina's (terug van Versturen met "Pagina erbij").</summary>
-    [SupplyParameterFromQuery(Name = "paginas")]
-    public int Paginas { get; set; }
+    [Inject]
+    private IApparaat Apparaat { get; set; } = default!;
 
-    /// <summary>De vraag die met deze foto beantwoord wordt (Berichten, Ingestuurd).</summary>
+    [Inject]
+    private Scansessie Sessie { get; set; } = default!;
+
+    /// <summary>Verder met de pagina's die er al zijn (terug van bijsnijden of versturen).</summary>
+    [SupplyParameterFromQuery(Name = "verder")]
+    public int Verder { get; set; }
+
     [SupplyParameterFromQuery(Name = "vraag")]
     public Guid? Vraag { get; set; }
 
-    /// <summary>De betaling (vanuit Bank) waar deze bon bij hoort.</summary>
     [SupplyParameterFromQuery(Name = "mutatie")]
     public Guid? Mutatie { get; set; }
 
     [SupplyParameterFromQuery(Name = "rekening")]
     public Guid? Rekening { get; set; }
 
-    private string Terug => Vraag is { } v ? $"vraag/{v}" : Mutatie is not null ? "bank" + (Rekening is { } r ? $"?rekening={r}" : "") : Rechten.Startpagina(Rol);
+    /// <summary>Alleen in het voorbeeld: de stand van de camera-toestemming om de schermen te bekijken (vragen, geweigerd).</summary>
+    [SupplyParameterFromQuery(Name = "camera")]
+    public string? CameraInAdres { get; set; }
 
-    private string Versturen => $"scannen/versturen?paginas={Paginas}" + (Vraag is { } v ? $"&vraag={v}" : "") + (Mutatie is { } m ? $"&mutatie={m}&rekening={Rekening}" : "");
+    private int Aantal => Sessie.Paginas.Count;
 
-    protected override Task Laad()
+    private string Terug => Sessie.Vraag is { } v ? $"vraag/{v}" : Sessie.Mutatie is not null ? "bank" + (Sessie.Rekening is { } r ? $"?rekening={r}" : "") : Rechten.Startpagina(Rol);
+
+    protected override async Task Laad()
     {
         if (!Rechten.MagScannen(Rol))
         {
             Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return;
         }
 
-        return Task.CompletedTask;
+        if (Verder != 1 || !Sessie.HoortBij(Vraag ?? Sessie.Vraag, Mutatie ?? Sessie.Mutatie))
+        {
+            Sessie.Begin(Vraag, Mutatie, Rekening);
+        }
+
+        if (Apparaat is VoorbeeldApparaat voorbeeld && CameraInAdres is { } stand)
+        {
+            voorbeeld.ZetCamera(stand == "geweigerd" ? Toestemming.Geweigerd : stand == "vragen" ? Toestemming.NogNietGevraagd : Toestemming.Toegestaan);
+        }
+
+        toestemming = await Apparaat.Camera();
     }
 
-    private void Neem()
+    private async Task Sta() => toestemming = await Apparaat.VraagCamera();
+
+    private async Task Instellingen()
     {
-        if (Paginas >= 20)
+        await Apparaat.OpenInstellingen();
+        toestemming = await Apparaat.Camera();
+    }
+
+    /// <summary>Een foto maken: flits, de foto vliegt naar het stapeltje, en dan bijsnijden.</summary>
+    private async Task Neem()
+    {
+        if (Aantal >= 20 || bezig)
         {
             return;
         }
 
-        Paginas++;
+        bezig = true;
+        var index = Sessie.Voegtoe(new Pagina(Paginabron.Camera, $"Foto {Aantal + 1}", Pagina.Gevonden));
         flits++;
-    }
-
-    private void UitBestanden()
-    {
-        Paginas = 1;
-        Navigatie.NavigateTo(Versturen);
+        StateHasChanged();
+        await Task.Delay(520);
+        Navigatie.NavigateTo($"scannen/bijsnijden?pagina={index}");
     }
 }

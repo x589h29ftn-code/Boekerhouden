@@ -1,0 +1,90 @@
+@page "/instellingen/vegen"
+@inherits Scherm
+@* Wat vegen over een betaling in de bank doet, per richting, zoals de klant het wil: privé, foto maken (met bijsnijden),
+   uploaden (fotobibliotheek of bestanden) of niets. Bovenaan een voorbeeldregel om het meteen te proberen. Bewaard bij
+   het account, dus op elk toestel hetzelfde. *@
+
+<PageTitle>Vegen · Sifer</PageTitle>
+
+<Navbalk Terug="meer" TerugTekst="Meer" />
+<Paginakop Titel="Vegen" />
+
+<section class="groep">
+    <div class="groep-kop"><h2>Probeer het</h2></div>
+    <div class="lijst">
+        <div class="veeg" data-veeg="@(Stand.Voorkeuren.NaarRechts != Veegactie.Niets || Stand.Voorkeuren.NaarLinks != Veegactie.Niets ? "aan" : null)" data-rechts="@Veegweergave.Code(Stand.Voorkeuren.NaarRechts)" data-links="@Veegweergave.Code(Stand.Voorkeuren.NaarLinks)">
+            <div class="veeg-achter" aria-hidden="true">
+                <span class="veeg-prive">@if (Stand.Voorkeuren.NaarRechts != Veegactie.Niets)
+                    {
+                        <Icoon Naam="@Veegweergave.Icoon(Stand.Voorkeuren.NaarRechts)" /><span>@Veegweergave.Label(Stand.Voorkeuren.NaarRechts)</span>
+                    }</span>
+                <span class="veeg-bon">@if (Stand.Voorkeuren.NaarLinks != Veegactie.Niets)
+                    {
+                        <span>@Veegweergave.Label(Stand.Voorkeuren.NaarLinks)</span><Icoon Naam="@Veegweergave.Icoon(Stand.Voorkeuren.NaarLinks)" />
+                    }</span>
+            </div>
+            <div class="veeg-voor mutatie">
+                <span class="mutatie-beeld" aria-hidden="true"><Icoon Naam="credit-card" /></span>
+                <span class="regel-tekst">
+                    <span class="regel-titel">Bouwmarkt De Hamer</span>
+                    <span class="regel-onder mstand"><span class="mstand-let-op">Bon ontbreekt</span></span>
+                </span>
+                <span class="mutatie-bedrag cijfer">-86,45</span>
+            </div>
+            @if (Stand.Voorkeuren.NaarRechts != Veegactie.Niets)
+            {
+                <button type="button" hidden data-veeg-rechts aria-hidden="true" tabindex="-1" @onclick="() => Proef(Stand.Voorkeuren.NaarRechts)"></button>
+            }
+            @if (Stand.Voorkeuren.NaarLinks != Veegactie.Niets)
+            {
+                <button type="button" hidden data-veeg-links aria-hidden="true" tabindex="-1" @onclick="() => Proef(Stand.Voorkeuren.NaarLinks)"></button>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="groep">
+    <div class="groep-kop"><h2>Naar rechts vegen</h2><Icoon Naam="hand-swipe-right" Klasse="groep-icoon" /></div>
+    <div class="lijst">
+        @foreach (var actie in Acties)
+        {
+            <button type="button" class="regel" role="radio" aria-checked="@(Stand.Voorkeuren.NaarRechts == actie ? "true" : "false")" @onclick="() => Zet(actie, null)">
+                <span class="regel-icoon @(Veegweergave.Code(actie) ?? "niets")"><Icoon Naam="@Veegweergave.Icoon(actie)" /></span>
+                <span class="regel-tekst"><span class="regel-titel">@Veegweergave.Keuze(actie)</span></span>
+                @if (Stand.Voorkeuren.NaarRechts == actie)
+                {
+                    <Icoon Naam="check" Klasse="gekozen" />
+                }
+            </button>
+        }
+    </div>
+</section>
+
+<section class="groep">
+    <div class="groep-kop"><h2>Naar links vegen</h2><Icoon Naam="hand-swipe-left" Klasse="groep-icoon" /></div>
+    <div class="lijst">
+        @foreach (var actie in Acties)
+        {
+            <button type="button" class="regel" role="radio" aria-checked="@(Stand.Voorkeuren.NaarLinks == actie ? "true" : "false")" @onclick="() => Zet(null, actie)">
+                <span class="regel-icoon @(Veegweergave.Code(actie) ?? "niets")"><Icoon Naam="@Veegweergave.Icoon(actie)" /></span>
+                <span class="regel-tekst"><span class="regel-titel">@Veegweergave.Keuze(actie)</span></span>
+                @if (Stand.Voorkeuren.NaarLinks == actie)
+                {
+                    <Icoon Naam="check" Klasse="gekozen" />
+                }
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly Veegactie[] Acties = [Veegactie.Prive, Veegactie.FotoMaken, Veegactie.Uploaden, Veegactie.Niets];
+
+    private async Task Zet(Veegactie? rechts, Veegactie? links)
+    {
+        var nu = Stand.Voorkeuren;
+        await Stand.BewaarVoorkeuren(nu with { NaarRechts = rechts ?? nu.NaarRechts, NaarLinks = links ?? nu.NaarLinks });
+    }
+
+    private void Proef(Veegactie actie) => Stand.Meld($"Zo werkt het: {Veegweergave.Keuze(actie).ToLowerInvariant()}");
+}

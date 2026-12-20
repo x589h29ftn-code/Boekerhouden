@@ -59,6 +59,11 @@ public interface IAppGegevens
     /// <summary>Niet bij <see cref="Klantrol.AlleenAanleveren"/>.</summary>
     Task<Openstaand> Openstaand(Guid administratie);
 
+    /// <summary>De voorkeuren van de klant (vegen).</summary>
+    Task<Voorkeuren> Voorkeuren();
+
+    Task BewaarVoorkeuren(Voorkeuren voorkeuren);
+
     /// <summary>De toestellen van de klant zelf.</summary>
     Task<IReadOnlyList<Toestel>> Toestellen();
 

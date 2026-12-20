@@ -80,10 +80,12 @@ migraties bij het starten zelf toe. Tests tegen het echte RGS-werkboek draaien a
   Razor-componenten zonder ASP.NET Core, zodat de app (MAUI Blazor Hybrid, nog niet gebouwd) ze ook kan tonen. `Gegevens/`
   (`Modellen` = de antwoordmodellen voor de klant, `IAppGegevens` = straks de API, `Voorbeeldgegevens` = verzonnen gegevens
   met vier administraties: bank en bonnen, alleen uploaden, alleen inzien, alleen aanleveren; `Rechten` en `Tabbladen` per
-  rol en werkwijze; `AppStand` = gekozen administratie, stipjes, melding met ongedaan maken), `Onderdelen/` (kaders,
-  tabbalk, lijsten, blad, keuzes, grafieken, `Scherm` = basis van een pagina), `Paginas/` (welkom t/m apparaten; `BankPagina` als een bank-app,
-  met vegen), `wwwroot/app.css` (eigen stylesheet in de huisstijl, licht en donker, alle bewegingen) en `beweging.js`
-  (bedragen optellen, vegen). `src/Boekerhouden.App.Voorbeeld` toont ze in de browser (poort 5100, vaste klok 19-12-2026,
+  rol en werkwijze; `AppStand` = gekozen administratie, stipjes, melding met ongedaan maken, voorkeuren (vegen); `Apparaat` =
+  camera-toestemming en de kiezers van het systeem (`IApparaat`, `VoorbeeldApparaat`); `Scansessie` = de pagina's van een
+  zending met hoeken, draaiing en filter), `Onderdelen/` (kaders,
+  tabbalk, lijsten, blad, keuzes, grafieken, `Scherm` = basis van een pagina, `Uploadkeuze` = foto maken, uit foto's of uit bestanden, `Veegweergave`), `Paginas/` (welkom t/m apparaten; `BankPagina` in het eigen gezicht
+  van Sifer (niet lijken op een bestaande bank-app), met vegen; `Scannen` met toestemming, `Bijsnijden`, `VegenPagina`), `wwwroot/app.css` (eigen stylesheet in de huisstijl, licht en donker, alle bewegingen) en `beweging.js`
+  (bedragen optellen, vegen, rekeningen, bijsnijden met loep). `src/Boekerhouden.App.Voorbeeld` toont ze in de browser (poort 5100, vaste klok 19-12-2026,
   zonder vooraf renderen zoals de app) met het ontwerpbord `wwwroot/ontwerp.html`; tests in `tests/Boekerhouden.App.Tests`.
 - De database bestaat in twee smaken: PostgreSQL (`Data/Migraties`) en SQLite (`SqliteAdministratieDbContext`,
   `Data/MigratiesSqlite`). Na een modelwijziging in het administratiepakket beide migraties maken.

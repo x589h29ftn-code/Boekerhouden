@@ -93,7 +93,7 @@ public static class Tabbladen
             "vraag" => pad.Contains("van=ingestuurd", StringComparison.Ordinal) ? (tabs.Contains(Ingestuurd) ? Ingestuurd.Adres : Meer.Adres) : Berichten.Adres,
             "ingestuurd" => tabs.Contains(Ingestuurd) ? Ingestuurd.Adres : Meer.Adres,
             "openstaand" => vanMeer ? Meer.Adres : Overzicht.Adres,
-            "verkoopfacturen" or "apparaten" => Meer.Adres,
+            "verkoopfacturen" or "apparaten" or "instellingen" => Meer.Adres,
             _ => eerste,
         };
         return tabs.FirstOrDefault(t => t.Adres == adres);

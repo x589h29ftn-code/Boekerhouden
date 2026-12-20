@@ -1,0 +1,62 @@
+@inject IApparaat Apparaat
+@inject Scansessie Sessie
+@inject NavigationManager Navigatie
+@* Uploaden: een blad met foto maken (de camera, met toestemming), uit de fotobibliotheek of uit bestanden (de kiezers
+   van het systeem, zonder toestemming: Sifer krijgt alleen wat de klant kiest). Een foto gaat daarna langs bijsnijden,
+   een PDF meteen naar versturen. Eventueel bij een vraag of een betaling. *@
+<Blad Open="Open" OpenChanged="OpenChanged" Titel="@(Mutatie is null ? "Uploaden" : "Bon of factuur toevoegen")">
+    <div class="lijst">
+        <button type="button" class="regel" @onclick="Fotomaken">
+            <span class="regel-icoon"><Icoon Naam="camera" /></span>
+            <span class="regel-tekst"><span class="regel-titel">Foto maken</span></span>
+        </button>
+        <button type="button" class="regel" @onclick="() => Kies(Paginabron.Fotobibliotheek)">
+            <span class="regel-icoon"><Icoon Naam="image" /></span>
+            <span class="regel-tekst"><span class="regel-titel">Uit fotobibliotheek</span></span>
+        </button>
+        <button type="button" class="regel" @onclick="() => Kies(Paginabron.Bestand)">
+            <span class="regel-icoon"><Icoon Naam="files" /></span>
+            <span class="regel-tekst"><span class="regel-titel">Uit bestanden</span><span class="regel-onder">PDF, foto of e-factuur</span></span>
+        </button>
+    </div>
+</Blad>
+
+@code {
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OpenChanged { get; set; }
+
+    [Parameter]
+    public Guid? Vraag { get; set; }
+
+    [Parameter]
+    public Guid? Mutatie { get; set; }
+
+    [Parameter]
+    public Guid? Rekening { get; set; }
+
+    private string Context => (Vraag is { } v ? $"&vraag={v}" : "") + (Mutatie is { } m ? $"&mutatie={m}&rekening={Rekening}" : "");
+
+    private void Fotomaken() => Navigatie.NavigateTo("scannen?nieuw=1" + Context);
+
+    private async Task Kies(Paginabron bron)
+    {
+        var gekozen = await Apparaat.Kies(bron);
+        await OpenChanged.InvokeAsync(false);
+        if (gekozen.Count == 0)
+        {
+            return;
+        }
+
+        Sessie.Begin(Vraag, Mutatie, Rekening);
+        foreach (var bestand in gekozen.Take(20))
+        {
+            Sessie.Voegtoe(new Pagina(bestand.Bron, bestand.Naam, bestand.Bron == Paginabron.Bestand ? null : Pagina.Gevonden));
+        }
+
+        // Een foto eerst bijsnijden, een document meteen versturen.
+        Navigatie.NavigateTo(gekozen[0].Bron == Paginabron.Bestand ? "scannen/versturen?verder=1" : "scannen/bijsnijden?pagina=0");
+    }
+}

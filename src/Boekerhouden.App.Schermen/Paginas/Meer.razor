@@ -31,6 +31,10 @@
 </Groep>
 
 <Groep Titel="Account">
+    @if (Stand.Administraties.Any(Rechten.MagBankAanvullen))
+    {
+        <Regel Icoon="hand-swipe-left" Titel="Vegen in de bank" Href="instellingen/vegen" />
+    }
     <Regel Icoon="device-mobile" Titel="Mijn apparaten" Href="apparaten" />
     <Regel Icoon="shield-check" Titel="Wachtwoord en tweestap" OnClick="@(() => Stand.Meld("Opent de beveiligde pagina van Sifer in de browser"))" Pijl="false">
         <Rechts><Icoon Naam="arrow-square-out" Klasse="regel-pijl" /></Rechts>

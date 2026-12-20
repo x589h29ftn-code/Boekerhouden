@@ -1,0 +1,150 @@
+@page "/scannen/bijsnijden"
+@layout VolKader
+@inherits Scherm
+@* Bijsnijden (mobiele-app.md §7b), zoals gangbare scan-apps: de foto met de randen die Sifer vond als kader, met vier
+   hoeken en vier randen om te verslepen (met een loep onder de vinger), draaien, de randen terug of de hele foto, en een
+   filter (document, foto, zwart-wit). Het kader is een opdracht aan de server: die snijdt bij en zet recht, het origineel
+   blijft ongewijzigd bewaard. Slepen doet beweging.js; de hoeken komen terug in een verborgen veld. *@
+
+<PageTitle>Bijsnijden · Sifer</PageTitle>
+
+@if (pagina is { } p)
+{
+    <div class="bijsnijden">
+        <div class="camera-boven">
+            <button type="button" class="tekstknop-licht" @onclick="Opnieuw">@(p.Bron == Paginabron.Camera ? "Opnieuw" : "Annuleren")</button>
+            <span class="bijsnijden-titel">@(Sessie.Paginas.Count > 1 ? $"Pagina {Index + 1} van {Sessie.Paginas.Count}" : "Bijsnijden")</span>
+            <button type="button" class="tekstknop-licht sterk" @onclick="Klaar">Klaar</button>
+        </div>
+
+        <div class="bijsnij-ruimte">
+            <div class="bijsnij-vlak draai-@draaiing" data-punten="@punten" data-bijsnijden>
+                <img class="bijsnij-foto filter-@filter.ToString().ToLowerInvariant()" src="_content/Boekerhouden.App.Schermen/voorbeeld/foto-bon.svg" alt="Foto van de bon" draggable="false" />
+                <svg class="bijsnij-kader" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="bijsnij-buiten" fill-rule="evenodd" d="" />
+                    <polygon class="bijsnij-rand" points="" />
+                </svg>
+                @for (var i = 0; i < 4; i++)
+                {
+                    <button type="button" class="greep hoekgreep" data-hoek="@i" aria-label="@Hoeknamen[i]"></button>
+                }
+                @for (var i = 0; i < 4; i++)
+                {
+                    <button type="button" class="greep randgreep" data-rand="@i" aria-label="@Randnamen[i]"></button>
+                }
+                <span class="loep" aria-hidden="true"></span>
+            </div>
+        </div>
+        <input type="hidden" data-punten-uit @bind="punten" />
+
+        <div class="bijsnij-gereedschap">
+            <button type="button" class="gereedschap" @onclick="Draai"><Icoon Naam="arrow-clockwise" /><span>Draaien</span></button>
+            <button type="button" class="gereedschap @(heel ? null : "aan")" @onclick="WisselRanden"><Icoon Naam="@(heel ? "frame-corners" : "magic-wand")" /><span>@(heel ? "Hele foto" : "Randen")</span></button>
+            <button type="button" class="gereedschap" @onclick="VolgendFilter"><Icoon Naam="sliders-horizontal" /><span>@Filternaam(filter)</span></button>
+            <button type="button" class="gereedschap" @onclick="NogEen"><Icoon Naam="plus" /><span>Pagina erbij</span></button>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly string[] Hoeknamen = ["Hoek linksboven", "Hoek rechtsboven", "Hoek rechtsonder", "Hoek linksonder"];
+    private static readonly string[] Randnamen = ["Bovenrand", "Rechterrand", "Onderrand", "Linkerrand"];
+
+    private Pagina? pagina;
+    private string punten = "";
+    private int draaiing;
+    private Scanfilter filter;
+    private bool heel;
+
+    [Inject]
+    private Scansessie Sessie { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "pagina")]
+    public int Index { get; set; }
+
+    protected override Task Laad()
+    {
+        if (!Rechten.MagScannen(Rol))
+        {
+            Navigatie.NavigateTo(Rechten.Startpagina(Rol), replace: true);
+            return Task.CompletedTask;
+        }
+
+        if (Sessie.Paginas.Count == 0)
+        {
+            // Rechtstreeks geopend (bijv. het ontwerpbord): een verzonnen foto.
+            Sessie.Voegtoe(new Pagina(Paginabron.Camera, "Foto 1", Pagina.Gevonden));
+        }
+
+        if (Index < 0 || Index >= Sessie.Paginas.Count || !Sessie.Paginas[Index].IsFoto)
+        {
+            // Een PDF of e-factuur snijd je niet bij: de eerste foto, of anders door naar versturen.
+            Index = Sessie.Paginas.ToList().FindIndex(p => p.IsFoto);
+            if (Index < 0)
+            {
+                Navigatie.NavigateTo("scannen/versturen?verder=1", replace: true);
+                return Task.CompletedTask;
+            }
+        }
+
+        pagina = Sessie.Paginas[Index];
+        punten = Tekst(pagina.Hoeken ?? Pagina.Gevonden);
+        draaiing = pagina.Draaiing;
+        filter = pagina.Filter;
+        heel = pagina.Hoeken is { } h && h.SequenceEqual(Pagina.Heel);
+        return Task.CompletedTask;
+    }
+
+    private void Draai() => draaiing = (draaiing + 1) % 4;
+
+    private void WisselRanden()
+    {
+        heel = !heel;
+        punten = Tekst(heel ? Pagina.Heel : Pagina.Gevonden);
+    }
+
+    private void VolgendFilter() => filter = (Scanfilter)(((int)filter + 1) % 3);
+
+    private void Bewaar() => Sessie.Vervang(Index, pagina! with { Hoeken = Lees(punten), Draaiing = draaiing, Filter = filter });
+
+    private void Klaar()
+    {
+        Bewaar();
+        Navigatie.NavigateTo("scannen/versturen?verder=1");
+    }
+
+    private void NogEen()
+    {
+        Bewaar();
+        Navigatie.NavigateTo("scannen?verder=1");
+    }
+
+    /// <summary>Opnieuw (camera): deze foto weg en terug naar de camera. Annuleren (gekozen foto): weg en terug.</summary>
+    private void Opnieuw()
+    {
+        var bron = pagina!.Bron;
+        Sessie.Verwijder(Index);
+        Navigatie.NavigateTo(bron == Paginabron.Camera ? "scannen?verder=1" : Sessie.Paginas.Count > 0 ? "scannen/versturen?verder=1" : Rechten.Startpagina(Rol));
+    }
+
+    private static string Filternaam(Scanfilter f) => f switch
+    {
+        Scanfilter.Foto => "Foto",
+        Scanfilter.ZwartWit => "Zwart-wit",
+        _ => "Document",
+    };
+
+    /// <summary>"0.257,0.198;0.707,0.184;..." (met een punt, los van de taal; zo leest beweging.js het).</summary>
+    internal static string Tekst(IReadOnlyList<Hoekpunt> hoeken) =>
+        string.Join(';', hoeken.Select(h => $"{h.X.ToString("0.####", CultureInfo.InvariantCulture)},{h.Y.ToString("0.####", CultureInfo.InvariantCulture)}"));
+
+    internal static IReadOnlyList<Hoekpunt> Lees(string tekst)
+    {
+        var hoeken = (tekst ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(d => d.Split(','))
+            .Where(d => d.Length == 2 && double.TryParse(d[0], NumberStyles.Float, CultureInfo.InvariantCulture, out _) && double.TryParse(d[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            .Select(d => new Hoekpunt(Math.Clamp(double.Parse(d[0], CultureInfo.InvariantCulture), 0, 1), Math.Clamp(double.Parse(d[1], CultureInfo.InvariantCulture), 0, 1)))
+            .ToList();
+        return hoeken.Count == 4 ? hoeken : Pagina.Gevonden;
+    }
+}

@@ -236,8 +236,23 @@ public sealed record Zending(
     IReadOnlyList<Standmoment> Verloop,
     string? Bij = null);
 
-/// <summary>Wat de klant verstuurt: de pagina's, inkoop of verkoop, een opmerking, en eventueel de betaling waar het bij hoort.</summary>
-public sealed record NieuweZending(int Paginas, Zendingsoort Soort, string? Opmerking, Guid? Mutatie = null);
+/// <summary>
+/// Wat de klant verstuurt: de pagina's, inkoop of verkoop, een opmerking, eventueel de betaling waar het bij hoort, en per
+/// pagina de bijsnijding (<see cref="Pagina"/>; leeg = zoals hij is).
+/// </summary>
+public sealed record NieuweZending(int Paginas, Zendingsoort Soort, string? Opmerking, Guid? Mutatie = null, IReadOnlyList<Pagina>? Bewerkingen = null);
+
+/// <summary>Wat vegen over een betaling doet; de klant kiest het zelf per richting (Meer, Vegen).</summary>
+public enum Veegactie
+{
+    Prive,
+    FotoMaken,
+    Uploaden,
+    Niets,
+}
+
+/// <summary>De voorkeuren van de klant in de app (bij zijn account bewaard, dus op elk toestel gelijk).</summary>
+public sealed record Voorkeuren(Veegactie NaarRechts = Veegactie.Prive, Veegactie NaarLinks = Veegactie.FotoMaken);
 
 public enum Gespreksstand
 {

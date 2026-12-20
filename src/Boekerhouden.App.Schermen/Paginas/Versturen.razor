@@ -6,8 +6,8 @@
 
 <PageTitle>Versturen · Sifer</PageTitle>
 
-<Navbalk Titel="@(Mutatie is null ? "Versturen" : "Bon bij betaling")">
-    <Links><a class="navknop" href="@($"scannen?paginas={aantal}" + Mee)">Terug</a></Links>
+<Navbalk Titel="@(MutatieVan is null ? "Versturen" : "Bon bij betaling")">
+    <Links><a class="navknop" href="scannen?verder=1">Terug</a></Links>
 </Navbalk>
 
 @if (betaling is { } b)
@@ -23,20 +23,32 @@
 }
 
 <div class="paginastrook" aria-label="Pagina's">
-    @for (var i = 1; i <= aantal; i++)
+    @for (var i = 0; i < Sessie.Paginas.Count; i++)
     {
-        <figure class="paginatje">
-            <Documentbeeld Bon="true" />
-            <figcaption>@i</figcaption>
+        var p = Sessie.Paginas[i];
+        var index = i;
+        <figure class="paginatje" @key="(index, p.Naam)">
+            @if (p.IsFoto)
+            {
+                <a href="@($"scannen/bijsnijden?pagina={index}")" aria-label="@($"Pagina {index + 1} bijsnijden")"><Documentbeeld Bon="true" Klasse="@($"filter-{p.Filter.ToString().ToLowerInvariant()}")" /></a>
+            }
+            else
+            {
+                <Documentbeeld Bon="false" />
+            }
+            <figcaption>@(p.IsFoto ? index + 1 : "PDF")</figcaption>
+            <button type="button" class="paginatje-weg" aria-label="@($"Pagina {index + 1} weghalen")" @onclick="() => Weg(index)"><Icoon Naam="x" /></button>
         </figure>
     }
-    @if (aantal < 20)
+    @if (Sessie.Paginas.Count < 20)
     {
-        <a class="paginatje erbij" href="@($"scannen?paginas={aantal}" + Mee)"><Icoon Naam="plus" /><span>Pagina erbij</span></a>
+        <button type="button" class="paginatje erbij" @onclick="() => erbij = true"><Icoon Naam="plus" /><span>Pagina erbij</span></button>
     }
 </div>
 
-@if (Mutatie is null && Vraag is null)
+<Uploadkeuze @bind-Open="erbij" Vraag="Sessie.Vraag" Mutatie="Sessie.Mutatie" Rekening="Sessie.Rekening" />
+
+@if (MutatieVan is null && VraagVan is null)
 {
     <section class="veldgroep">
         <h2>Wat is het?</h2>
@@ -51,7 +63,7 @@
 
 <div class="onderbalk">
     <button type="button" class="knop knop-hoofd knop-breed" disabled="@bezig" @onclick="Verstuur">
-        <Icoon Naam="paper-plane-tilt" /><span>@(aantal == 1 ? "Versturen" : $"{aantal} pagina's versturen")</span>
+        <Icoon Naam="paper-plane-tilt" /><span>@(aantal <= 1 ? "Versturen" : $"{aantal} pagina's versturen")</span>
     </button>
 </div>
 
@@ -61,8 +73,17 @@
     private Zendingsoort soort = Zendingsoort.Inkoop;
     private string opmerking = "";
     private bool bezig;
-    private int aantal = 1;
+    private bool erbij;
     private Bankmutatie? betaling;
+
+    [Inject]
+    private Scansessie Sessie { get; set; } = default!;
+
+    private int aantal => Sessie.Paginas.Count;
+
+    /// <summary>Verder met de pagina's uit de scansessie (anders, rechtstreeks geopend, verzonnen pagina's).</summary>
+    [SupplyParameterFromQuery(Name = "verder")]
+    public int Verder { get; set; }
 
     [SupplyParameterFromQuery(Name = "paginas")]
     public int Paginas { get; set; }
@@ -78,9 +99,11 @@
     [SupplyParameterFromQuery(Name = "rekening")]
     public Guid? Rekening { get; set; }
 
-    private string Mee => (Vraag is { } v ? $"&vraag={v}" : "") + (Mutatie is { } m ? $"&mutatie={m}&rekening={Rekening}" : "");
+    private Guid? VraagVan => Vraag ?? Sessie.Vraag;
 
-    protected override void OnParametersSet() => aantal = Math.Clamp(Paginas, 1, 20);
+    private Guid? MutatieVan => Mutatie ?? Sessie.Mutatie;
+
+    private Guid? RekeningVan => Rekening ?? Sessie.Rekening;
 
     protected override async Task Laad()
     {
@@ -90,29 +113,52 @@
             return;
         }
 
-        betaling = Mutatie is { } m && Rekening is { } r && Stand.Huidige is { } a && Rechten.MagBankAanvullen(a)
+        if (Verder != 1 || Sessie.Paginas.Count == 0)
+        {
+            // Rechtstreeks geopend (een link, het ontwerpbord): de pagina's uit het adres, als verzonnen foto's.
+            Sessie.Begin(Vraag, Mutatie, Rekening);
+            for (var i = 0; i < Math.Clamp(Paginas, 1, 20); i++)
+            {
+                Sessie.Voegtoe(new Pagina(Paginabron.Camera, $"Foto {i + 1}", Pagina.Gevonden));
+            }
+        }
+
+        betaling = MutatieVan is { } m && RekeningVan is { } r && Stand.Huidige is { } a && Rechten.MagBankAanvullen(a)
             ? (await Gegevens.Bankmutaties(Administratie, r)).FirstOrDefault(x => x.Id == m)
             : null;
+    }
+
+    private void Weg(int index)
+    {
+        Sessie.Verwijder(index);
+        if (Sessie.Paginas.Count == 0)
+        {
+            Navigatie.NavigateTo("scannen?verder=1");
+        }
     }
 
     private async Task Verstuur()
     {
         bezig = true;
-        if (Vraag is { } vraag)
+        if (VraagVan is { } vraag)
         {
             await Gegevens.Beantwoord(Administratie, vraag, new Antwoord(Antwoordsoort.Bon, opmerking, aantal));
+            Sessie.Begin();
             await Stand.Tel();
             Stand.Meld("Verstuurd, dank je");
             Navigatie.NavigateTo("berichten");
             return;
         }
 
-        await Gegevens.Verstuur(Administratie, new NieuweZending(aantal, Mutatie is null ? soort : Zendingsoort.Inkoop, opmerking, Mutatie));
-        if (Mutatie is not null)
+        var mutatie = MutatieVan;
+        var rekening = RekeningVan;
+        await Gegevens.Verstuur(Administratie, new NieuweZending(aantal, mutatie is null ? soort : Zendingsoort.Inkoop, opmerking, mutatie, [.. Sessie.Paginas]));
+        Sessie.Begin();
+        if (mutatie is not null)
         {
             await Stand.Tel();
             Stand.Meld($"Bon toegevoegd bij {betaling?.Tegenpartij ?? "de betaling"}");
-            Navigatie.NavigateTo("bank" + (Rekening is { } r ? $"?rekening={r}" : ""));
+            Navigatie.NavigateTo("bank" + (rekening is { } r ? $"?rekening={r}" : ""));
             return;
         }
 

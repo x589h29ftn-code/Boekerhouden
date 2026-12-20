@@ -250,7 +250,7 @@ uit), dan blokkeert Sifer het toestel en krijgt de beheerder een melding.
  Telefoon                                   Server (Nederland)                          Kantoor
  ────────                                   ──────────────────                          ───────
  foto's (pagina's) of een gedeelde PDF
-   │ randen zoeken en rechtzetten (toestel)
+   │ randen zoeken (toestel), bijsnijden (§7b)
    │ inkoop of verkoop
    │ opmerking (mag leeg)
    │ (vanuit Bank: de betaling waar hij bij hoort)
@@ -308,11 +308,16 @@ want per klant past iets anders:
 van Sifer. Het logo, de kleuren of de vormgeving van een bestaande bank nemen we bewust niet over: een app die eruitziet
 als je bank, is precies wat phishing doet, en het mag merkrechtelijk ook niet.
 
-- **De kop** loopt over de volle breedte tot onder de statusbalk (inkt, met een vleug roest):
-  - de rekening met naam en IBAN, en een groot saldo van het laatste afschrift;
-  - bij meer rekeningen veeg je ertussen, met stipjes eronder (`beweging.js` kiest de rekening waar de rij stopt);
-  - daaronder ronde snelknoppen: *Zonder bon* (met het aantal, en een stipje als er iets ontbreekt), *Scannen*, *Zoeken*
-    en *Privé*.
+- **De kop** loopt over de volle breedte tot onder de statusbalk, in inkt met dunne lijnen zoals op een kasblad:
+  - de rekeningen als tabs met hun naam (de gekozen onderstreept); vegen of een tab aantikken wisselt (`beweging.js`
+    kiest de rekening waar de rij stopt);
+  - per rekening de IBAN en het saldo van het laatste afschrift, groot met de centen klein, en daaronder een dubbele
+    streep in roest, zoals onder een totaal in een kasboek;
+  - daaronder vier tegels: *Zonder bon* (met het aantal), *Uploaden* (foto maken of een foto of bestand kiezen, §7b),
+    *Zoeken* en *Filter* (alles, zonder bon, privé, bij, af, en een snelkoppeling naar het instellen van vegen).
+- **Eigen gezicht.** De opzet (saldo, betalingen per dag, vegen) is wat iedereen van een bank-app kent, maar de vorm is
+  van Sifer: geen rekeningkaart met stipjes eronder, geen rij ronde knoppen, geen kleur of vorm van een bank. De
+  kasboeklijnen, tabs, dubbele streep en tegels komen uit de boekhouding zelf.
 - **Bij scrollen** vervaagt de kop en verschijnt een smalle balk met rekening en saldo. Dat gaat met scroll-driven CSS,
   zonder script; zonder ondersteuning blijft de kop gewoon staan.
 - **De betalingen** liggen als wit paneel met ronde hoeken over de kop:
@@ -325,9 +330,13 @@ als je bank, is precies wat phishing doet, en het mag merkrechtelijk ook niet.
     paperclip als er een bon of factuur bij hoort). In de warme kleur staat "Bon ontbreekt", en zolang hij nog niet
     verwerkt is de soort en de tijd ("Pinbetaling · 07:41");
   - het bedrag staat zoals een bank het toont: zonder euroteken, "-86,45" en "+2.000,00".
-- **vegen**:
-  - naar links: *bon toevoegen*. De camera opent, en de bon gaat als inkoop met die betaling erbij;
-  - naar rechts: *privé*. Staat *privé meteen boeken* aan, dan boekt Sifer de betaling meteen op de privérekening die het
+- **vegen**, en wat elke kant doet, kiest de klant zelf (*Meer › Vegen in de bank*, met een regel om het uit te
+  proberen). Per kant *Privé*, *Foto maken*, *Uploaden* of *Niets*; standaard rechts privé en links foto maken. Het is
+  een voorkeur van de gebruiker, niet van de administratie: hij staat op de server (`Voorkeuren`), dus op elk toestel
+  hetzelfde.
+  - *Foto maken*: de camera opent (§7b), en de bon gaat als inkoop met die betaling erbij;
+  - *Uploaden*: het blad met *Foto maken*, *Uit fotobibliotheek* en *Uit bestanden*, ook met die betaling erbij;
+  - *Privé*: staat *privé meteen boeken* aan, dan boekt Sifer de betaling meteen op de privérekening die het
     kantoor koos: privéopnamen bij een eenmanszaak, rekening-courant bij een BV. Dat gaat via de gewone boekingsweg
     (keten, wijzigingslog "door de klant in de app"). In de melding staat *Ongedaan maken*, en het kantoor kan het daarna
     altijd nog aanpassen. Staat het uit, dan is het een aanwijzing voor het kantoor.
@@ -336,7 +345,7 @@ als je bank, is precies wat phishing doet, en het mag merkrechtelijk ook niet.
   klapt hij dicht;
 - **aantikken** opent de betaling op een eigen scherm (`BankbetalingPagina`):
   - het icoon, de tegenpartij, een groot bedrag, datum en tijd, en de stand;
-  - zonder bon dezelfde keuzes: bon fotograferen, uit bestanden, privé;
+  - zonder bon drie tegels: *Foto maken*, *Uploaden* en *Privé*;
   - de details (soort, tegenrekening, omschrijving, boekdatum, rekening) en *In de boekhouding* (geboekt op, hoort bij);
   - een opmerking voor het kantoor en *Vraag stellen over deze betaling*.
 
@@ -376,6 +385,50 @@ werkwijze bij de administratie (`AppAdministratie.Werkwijze`, `PriveMeteenBoeken
 | Klantportaal op het web | Bestanden slepen vanaf de pc | MA10 |
 | Peppol | E-facturen | later (README §5) |
 | Bankkoppeling (PSD2) | Bankmutaties | later (AD5) |
+
+## 7b. Camera, kiezen en bijsnijden
+
+**Toestemmingen.** Sifer vraagt alleen om de camera, en pas op het moment dat de klant een foto wil maken:
+
+| Wat | Toestemming | Hoe |
+|---|---|---|
+| Foto maken | Camera | Eerst een eigen scherm ("Foto's van je bonnen": waarvoor, en dat de foto's niet in de fotobibliotheek komen) met *Camera toestaan* en *Foto of bestand kiezen*. Pas na *Camera toestaan* de vraag van het systeem. Die komt maar één keer: een koude weigering is blijvend, daarom eerst de uitleg |
+| Uit fotobibliotheek | Geen | De fotokiezer van het systeem (iOS: PHPicker; Android: Photo Picker) geeft Sifer alleen de foto's die de klant kiest, zonder toegang tot de rest |
+| Uit bestanden | Geen | De bestandskiezer van het systeem (iOS: document picker; Android: `ACTION_OPEN_DOCUMENT`): PDF, JPEG, PNG of een e-factuur |
+| Delen vanuit een andere app | Geen | Het deelmenu (§7) |
+
+- **Geweigerd**: het scherm "Camera staat uit voor Sifer" met *Naar instellingen* (de instellingen van Sifer in de
+  telefoon) en *Foto of bestand kiezen*, dat altijd werkt. Terug in de app kijkt Sifer opnieuw hoe het staat.
+- **Elke keer opnieuw kijken**: vóór de camera opent, vraagt de app de stand op. Zo werkt ook *alleen deze keer*
+  (Android) of een toestemming die de klant later intrekt.
+- **Niet meer dan nodig**: in de app staat alleen de camera (iOS: `NSCameraUsageDescription` met een duidelijke zin;
+  Android: alleen `CAMERA`). Geen toegang tot alle foto's of de opslag (geen `READ_MEDIA_IMAGES`), geen microfoon (de
+  camera zonder geluid), geen locatie, en geen toestemming om in de fotobibliotheek te schrijven: foto's blijven in de
+  versleutelde map van de app (§8).
+- *Alleen inzien* kan niet scannen, en krijgt de vraag dus nooit.
+
+In de schermen staat dit achter `IApparaat` (`Camera`, `VraagCamera`, `OpenInstellingen`, `Kies`); in de app de echte
+functies van iOS en Android, in de voorbeeldhost nagebootst (`VoorbeeldApparaat`, met `?camera=vragen|geweigerd|aan`).
+
+**Uploaden** (de tegel in de bank, de tegel bij een betaling, de knop linksonder in de camera, *Pagina erbij*) opent een
+blad met *Foto maken*, *Uit fotobibliotheek* en *Uit bestanden*. Een gekozen foto gaat naar bijsnijden, een PDF of
+e-factuur meteen naar Versturen.
+
+**Bijsnijden** (`Bijsnijden`), na elke foto, ook een gekozen foto:
+
+- de foto met de randen die Sifer vond als kader, en daarbuiten gedimd;
+- vier hoeken en vier randen om te verslepen. Onder de vinger verschijnt een **loep** boven de vinger met dat stuk
+  vergroot, zodat een hoek precies op de hoek van de bon komt;
+- *Draaien* (een kwartslag), *Randen* of *Hele foto*, een filter (*Document*: grijs met meer contrast, zoals de scan;
+  *Foto*: de kleuren zoals ze zijn; *Zwart-wit*) en *Pagina erbij*;
+- bovenaan *Opnieuw* (camera) of *Annuleren* (gekozen foto), en *Klaar*. In Versturen tik je een pagina aan om opnieuw
+  bij te snijden, of haal je hem weg.
+
+Het bijsnijden is een **aanwijzing**, geen bewerking van het origineel: de app stuurt de foto zoals hij is, met de vier
+hoeken (tussen 0 en 1, los van de grootte), de draaiing en het filter. De server maakt er de scan van (`Fotoverbetering`:
+perspectief rechtzetten, draaien, grijs en contrast) en bewaart het origineel ernaast (bewaarplicht). Zo kan het kantoor
+altijd de foto zelf zien, en kan een betere bewerking later opnieuw. Op het toestel zelf alleen een voorbeeld voor de
+klant.
 
 ## 8. Wat er op de telefoon staat, en wat niet
 
@@ -427,12 +480,15 @@ kleur bij Bank (betalingen zonder bon), Berichten (vragen van het kantoor) en In
 | **Welkom, activeren, koppelen** | Merkteken op inkt; *Inloggen* of *Ik heb een uitnodiging*. Dan in drie stappen: activatiecode (zes vakjes), wachtwoord en tweestap (in de browser), Face ID of toestelcode. Daarna "Je toestel is gekoppeld" |
 | **Vergrendeld** | Geen gegevens; *Ontgrendelen* met Face ID, vingerafdruk of toestelcode |
 | **Overzicht** | Bovenaan de administratie (wisselen in een blad) en wat er gevraagd wordt, als één kaart ("3 betalingen zonder bon", "1 vraag van je boekhouder", "1 bon even nakijken"). Dan bank en kas met de liquiditeit van twaalf maanden en de rekeningen, te ontvangen en te betalen (met wat vervallen is), de btw van de lopende periode, en het resultaat tegen vorig jaar met de omzet per maand. Dezelfde cijfers als het dashboard (`DashboardDienst`; de test `Samenhang` controleert dat ze gelijk zijn). Erboven "bank bijgewerkt t/m 18 dec": de cijfers zijn zo actueel als de boekhouding |
-| **Bank** | Zie §7a: de kop met rekening en saldo, snelknoppen, het paneel met de betalingen per maand en dag, vegen, en per betaling een eigen scherm |
-| **Scannen** | De camera gaat meteen open en neemt de foto vanzelf zodra de randen stilstaan; of uit de fotobibliotheek. De gemaakte foto vliegt naar het stapeltje linksonder; *Klaar* gaat naar Versturen |
-| **Versturen** | De pagina's (*Pagina erbij*), inkoop of verkoop, een opmerking en *Versturen*. Vanuit Bank staat de betaling erboven |
+| **Bank** | Zie §7a: de kop met de rekeningen als tabs en het saldo, de tegels (zonder bon, uploaden, zoeken, filter), het paneel met de betalingen per maand en dag, vegen, en per betaling een eigen scherm met *Foto maken*, *Uploaden* en *Privé* |
+| **Camera toestaan** | Zie §7b: eerst de eigen uitleg met *Camera toestaan*, daarna de vraag van het systeem; geweigerd: *Naar instellingen*. Altijd ook *Foto of bestand kiezen* |
+| **Scannen** | De camera neemt de foto vanzelf zodra de randen stilstaan, of met de knop; linksonder kiezen uit foto's of bestanden. De foto vliegt naar het stapeltje en dan naar bijsnijden; *Klaar* gaat naar Versturen |
+| **Bijsnijden** | Zie §7b: de gevonden randen, hoeken en randen slepen met een loep, draaien, randen of hele foto, filter, pagina erbij |
+| **Uploaden** | Een blad: *Foto maken*, *Uit fotobibliotheek*, *Uit bestanden* |
+| **Versturen** | De pagina's (aantikken = opnieuw bijsnijden, weghalen, *Pagina erbij*), inkoop of verkoop, een opmerking en *Versturen*. Vanuit Bank staat de betaling erboven |
 | **Ingestuurd** | Per dag wat er binnenkwam, met de stand (versturen met een balkje, ontvangen, herkend, geboekt, vraag); bovenaan *Even nakijken* (onleesbaar, dubbel). Een zending toont het document, het verloop en wat er herkend is |
 | **Berichten** | Bovenaan *Te beantwoorden*: de vragen van het kantoor, met knoppen om meteen te antwoorden (zakelijk, privé, foto). Dan de gesprekken, lopend boven afgerond. Een gesprek met de berichten per dag en onderaan typen; *Nieuwe vraag* met een foto of bestand, ook vanaf een bon, factuur of betaling |
-| **Meer** | Wie er ingelogd is, verkoopfacturen (open, vervallen, betaald), openstaand (te ontvangen en te betalen), ingestuurd (met bank), mijn apparaten, wachtwoord en tweestap, hulp, uitloggen |
+| **Meer** | Wie er ingelogd is, verkoopfacturen (open, vervallen, betaald), openstaand (te ontvangen en te betalen), ingestuurd (met bank), vegen in de bank (wat links en rechts doet), mijn apparaten, wachtwoord en tweestap, hulp, uitloggen |
 
 Een klant met meer administraties ziet per administratie de werkwijze en rol die daar gelden; wisselen gaat bovenaan
 elk hoofdscherm. Een link of melding kan naar een administratie wijzen (`?a=`).
@@ -445,7 +501,9 @@ elk hoofdscherm. Een link of melding kan naar een administratie wijzen (`?a=`).
 | Grafieken | De staven groeien één voor één uit de as; de lijn van de liquiditeit tekent zich van links naar rechts; het punt van vandaag wipt op en heeft een zachte ring |
 | Bedragen | Het saldo van bank en kas en het resultaat tellen op tot het bedrag (het eindbedrag komt altijd van de server) |
 | Keuzes | Het witte vlak van een keuze (inkoop/verkoop, te ontvangen/te betalen) schuift mee; een chip en een knop geven een kleine veer |
-| Vegen | De regel volgt de vinger; de actie erachter wordt voller voorbij de drempel; loslaten schuift weg of veert terug |
+| Vegen | De regel volgt de vinger; de actie erachter (in de kleur van de gekozen actie) wordt voller voorbij de drempel; loslaten schuift weg of veert terug |
+| Bank bij scrollen | De kop vervaagt en schuift weg, de smalle balk met rekening en saldo komt erin (scroll-driven CSS, zonder script) |
+| Bijsnijden | De hoeken volgen de vinger, de loep schuift mee boven de vinger, het kader en het gedimde deel tekenen mee; draaien draait de foto in een vloeiende kwartslag |
 | Beantwoord | Een kaart of regel klapt dicht en de rest schuift vloeiend omhoog |
 | Blad en melding | Komen omhoog met de curve van iOS, en zakken ook weer weg; de melding wipt licht |
 | Kleine dingen | Een nieuw bolletje (geboekt, vraag) en het tabblad dat je kiest wippen even; een getypt cijfer van de activatiecode ook; de camera flitst en de foto vliegt naar het stapeltje; een nieuw bericht schuift in vanaf de kant van de afzender |
@@ -518,8 +576,9 @@ wordt, en gaan weg als de beheerder die verwijdert (README §3.9).
 - **anders dan de webapp** praat de app niet via een Blazor Server-verbinding, maar met een gewone JSON-API. Dat werkt
   beter met een wisselende verbinding en offline, en de aanvalsroute is kleiner (laag 1 in §6);
 - stukken die per platform eigen code vragen:
-  - camera: op iOS de documentscanner van iOS zelf (VisionKit); op Android CameraX (Apache-2.0), met het rechtzetten
-    op de server (`Fotoverbetering`) (MA6);
+  - camera: een eigen camerascherm op beide platforms (iOS: AVFoundation; Android: CameraX, Apache-2.0), randen zoeken
+    op het toestel (iOS: Vision; Android: OpenCV, Apache-2.0), het eigen bijsnijdscherm en het rechtzetten op de server
+    (`Fotoverbetering`) (MA6, §7b);
   - sleutels: Secure Enclave en Keychain op iOS; Android Keystore met BiometricPrompt (AndroidX Biometric,
     Apache-2.0);
   - het deelmenu (iOS: een share extension) en push.
@@ -635,7 +694,7 @@ Daarnaast, specifiek voor Sifer:
 | MA3 | Inloggen | Koppelen met wachtwoord plus passkey of authenticator; dagelijks biometrie of toestelcode; om de hoeveel dagen opnieuw volledig | **Zo**, met elke **90 dagen** opnieuw volledig inloggen (§5) |
 | MA4 | Wie geeft klanten toegang | Alleen de beheerder / ook een medewerker die kantoor-lid is van die administratie | Eerst **alleen de beheerder**; later eventueel de medewerker, alleen voor zijn eigen administraties |
 | MA5 | Activeren | Alleen de link per e-mail / link plus activatiecode via een ander kanaal | **Link plus code** (§4) |
-| MA6 | Camera op Android | Eigen camera (CameraX, open source) met het rechtzetten op de server / de documentscanner van Google (ML Kit; niet open source, via Google Play-services) | **Eigen camera**. Op iOS de documentscanner van iOS zelf: die hoort bij het systeem en is geen pakket |
+| MA6 | Camera en bijsnijden | Eigen camera (CameraX, open source) met het rechtzetten op de server / de documentscanner van Google (ML Kit; niet open source, via Google Play-services); op iOS de documentscanner van iOS of een eigen camera | **Eigen camera op beide platforms**, met een eigen bijsnijdscherm (hoeken en randen slepen met een loep, draaien, filter) en de toestemming met eigen uitleg vooraf (§7b). Eerst was het op iOS de documentscanner van iOS; die heeft een eigen vorm, en de klant moet op beide telefoons hetzelfde zien (wens gebruiker, december 2026) |
 | MA7 | App Attest en Play Integrity | Wel / niet (diensten van Apple en Google, niet open source) | **Eerst niet**: er staat niets geheims in de app en de server controleert alles. Na de pentest opnieuw bekijken |
 | MA8 | Meldingen | Push zonder inhoud / alleen e-mail | **Push zonder inhoud**, e-mail als extra |
 | MA9 | Rol *alleen aanleveren* | Wel / niet | **Wel** (§3) |
@@ -654,8 +713,8 @@ Elk plakje met tests, ook de negatieve toegangstests, en de documentatie bijgewe
 | M1 | **Klanten in Sifer**: `Gebruiker.Soort`, de rol *alleen aanleveren* en het recht `Aanleveren` (met alle diensten opnieuw langs `ToegangOveralTests`), uitnodigen met link en activatiecode, het tabblad Toegang per administratie, kantoorschermen dicht voor klanten, *Mijn apparaten* op de accountpagina | Het kantoor geeft klanten toegang |
 | M2 | **API en koppelen**: `/api/app/v1`, inloggen in de systeembrowser (PKCE), toestelsleutel, tokens gebonden aan het toestel (DPoP), apparaten bij de klant en bij Toegang, de inventaris- en veldentests, en bewaking op uitproberen | Een veilige weg naar binnen, bewezen met tests |
 | M3 | **De app, eerste versie**: koppelen, biometrie, administratie kiezen, Overzicht, uitloggen en ontkoppelen; via TestFlight en de interne test van Google Play bij twee of drie proefklanten | De klant ziet zijn cijfers |
-| M4 | **Scannen en versturen**: camera, pagina's, inkoop of verkoop en een opmerking, de versleutelde rij, hervatten, ontvangstbevestiging en stand, delen vanuit andere apps. Op de server zendingen, pagina's naar één PDF en de opmerking in `InleesDienst` | Bonnen en facturen vanaf de telefoon in inkoop of verkoop |
-| M4b | **Bank in de app** (§7a): de instellingen van de werkwijze per administratie, de afschriften in de API, *Zonder bon* uit de bank (wachttijd, regels die geen bon nodig hebben), privé meteen boeken op de gekozen rekening met ongedaan maken, een bon bij een betaling koppelen | De klant zet zelf bonnen bij zijn betalingen |
+| M4 | **Scannen en versturen**: camera met toestemming en eigen uitleg, kiezen uit foto's en bestanden, bijsnijden (§7b), pagina's, inkoop of verkoop en een opmerking, de versleutelde rij, hervatten, ontvangstbevestiging en stand, delen vanuit andere apps. Op de server zendingen, pagina's naar één PDF en de opmerking in `InleesDienst` | Bonnen en facturen vanaf de telefoon in inkoop of verkoop |
+| M4b | **Bank in de app** (§7a): de instellingen van de werkwijze per administratie, de afschriften in de API, *Zonder bon* uit de bank (wachttijd, regels die geen bon nodig hebben), privé meteen boeken op de gekozen rekening met ongedaan maken, een bon bij een betaling koppelen, vegen instellen per gebruiker | De klant zet zelf bonnen bij zijn betalingen |
 | M5 | **Berichten en vragen**: gesprekken, interne notities, *Vraag aan klant* vanuit bank en inkoop, push zonder inhoud, de werklijst bij het kantoor | Vragen en antwoorden in Sifer in plaats van in de mail |
 | M6 | **Inzien**: verkoopfacturen, openstaande posten, ingestuurde zendingen, documenten bekijken | De klant ziet waar zijn stukken staan |
 | M7 | **Naar buiten**: pentest van app en API, bevindingen oplossen, privacyteksten, publicatie in de App Store en Google Play, uitrol naar alle klanten | De app in de winkels |
@@ -671,6 +730,8 @@ M1 en M2 kunnen al op de webapp van kantoor gebouwd en getest worden. Live gaan 
 | `Diensten/GebruikerDienst.cs` | Klant uitnodigen, activeren, terugzetten; een klant nooit een pakketrol of de rol kantoor |
 | `Diensten/ApparaatDienst.cs` | Ook mobiele toestellen: registreren bij het eerste token, handtekening per verzoek controleren, ontkoppelen door klant of kantoor, automatisch blokkeren bij uitproberen |
 | `Diensten/InleesDienst.cs` | Een zending van meer pagina's als één document; inkoop of verkoop en de opmerking; een bon bij een betaling meteen aan die mutatie koppelen |
+| `Boekerhouden.Documenten/Fotoverbetering.cs` | Bijsnijden met de hoeken van de klant (perspectief rechtzetten naar een rechthoek), een draaiing in kwartslagen en de filters *Foto* (kleur, geen grijs) en *Zwart-wit*. Nu zoekt hij de bon zelf en zet hij scheef rechter; met hoeken van de klant gaan die voor |
+| Gebruikersvoorkeuren | Per gebruiker (niet per administratie) bewaren wat vegen doet (`Voorkeuren`), via de API op elk toestel hetzelfde |
 | `Diensten/BankDienst.cs` | De afschriften voor de app, *zonder bon* (wachttijd, regels), privé door de klant (boeken op de privérekening, terugdraaien) |
 | `Diensten/KantooroverzichtDienst.cs` | Het aantal open gesprekken in de werklijst |
 | Schermen (kantoor) | Tabblad Toegang, werklijst Berichten, *Vraag aan klant* in bank en inkoop; `Paginahulp` en een hoofdstuk in `Hulp.razor` |

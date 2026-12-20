@@ -1507,6 +1507,7 @@ a.regel:active, button.regel:active {
 }
 
 .paginatje.erbij {
+    background: none;
     justify-content: center;
     width: 92px;
     height: 120px;
@@ -1972,14 +1973,15 @@ a.regel:active, button.regel:active {
 /* ---------- Bank, zoals een bank-app (in de eigen huisstijl) ---------- */
 
 /* De kop over de volle breedte, tot onder de statusbalk: de rekening met een groot saldo, vegen tussen rekeningen. */
+/* De kop: inkt met fijne grootboeklijnen (het eigen gezicht van Sifer, geen gloed of kleur van een bank). */
 .bankkop {
     position: relative;
     margin: calc(-8px - var(--veilig-boven)) -16px 0;
     padding: calc(var(--veilig-boven) + 12px) 0 44px;
     overflow: hidden;
     background:
-        radial-gradient(120% 90% at 100% 0%, rgba(180, 83, 42, .3) 0%, transparent 55%),
-        linear-gradient(160deg, #22314f 0%, var(--inkt) 55%, #0f1828 100%);
+        repeating-linear-gradient(180deg, transparent 0 31px, rgba(255, 255, 255, .045) 31px 32px),
+        linear-gradient(170deg, #1f2d48 0%, var(--inkt) 70%);
     color: #ffffff;
 }
 
@@ -2008,12 +2010,8 @@ a.regel:active, button.regel:active {
 
 .rekeningslide {
     flex: 0 0 100%;
-    padding: 14px 20px 0;
+    padding: 16px 20px 0;
     scroll-snap-align: center;
-}
-
-.rs-naam {
-    font-size: 15px;
 }
 
 .rs-iban, .rs-onder {
@@ -2024,11 +2022,71 @@ a.regel:active, button.regel:active {
 }
 
 .rs-saldo {
-    margin-top: 18px;
+    margin-top: 6px;
     font-size: 38px;
     font-weight: 600;
     line-height: 1.1;
     letter-spacing: -.02em;
+}
+
+.rs-centen {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: 0;
+    opacity: .85;
+}
+
+/* De dubbele streep uit het merkteken: een totaal dat sluit. */
+.rs-streep {
+    display: block;
+    width: 44px;
+    height: 7px;
+    margin-top: 8px;
+    border-top: 2px solid var(--warm);
+    border-bottom: 2px solid var(--warm);
+    opacity: .9;
+}
+
+/* De rekeningen als tabs met een streep onder de gekozen. */
+.rekeningtabs {
+    display: flex;
+    gap: 22px;
+    margin-top: 6px;
+    padding: 0 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.rekeningtab {
+    position: relative;
+    flex: none;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: var(--inkt-tekst);
+    font-size: 15px;
+    transition: color 200ms ease;
+}
+
+.rekeningtab::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: #ffffff;
+    transform: scaleX(0);
+    transition: transform 300ms var(--uitloop);
+}
+
+.rekeningtab.aan {
+    color: #ffffff;
+}
+
+.rekeningtab.aan::after {
+    transform: scaleX(1);
 }
 
 .rs-onder {
@@ -2036,86 +2094,62 @@ a.regel:active, button.regel:active {
     letter-spacing: 0;
 }
 
-.stipjes {
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-    margin-top: 14px;
-}
-
-.stipjes span {
-    width: 6px;
-    height: 6px;
-    border-radius: 3px;
-    background: rgba(255, 255, 255, .3);
-    transition: width 320ms var(--uitloop), background-color 320ms ease;
-}
-
-.stipjes span.aan {
-    width: 18px;
-    background: #ffffff;
-}
-
 /* Ronde snelknoppen onder het saldo. */
+/* Snelknoppen als tegels (icoon en woord samen in één vlak). */
 .snelknoppen {
     display: grid;
     grid-auto-columns: 1fr;
     grid-auto-flow: column;
-    gap: 4px;
-    margin-top: 22px;
-    padding: 0 8px;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 0 16px;
 }
 
 .snelknop {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--inkt-tekst);
+    justify-content: center;
+    gap: 6px;
+    min-height: 64px;
+    padding: 10px 4px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .07);
+    color: #ffffff;
     font-size: 12px;
     text-align: center;
-    transition: color 200ms ease;
-}
-
-.snelknop-rond {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, .12);
-    color: #ffffff;
-    font-size: 22px;
     transition: transform 240ms var(--veer), background-color 200ms ease, color 200ms ease;
 }
 
-.snelknop:active .snelknop-rond {
-    transform: scale(.9);
+.snelknop .icoon {
+    font-size: 21px;
+}
+
+.snelknop:active {
+    transform: scale(.95);
     transition-duration: 60ms;
 }
 
 .snelknop.aan {
-    color: #ffffff;
-}
-
-.snelknop.aan .snelknop-rond {
+    border-color: transparent;
     background: #ffffff;
     color: var(--inkt);
 }
 
-.snelknop-stip {
+/* Het aantal zonder bon klein rechtsboven in de tegel: gewone tekst in de warme kleur, geen badge. */
+.snelknop-aantal {
     position: absolute;
-    top: 1px;
-    right: 1px;
-    width: 10px;
-    height: 10px;
-    border: 2px solid #1d2b45;
-    border-radius: 50%;
-    background: var(--warm);
+    top: 6px;
+    right: 9px;
+    color: #f0b08f;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.snelknop.aan .snelknop-aantal {
+    color: var(--warm);
 }
 
 /* Het paneel met de betalingen ligt met ronde hoeken over de kop. */
@@ -2270,7 +2304,7 @@ a.regel:active, button.regel:active {
 }
 
 @supports (animation-timeline: scroll()) {
-    .bankkop .rekeningrij, .bankkop .stipjes, .bankkop .snelknoppen {
+    .bankkop .rekeningrij, .bankkop .rekeningtabs, .bankkop .snelknoppen {
         animation: kop-weg linear both;
         animation-timeline: scroll(root);
         animation-range: 0 170px;
@@ -2416,12 +2450,44 @@ a.regel:active, button.regel:active {
     transition: transform 260ms var(--veer);
 }
 
-.veeg.naar-rechts .veeg-achter {
-    background: var(--inkt);
+.veeg.naar-rechts[data-rechts="prive"] .veeg-achter, .veeg.naar-links[data-links="prive"] .veeg-achter {
+    background: #56606e;
 }
 
-.veeg.naar-links .veeg-achter {
+.veeg.naar-rechts[data-rechts="foto"] .veeg-achter, .veeg.naar-links[data-links="foto"] .veeg-achter {
     background: var(--warm);
+}
+
+.veeg.naar-rechts[data-rechts="uploaden"] .veeg-achter, .veeg.naar-links[data-links="uploaden"] .veeg-achter {
+    background: #2f5f9e;
+}
+
+.veeg.naar-rechts:not([data-rechts]) .veeg-achter, .veeg.naar-links:not([data-links]) .veeg-achter {
+    background: var(--segment);
+}
+
+.regel-icoon.prive {
+    background: #e5e8ec;
+    color: #56606e;
+}
+
+.regel-icoon.foto {
+    background: var(--warm-zacht);
+    color: var(--warm);
+}
+
+.regel-icoon.niets {
+    background: var(--segment);
+    color: var(--zwak);
+}
+
+.groep-icoon {
+    color: var(--zwak);
+    font-size: 18px;
+}
+
+.blad-tweede {
+    margin-top: 12px;
 }
 
 .veeg.naar-rechts .veeg-prive, .veeg.naar-links .veeg-bon {
@@ -2582,6 +2648,305 @@ a.regel:active, button.regel:active {
     right: 0;
     left: 36px;
     border-top: .5px solid rgba(180, 83, 42, .18);
+}
+
+/* ---------- Toestemming voor de camera ---------- */
+
+.toestemming-midden {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 32px;
+    text-align: center;
+}
+
+.toestemming-midden h1 {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+
+.toestemming-midden p {
+    color: rgba(255, 255, 255, .72);
+    font-size: 15px;
+}
+
+.toestemming-beeld {
+    display: grid;
+    place-items: center;
+    width: 84px;
+    height: 84px;
+    margin-bottom: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .1);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+    font-size: 40px;
+    animation: ploep 600ms var(--veer) backwards;
+}
+
+.toestemming-beeld.uit {
+    color: #f0b08f;
+}
+
+.toestemming-knoppen {
+    display: grid;
+    gap: 10px;
+    padding: 0 24px calc(var(--veilig-onder) + 28px);
+}
+
+.toestemming-midden > *, .toestemming-knoppen > * {
+    animation: opkomst 520ms var(--uitloop) backwards;
+}
+
+.toestemming-midden > :nth-child(2) { animation-delay: 60ms; }
+.toestemming-midden > :nth-child(3) { animation-delay: 120ms; }
+.toestemming-knoppen > :nth-child(1) { animation-delay: 200ms; }
+.toestemming-knoppen > :nth-child(2) { animation-delay: 260ms; }
+
+/* ---------- Bijsnijden ---------- */
+
+.bijsnijden {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    background: #0d0f13;
+    color: #ffffff;
+}
+
+.bijsnijden .camera-boven {
+    align-items: center;
+}
+
+.bijsnijden-titel {
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.tekstknop-licht {
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: rgba(255, 255, 255, .85);
+    font-size: 16px;
+}
+
+.tekstknop-licht.sterk {
+    color: #f0b08f;
+    font-weight: 600;
+}
+
+.bijsnij-ruimte {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 0;
+    padding: 12px 24px;
+}
+
+.bijsnij-vlak {
+    position: relative;
+    height: min(100%, calc((100vw - 48px) * 4 / 3));
+    aspect-ratio: 3 / 4;
+    touch-action: none;
+    transition: transform 360ms var(--uitloop);
+}
+
+.bijsnij-vlak.draai-1 { transform: rotate(90deg) scale(.75); }
+.bijsnij-vlak.draai-2 { transform: rotate(180deg); }
+.bijsnij-vlak.draai-3 { transform: rotate(270deg) scale(.75); }
+
+.bijsnij-foto, .loep-foto {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-drag: none;
+    transition: filter 300ms ease;
+}
+
+.filter-document {
+    filter: grayscale(1) contrast(1.35) brightness(1.08);
+}
+
+.filter-zwartwit {
+    filter: grayscale(1) contrast(2.2) brightness(1.15);
+}
+
+.bijsnij-kader {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.bijsnij-buiten {
+    fill: rgba(5, 7, 10, .58);
+}
+
+.bijsnij-rand {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+}
+
+.greep {
+    position: absolute;
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    transform: translate(-50%, -50%);
+    touch-action: none;
+    cursor: grab;
+}
+
+.greep::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(180, 83, 42, .9), 0 2px 8px rgba(0, 0, 0, .5);
+    transform: translate(-50%, -50%);
+    transition: transform 200ms var(--veer);
+}
+
+.hoekgreep::after {
+    width: 18px;
+    height: 18px;
+}
+
+.randgreep::after {
+    width: 12px;
+    height: 12px;
+    opacity: .9;
+}
+
+.greep.actief::after {
+    transform: translate(-50%, -50%) scale(1.35);
+}
+
+.bijsnij-vlak.sleept .bijsnij-rand {
+    stroke: #f0b08f;
+}
+
+/* De loep boven de vinger: een vergroting van de foto rond het punt, met een kruisje. */
+.loep {
+    position: absolute;
+    z-index: 3;
+    width: 96px;
+    height: 96px;
+    overflow: hidden;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: #000000;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 40px)) scale(.6);
+    transition: opacity 150ms ease, transform 200ms var(--veer);
+}
+
+.loep.aan {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 40px));
+}
+
+.loep.onder.aan {
+    transform: translate(-50%, 40px);
+}
+
+.loep::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #f0b08f;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.loep-foto {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: auto;
+    height: auto;
+    transform-origin: 0 0;
+}
+
+.bijsnij-gereedschap {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 8px 12px calc(var(--veilig-onder) + 20px);
+}
+
+.gereedschap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 60px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: rgba(255, 255, 255, .8);
+    font-size: 12px;
+    transition: color 200ms ease;
+}
+
+.gereedschap .icoon {
+    font-size: 24px;
+    transition: transform 260ms var(--veer);
+}
+
+.gereedschap:active .icoon {
+    transform: scale(.85);
+}
+
+.gereedschap.aan {
+    color: #f0b08f;
+}
+
+.paginatje {
+    position: relative;
+}
+
+.paginatje-weg {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--vlak);
+    border-radius: 50%;
+    background: var(--zacht);
+    color: #ffffff;
+    font-size: 12px;
+}
+
+.documentbeeld.filter-document img {
+    filter: grayscale(1) contrast(1.2);
+}
+
+.documentbeeld.filter-zwartwit img {
+    filter: grayscale(1) contrast(1.8);
 }
 
 /* ---------- Tabbalk ---------- */

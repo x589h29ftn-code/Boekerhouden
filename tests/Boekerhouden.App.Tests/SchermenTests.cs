@@ -32,7 +32,10 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
     [InlineData("bank", "Bank")]
     [InlineData("bank?filter=zonder-bon", "Bouwmarkt De Hamer")]
     [InlineData("bank/betaling/00000007-0007-0000-0000-000000000000?rekening=00000001-0006-0000-0000-000000000000", "Pinbetaling 12-12-2026 14:32")]
-    [InlineData("scannen", "Houd de bon in beeld")]
+    [InlineData("scannen", "<h1>Foto's van je bonnen</h1>")]
+    [InlineData("scannen?camera=geweigerd", "Camera staat uit voor Sifer")]
+    [InlineData("scannen?camera=aan", "Houd de bon in beeld")]
+    [InlineData("scannen/bijsnijden?pagina=0", "Bijsnijden")]
     [InlineData("scannen/versturen?paginas=2", "2 pagina&#x27;s versturen")]
     [InlineData("ingestuurd", "Ingestuurd")]
     [InlineData("ingestuurd/00000001-0003-0000-0000-000000000000", "Bakkersgroothandel Zuid")]
@@ -45,6 +48,7 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
     [InlineData("verkoopfacturen/20260143", "Catering Van Dam")]
     [InlineData("openstaand", "Openstaand")]
     [InlineData("apparaten", "iPad van Jan")]
+    [InlineData("instellingen/vegen", "Naar rechts vegen")]
     [InlineData("overzicht?a=" + Schilder, "Schildersbedrijf Voorbeeld")]
     [InlineData("ingestuurd?a=" + Lunchroom, "Groothandel Vers")]
     public async Task Elk_scherm_komt_op(string adres, string verwacht)
@@ -123,7 +127,10 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
         Assert.Contains("Zakelijke rekening", html, StringComparison.Ordinal);
         Assert.Contains("Spaarrekening", html, StringComparison.Ordinal);
         Assert.Contains("data-kies-rekening=\"1\"", html, StringComparison.Ordinal);
-        Assert.Contains("3 zonder bon", html, StringComparison.Ordinal);
+        Assert.Contains("3 betalingen zonder bon", html, StringComparison.Ordinal);
+        Assert.Contains(">Uploaden</span>", html, StringComparison.Ordinal);
+        Assert.Contains(">Filter</span>", html, StringComparison.Ordinal);
+        Assert.Contains("rs-streep", html, StringComparison.Ordinal);
         Assert.Contains(">December</h2>", html, StringComparison.Ordinal);
         Assert.Contains("2.000,00", html, StringComparison.Ordinal);
         Assert.Contains("Inkoop grondstoffen", html, StringComparison.Ordinal);
@@ -148,5 +155,60 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
         Assert.DoesNotContain("href=\"overzicht\" class=\"tab", html, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"bank\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"scannen\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Vegen_volgt_de_voorkeur_naar_rechts_prive_en_naar_links_een_foto()
+    {
+        using var client = app.CreateClient();
+        var html = await client.GetStringAsync(new Uri("bank?filter=zonder-bon", UriKind.Relative));
+
+        Assert.Contains("data-rechts=\"prive\" data-links=\"foto\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-veeg-links", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bij_een_betaling_foto_maken_en_uploaden_in_plaats_van_alleen_prive()
+    {
+        using var client = app.CreateClient();
+        var html = await client.GetStringAsync(new Uri("bank/betaling/00000007-0007-0000-0000-000000000000?rekening=00000001-0006-0000-0000-000000000000", UriKind.Relative));
+
+        Assert.Contains("scannen?nieuw=1&amp;mutatie=00000007-0007-0000-0000-000000000000", html, StringComparison.Ordinal);
+        Assert.Contains(">Uploaden</span>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bijsnijden_heeft_vier_hoeken_vier_randen_een_loep_en_de_filters()
+    {
+        using var client = app.CreateClient();
+        var html = await client.GetStringAsync(new Uri("scannen/bijsnijden?pagina=0", UriKind.Relative));
+
+        Assert.Contains("data-bijsnijden", html, StringComparison.Ordinal);
+        Assert.Equal(4, Tel(html, "greep hoekgreep"));
+        Assert.Equal(4, Tel(html, "greep randgreep"));
+        Assert.Contains("class=\"loep", html, StringComparison.Ordinal);
+        Assert.Contains("data-punten-uit", html, StringComparison.Ordinal);
+        Assert.Contains(">Draaien</span>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Wie_alleen_inziet_krijgt_geen_camera_en_geen_vraag_om_toestemming()
+    {
+        using var client = app.CreateClient();
+        var scannen = await client.GetStringAsync(new Uri("scannen?a=" + Vastgoed, UriKind.Relative));
+
+        Assert.DoesNotContain("Houd de bon in beeld", scannen, StringComparison.Ordinal);
+        Assert.DoesNotContain("Camera toestaan", scannen, StringComparison.Ordinal);
+    }
+
+    private static int Tel(string html, string stuk)
+    {
+        var aantal = 0;
+        for (var i = html.IndexOf(stuk, StringComparison.Ordinal); i >= 0; i = html.IndexOf(stuk, i + stuk.Length, StringComparison.Ordinal))
+        {
+            aantal++;
+        }
+
+        return aantal;
     }
 }

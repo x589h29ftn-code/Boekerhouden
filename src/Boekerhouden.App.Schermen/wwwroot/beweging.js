@@ -1,5 +1,5 @@
 // Kleine bewegingen die CSS alleen niet kan: een bedrag dat bij het openen van een scherm optelt (data-telop = het
-// bedrag in hele euro's), vegen tussen rekeningen en vegen over een betaling. Het eindbedrag op het scherm komt altijd van de server; dit script laat het alleen oplopen en
+// bedrag in hele euro's), vegen tussen rekeningen, vegen over een betaling en het kader bij het bijsnijden. Het eindbedrag op het scherm komt altijd van de server; dit script laat het alleen oplopen en
 // zet daarna precies die tekst terug. Niets bij "minder beweging", en geen inline script (CSP): als module geladen.
 const minder = window.matchMedia('(prefers-reduced-motion: reduce)');
 const getal = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 });
@@ -43,6 +43,140 @@ function rekeningrij(rij) {
     };
     if ('onscrollend' in window) rij.addEventListener('scrollend', stil);
     else rij.addEventListener('scroll', () => { clearTimeout(wacht); wacht = setTimeout(stil, 140); });
+    // Een rekening gekozen met de tabs: de rij schuift mee.
+    new MutationObserver(() => {
+        const i = Number(rij.dataset.huidig || 0);
+        if (Math.round(rij.scrollLeft / Math.max(1, rij.clientWidth)) !== i) rij.scrollTo({ left: i * rij.clientWidth, behavior: minder.matches ? 'instant' : 'smooth' });
+    }).observe(rij, { attributes: true, attributeFilter: ['data-huidig'] });
+}
+
+// Bijsnijden: de vier hoeken en de vier randen van het kader verslepen, met een loep boven de vinger. De hoeken staan
+// als deel van de foto (0 tot 1) in data-punten; na het loslaten gaan ze naar het verborgen veld (data-punten-uit), zodat
+// Blazor ze heeft. Werkt ook als de foto een kwartslag gedraaid is (draai-1 t/m draai-3).
+const vlakken = new WeakSet();
+
+function bijsnijden(vlak) {
+    if (vlakken.has(vlak)) return;
+    vlakken.add(vlak);
+    const uit = vlak.closest('.bijsnijden')?.querySelector('[data-punten-uit]');
+    const buiten = vlak.querySelector('.bijsnij-buiten');
+    const rand = vlak.querySelector('.bijsnij-rand');
+    const loep = vlak.querySelector('.loep');
+    const foto = vlak.querySelector('.bijsnij-foto');
+    const kopie = foto.cloneNode();
+    loep.appendChild(kopie);
+    const klem = v => Math.min(1, Math.max(0, v));
+    const lees = t => {
+        const r = (t || '').split(';').map(d => d.split(',').map(Number));
+        return r.length === 4 && r.every(x => x.length === 2 && x.every(Number.isFinite)) ? r : [[0, 0], [1, 0], [1, 1], [0, 1]];
+    };
+    let p = lees(vlak.dataset.punten);
+    let laatst = vlak.dataset.punten;
+
+    const teken = () => {
+        const pts = p.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`);
+        rand.setAttribute('points', pts.join(' '));
+        buiten.setAttribute('d', `M0 0H100V100H0Z M${pts.join(' L')} Z`);
+        vlak.querySelectorAll('[data-hoek]').forEach(g => {
+            const [x, y] = p[Number(g.dataset.hoek)];
+            g.style.left = `${x * 100}%`;
+            g.style.top = `${y * 100}%`;
+        });
+        vlak.querySelectorAll('[data-rand]').forEach(g => {
+            const i = Number(g.dataset.rand);
+            const a = p[i], b = p[(i + 1) % 4];
+            g.style.left = `${(a[0] + b[0]) * 50}%`;
+            g.style.top = `${(a[1] + b[1]) * 50}%`;
+        });
+    };
+
+    const bewaar = () => {
+        const t = p.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join(';');
+        laatst = t;
+        vlak.dataset.punten = t;
+        if (uit) {
+            uit.value = t;
+            uit.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    };
+
+    // Van de vinger naar de foto: terug draaien en schalen om het midden van het vlak.
+    const lokaal = e => {
+        const r = vlak.getBoundingClientRect();
+        const w = vlak.offsetWidth, h = vlak.offsetHeight;
+        const n = Number((vlak.className.match(/draai-(\d)/) || [])[1] || 0);
+        const schaal = n % 2 ? w / h : 1;
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        const a = -n * Math.PI / 2;
+        const rx = (dx * Math.cos(a) - dy * Math.sin(a)) / schaal;
+        const ry = (dx * Math.sin(a) + dy * Math.cos(a)) / schaal;
+        return [klem((rx + w / 2) / w), klem((ry + h / 2) / h)];
+    };
+
+    const toonLoep = ([x, y]) => {
+        const w = vlak.offsetWidth, h = vlak.offsetHeight, straal = 48, zoom = 2.4;
+        loep.classList.add('aan');
+        loep.classList.toggle('onder', y < 0.22);
+        loep.style.left = `${x * 100}%`;
+        loep.style.top = `${y * 100}%`;
+        kopie.className = foto.className.replace('bijsnij-foto', 'loep-foto');
+        kopie.style.width = `${w * zoom}px`;
+        kopie.style.height = `${h * zoom}px`;
+        kopie.style.transform = `translate(${straal - x * w * zoom}px, ${straal - y * h * zoom}px)`;
+    };
+
+    vlak.addEventListener('pointerdown', e => {
+        const greep = e.target.closest('.greep');
+        if (!greep) return;
+        e.preventDefault();
+        greep.setPointerCapture?.(e.pointerId);
+        vlak.classList.add('sleept');
+        greep.classList.add('actief');
+        const hoek = greep.dataset.hoek !== undefined ? Number(greep.dataset.hoek) : null;
+        const zijde = greep.dataset.rand !== undefined ? Number(greep.dataset.rand) : null;
+        const start = lokaal(e);
+        const begin = p.map(q => q.slice());
+        const beweeg = ev => {
+            const [x, y] = lokaal(ev);
+            if (hoek !== null) {
+                p[hoek] = [x, y];
+            } else {
+                // Een rand schuift recht op zichzelf: boven en onder omhoog of omlaag, links en rechts opzij.
+                const a = zijde, b = (zijde + 1) % 4;
+                if (zijde % 2 === 0) {
+                    p[a] = [begin[a][0], klem(begin[a][1] + y - start[1])];
+                    p[b] = [begin[b][0], klem(begin[b][1] + y - start[1])];
+                } else {
+                    p[a] = [klem(begin[a][0] + x - start[0]), begin[a][1]];
+                    p[b] = [klem(begin[b][0] + x - start[0]), begin[b][1]];
+                }
+            }
+            teken();
+            toonLoep(hoek !== null ? p[hoek] : [x, y]);
+        };
+        const los = () => {
+            greep.removeEventListener('pointermove', beweeg);
+            greep.removeEventListener('pointerup', los);
+            greep.removeEventListener('pointercancel', los);
+            vlak.classList.remove('sleept');
+            greep.classList.remove('actief');
+            loep.classList.remove('aan');
+            bewaar();
+        };
+        greep.addEventListener('pointermove', beweeg);
+        greep.addEventListener('pointerup', los);
+        greep.addEventListener('pointercancel', los);
+    });
+
+    // Blazor zet andere hoeken (Randen of Hele foto): opnieuw tekenen.
+    new MutationObserver(() => {
+        if (vlak.dataset.punten !== laatst) {
+            laatst = vlak.dataset.punten;
+            p = lees(laatst);
+            teken();
+        }
+    }).observe(vlak, { attributes: true, attributeFilter: ['data-punten'] });
+    teken();
 }
 
 function zoek(knoop) {
@@ -51,6 +185,8 @@ function zoek(knoop) {
     knoop.querySelectorAll('[data-telop]').forEach(telOp);
     if (knoop.matches('.rekeningrij')) rekeningrij(knoop);
     knoop.querySelectorAll('.rekeningrij').forEach(rekeningrij);
+    if (knoop.matches('[data-bijsnijden]')) bijsnijden(knoop);
+    knoop.querySelectorAll('[data-bijsnijden]').forEach(bijsnijden);
 }
 
 new MutationObserver(lijst => {
@@ -78,6 +214,9 @@ document.addEventListener('pointerdown', start => {
     if (!voor || start.button !== 0) return;
     const veeg = voor.parentElement;
     const breedte = veeg.clientWidth;
+    // Alleen een richting met een actie (de klant kiest ze bij Meer, Vegen); de andere kant geeft maar een beetje mee.
+    const magRechts = !!veeg.querySelector('[data-veeg-rechts]');
+    const magLinks = !!veeg.querySelector('[data-veeg-links]');
     let dx = 0;
     let bezig = false;
     let voorbij = false;
@@ -91,12 +230,13 @@ document.addEventListener('pointerdown', start => {
             voor.setPointerCapture?.(start.pointerId);
             veeg.classList.add('bezig');
         }
-        // Voorbij de rand een beetje weerstand.
-        dx = Math.abs(x) > breedte * 0.8 ? Math.sign(x) * (breedte * 0.8 + (Math.abs(x) - breedte * 0.8) * 0.3) : x;
+        // Voorbij de rand een beetje weerstand; een richting zonder actie geeft nauwelijks mee.
+        const mag = x > 0 ? magRechts : magLinks;
+        dx = !mag ? x * 0.12 : Math.abs(x) > breedte * 0.8 ? Math.sign(x) * (breedte * 0.8 + (Math.abs(x) - breedte * 0.8) * 0.3) : x;
         voor.style.transform = `translateX(${dx}px)`;
         veeg.classList.toggle('naar-rechts', dx > 0);
         veeg.classList.toggle('naar-links', dx < 0);
-        const nu = Math.abs(dx) > breedte * drempel;
+        const nu = mag && Math.abs(dx) > breedte * drempel;
         if (nu !== voorbij) {
             voorbij = nu;
             veeg.classList.toggle('voorbij', voorbij);

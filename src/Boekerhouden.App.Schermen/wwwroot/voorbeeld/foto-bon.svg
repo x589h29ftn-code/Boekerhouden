@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <!-- Een verzonnen foto van een bon op tafel (Sifer-voorbeeld), voor het bijsnijden. -->
+  <defs>
+    <radialGradient id="licht" cx="45%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#7a6a5a"/>
+      <stop offset=".55" stop-color="#4b3f35"/>
+      <stop offset="1" stop-color="#221c17"/>
+    </radialGradient>
+    <filter id="schaduw" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="6" dy="14" stdDeviation="12" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+  <rect width="600" height="800" fill="url(#licht)"/>
+  <g stroke="#000" stroke-opacity=".08" stroke-width="2">
+    <path d="M0 96H600M0 236H600M0 388H600M0 530H600M0 690H600"/>
+  </g>
+  <g transform="rotate(-2.5 300 400)" filter="url(#schaduw)">
+    <svg x="165.0" y="152.5" width="270" height="495" viewBox="0 0 240 440" font-family="'DejaVu Sans Mono', 'Courier New', monospace" fill="#2b2b2b">
+  
+  <path d="M0 0H240V424l-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10-10-10-10 10Z" fill="#fbfaf6"/>
+  <g text-anchor="middle">
+    <text x="120" y="38" font-size="15" font-weight="700" letter-spacing="1">DE HAMER</text>
+    <text x="120" y="56" font-size="9.5">Bouwmarkt</text>
+    <text x="120" y="72" font-size="9">Molenweg 12, 1234 AB Voorbeeld</text>
+    <text x="120" y="85" font-size="9">www.dehamer.example</text>
+  </g>
+  <g font-size="9.5">
+    <text x="16" y="112">Bon 0048213</text><text x="224" y="112" text-anchor="end">12-12-2026 14:32</text>
+    <path d="M16 122H224" stroke="#9a9a9a" stroke-dasharray="3 3"/>
+    <text x="16" y="142">Schroeven 4x40 200st</text><text x="224" y="142" text-anchor="end">12,95</text>
+    <text x="16" y="158">Kitpistool</text><text x="224" y="158" text-anchor="end">18,50</text>
+    <text x="16" y="174">Siliconenkit wit</text><text x="224" y="174" text-anchor="end">7,99</text>
+    <text x="16" y="190">Afplaktape 2x</text><text x="224" y="190" text-anchor="end">9,98</text>
+    <text x="16" y="206">Verfroller set</text><text x="224" y="206" text-anchor="end">24,95</text>
+    <text x="16" y="222">Stofmaskers 10st</text><text x="224" y="222" text-anchor="end">12,08</text>
+    <path d="M16 234H224" stroke="#9a9a9a" stroke-dasharray="3 3"/>
+    <text x="16" y="256" font-size="12" font-weight="700">TOTAAL</text><text x="224" y="256" text-anchor="end" font-size="12" font-weight="700">86,45</text>
+    <text x="16" y="276">Pinnen</text><text x="224" y="276" text-anchor="end">86,45</text>
+    <path d="M16 288H224" stroke="#9a9a9a" stroke-dasharray="3 3"/>
+    <text x="16" y="306">Btw %</text><text x="110" y="306" text-anchor="end">Excl</text><text x="166" y="306" text-anchor="end">Btw</text><text x="224" y="306" text-anchor="end">Incl</text>
+    <text x="16" y="322">21%</text><text x="110" y="322" text-anchor="end">71,45</text><text x="166" y="322" text-anchor="end">15,00</text><text x="224" y="322" text-anchor="end">86,45</text>
+  </g>
+  <g fill="#2b2b2b">
+    <rect x="44" y="350" width="2" height="34"/><rect x="49" y="350" width="1" height="34"/><rect x="53" y="350" width="3" height="34"/><rect x="59" y="350" width="1" height="34"/><rect x="62" y="350" width="2" height="34"/><rect x="67" y="350" width="3" height="34"/><rect x="73" y="350" width="1" height="34"/><rect x="76" y="350" width="2" height="34"/><rect x="81" y="350" width="1" height="34"/><rect x="84" y="350" width="3" height="34"/><rect x="90" y="350" width="2" height="34"/><rect x="95" y="350" width="1" height="34"/><rect x="98" y="350" width="3" height="34"/><rect x="104" y="350" width="1" height="34"/><rect x="107" y="350" width="2" height="34"/><rect x="112" y="350" width="3" height="34"/><rect x="118" y="350" width="1" height="34"/><rect x="121" y="350" width="2" height="34"/><rect x="126" y="350" width="1" height="34"/><rect x="129" y="350" width="3" height="34"/><rect x="135" y="350" width="2" height="34"/><rect x="140" y="350" width="1" height="34"/><rect x="143" y="350" width="3" height="34"/><rect x="149" y="350" width="1" height="34"/><rect x="152" y="350" width="2" height="34"/><rect x="157" y="350" width="3" height="34"/><rect x="163" y="350" width="1" height="34"/><rect x="166" y="350" width="2" height="34"/><rect x="171" y="350" width="1" height="34"/><rect x="174" y="350" width="3" height="34"/><rect x="180" y="350" width="2" height="34"/><rect x="185" y="350" width="1" height="34"/><rect x="188" y="350" width="3" height="34"/><rect x="194" y="350" width="2" height="34"/>
+  </g>
+  <text x="120" y="404" text-anchor="middle" font-size="9">Bedankt en tot ziens</text>
+</svg>
+  </g>
+</svg>

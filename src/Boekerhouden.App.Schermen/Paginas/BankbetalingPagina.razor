@@ -1,8 +1,8 @@
 @page "/bank/betaling/{Id:guid}"
 @inherits Scherm
 @* Eén betaling, zoals een bank-app hem toont: groot bedrag, tegenpartij, datum en tijd, en de details. Daarbij wat Sifer
-   ervan weet (waar hij geboekt is, welke bon of factuur erbij hoort) en, zonder bon, de keuzes: bon fotograferen, uit
-   bestanden of privé. Met een opmerking voor het kantoor en een vraag over deze betaling. *@
+   ervan weet (waar hij geboekt is, welke bon of factuur erbij hoort) en, zonder bon, de keuzes: foto maken, uploaden
+   (fotobibliotheek of bestanden) of privé. Met een opmerking voor het kantoor en een vraag over deze betaling. *@
 
 <PageTitle>@(mutatie?.Tegenpartij ?? "Betaling") · Sifer</PageTitle>
 
@@ -25,8 +25,8 @@ else if (mutatie is { } m)
     @if (MagAanvullen && m.KanAanvullen)
     {
         <div class="actietegels">
-            <a class="actietegel" href="@($"scannen?mutatie={m.Id}&rekening={m.Rekening}")"><Icoon Naam="camera" /><span>Bon fotograferen</span></a>
-            <button type="button" class="actietegel" @onclick="UitBestanden"><Icoon Naam="files" /><span>Uit bestanden</span></button>
+            <a class="actietegel" href="@($"scannen?nieuw=1&mutatie={m.Id}&rekening={m.Rekening}")"><Icoon Naam="camera" /><span>Foto maken</span></a>
+            <button type="button" class="actietegel" @onclick="() => uploaden = true"><Icoon Naam="upload-simple" /><span>Uploaden</span></button>
             <button type="button" class="actietegel" @onclick="() => Prive(m.Stand != Mutatiestand.Prive)"><Icoon Naam="user" /><span>@(m.Stand == Mutatiestand.Prive ? "Niet privé" : "Privé")</span></button>
         </div>
     }
@@ -76,6 +76,8 @@ else if (mutatie is { } m)
     }
 
     <a class="knop knop-breed knop-tekst" href="@($"berichten/nieuw?mutatie={m.Id}&rekening={m.Rekening}")"><Icoon Naam="chat-circle-text" /><span>Vraag stellen over deze betaling</span></a>
+
+    <Uploadkeuze @bind-Open="uploaden" Mutatie="m.Id" Rekening="m.Rekening" />
 }
 
 @code {
@@ -83,6 +85,7 @@ else if (mutatie is { } m)
     private Bankrekening? rekening;
     private string? opmerking;
     private bool geladen;
+    private bool uploaden;
 
     [Parameter]
     public Guid Id { get; set; }
@@ -127,19 +130,6 @@ else if (mutatie is { } m)
                 });
             })
             : null);
-    }
-
-    private async Task UitBestanden()
-    {
-        if (mutatie is not { } m)
-        {
-            return;
-        }
-
-        await Gegevens.Verstuur(Administratie, new NieuweZending(1, Zendingsoort.Inkoop, opmerking, m.Id));
-        await Stand.Tel();
-        Stand.Meld($"Bon toegevoegd bij {m.Tegenpartij}");
-        await Laad();
     }
 
     private async Task BewaarOpmerking()
