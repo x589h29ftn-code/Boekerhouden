@@ -691,10 +691,112 @@ html.zijbalk-smal .zijmenu::after {
     cursor: pointer;
 }
 
-/* De documentatie: een leesbare kolom in het midden. */
+/* De documentatie op het witte vlak: links een vaste inhoudsopgave met het zoekveld (blijft staan bij het scrollen en
+   geeft het hoofdstuk aan waar je bent, hulp.js), rechts een leesbare kolom. */
 .hulp {
-    max-width: 50rem;
-    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 48rem);
+    gap: var(--r6);
+    max-width: none;
+    margin: 0;
+}
+
+    .hulp-inhoud {
+        position: sticky;
+        top: var(--r4);
+        align-self: start;
+        max-height: calc(100vh - 2 * var(--r4));
+        overflow-y: auto;
+        font-size: .875rem;
+        scrollbar-width: thin;
+    }
+
+    .hulp-zoek {
+        position: sticky;
+        top: 0;
+        display: block;
+        margin: 0 0 var(--r3);
+        padding-bottom: 1px;
+        background: var(--bh-oppervlak);
+    }
+
+        .hulp-zoek > .icoon {
+            position: absolute;
+            top: 50%;
+            left: .6rem;
+            transform: translateY(-50%);
+            color: var(--bh-zacht);
+            pointer-events: none;
+        }
+
+        .hulp-zoek > input {
+            padding-left: 1.9rem;
+        }
+
+    .hulp-inhoud ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .hulp-inhoud a {
+        display: block;
+        padding: .2rem 0 .2rem var(--r3);
+        border-left: 2px solid var(--bh-lijn);
+        color: var(--bh-zacht);
+        text-decoration: none;
+        transition: color var(--bh-snel) ease, border-color var(--bh-snel) ease;
+    }
+
+        .hulp-inhoud a:hover {
+            color: var(--bh-tekst);
+        }
+
+        .hulp-inhoud a[aria-current="true"] {
+            border-left-color: var(--bh-accent);
+            color: var(--bh-tekst);
+        }
+
+    .hulp-tekst > h1 {
+        margin-top: 0;
+    }
+
+    .hulp-tekst section > h2 {
+        scroll-margin-top: var(--r4);
+    }
+
+    .hulp-tekst section:first-of-type > h2 {
+        margin-top: var(--r4);
+    }
+
+::highlight(hulp-zoek) {
+    background-color: var(--bh-warm-zacht);
+    color: var(--bh-tekst);
+}
+
+/* Smal: de inhoudsopgave boven de tekst, als regels naast elkaar, en hij loopt niet mee. */
+@media (max-width: 900px) {
+    .hulp {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--r4);
+    }
+
+        .hulp-inhoud {
+            position: static;
+            max-height: none;
+            overflow: visible;
+        }
+
+            .hulp-inhoud ul {
+                display: flex;
+                flex-wrap: wrap;
+                gap: var(--r1) var(--r3);
+            }
+
+            .hulp-inhoud a {
+                padding: 0;
+                border-left: 0;
+            }
 }
 
     .hulp-knop svg {

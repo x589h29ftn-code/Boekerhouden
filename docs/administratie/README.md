@@ -644,6 +644,13 @@ teksten staan in `Paginahulp` (per pagina een sleutel uit het pad); het paneel i
 werkt ook op statische pagina's en in de Windows-app. Een test controleert dat elke route een uitleg heeft en dat die kort
 blijft (een zin van hoogstens 120 tekens, punten van hoogstens 130).
 
+De documentatie zelf (`/hulp`, `Hulp.razor`) staat op het witte vlak: links een vaste inhoudsopgave (blijft staan bij het
+scrollen en geeft het hoofdstuk aan waar je bent), met erboven een zoekveld dat alleen de hoofdstukken laat staan waarin
+het woord voorkomt en het woord oplicht; Escape wist het. Elk hoofdstuk is een `<section id>` in de volgorde van
+`Hulpsectie.Hoofdstukken`. Het zoeken en de markering doet `wwwroot/hulp.js`, dat alleen `hidden`, `aria-current` en een
+CSS-markering (`::highlight(hulp-zoek)`) zet en de tekst van Blazor niet aanraakt. Smal staat de inhoudsopgave boven de
+tekst; op papier staat hij er niet bij. Controleer met `node scripts/ui/hulp.js`.
+
 ## 5. Roadmap in plakjes
 
 | # | Plakje | Resultaat |

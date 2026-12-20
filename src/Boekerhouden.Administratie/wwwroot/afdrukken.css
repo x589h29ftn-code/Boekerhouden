@@ -67,8 +67,13 @@
     .kopbalk, .zijbalk, .hulp-knop, .paginahulp, .paginatabs, .kruimel, .terug, .btn, button, .knopmenu, .actiebalk,
     .uitklapmenu, .melding-kort, .zoekknop, .zoekvenster-achter, .sleepvlak, .laadschets,
     .kolom-knop, .rij-acties, .regelknoppen, input[type="checkbox"], input[type="file"], .no-print,
-    .form-check:has(input[type="checkbox"]:not(:checked)) {
+    .form-check:has(input[type="checkbox"]:not(:checked)), .hulp-inhoud {
         display: none !important;
+    }
+
+    /* De documentatie op papier: alleen de tekst, over de hele breedte. */
+    .hulp {
+        display: block;
     }
 
     .afdrukkop {

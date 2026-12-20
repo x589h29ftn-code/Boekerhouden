@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Boekerhouden.Administratie.Diensten;
 
 namespace Boekerhouden.Administratie.Tests;
@@ -40,10 +41,50 @@ public sealed class HulpTests(AdministratieFixture app) : IClassFixture<Administ
         Assert.All(Hulpsectie.Hoofdstukken, h => Assert.Contains($"id=\"{h.Id}\"", hulp, StringComparison.Ordinal));
         Assert.DoesNotContain("hulp-knop", hulp, StringComparison.Ordinal);
 
+        // Elk hoofdstuk een sectie, in de volgorde van de inhoudsopgave links, die er een regel per hoofdstuk heeft.
+        Assert.Equal(Hulpsectie.Hoofdstukken.Select(h => h.Id), Regex.Matches(hulp, @"<section id=""([^""]+)"">").Select(m => m.Groups[1].Value));
+        var begin = hulp.IndexOf("<nav class=\"hulp-inhoud\"", StringComparison.Ordinal);
+        var inhoud = hulp[begin..hulp.IndexOf("</nav>", begin, StringComparison.Ordinal)];
+        Assert.Equal(Hulpsectie.Hoofdstukken.Select(h => h.Id), Regex.Matches(inhoud, @"<li data-hoofdstuk=""([^""]+)""><a href=""/hulp#\1"">").Select(m => m.Groups[1].Value));
+        Assert.Contains("aria-label=\"Zoeken in de documentatie\"", inhoud, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"hulp-niets text-secondary\" hidden>Niets gevonden.</p>", hulp, StringComparison.Ordinal);
+
         var bank = await client.GetStringAsync(new Uri($"/a/{id}/bank", UriKind.Relative));
         Assert.Contains("href=\"/hulp#bank\"", bank, StringComparison.Ordinal);
         Assert.Contains("popovertarget=\"paginahulp\"", bank, StringComparison.Ordinal);
         Assert.Contains(System.Net.WebUtility.HtmlEncode(Paginahulp.Uitleg["bank"].Hoe[0]), bank, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// De inhoudsopgave blijft staan bij het scrollen en zoeken filtert de hoofdstukken (hulp.js, zonder de tekst van
+    /// Blazor aan te raken: alleen hidden, aria-current en een markering). In de browser: <c>scripts/ui/hulp.js</c>.
+    /// </summary>
+    [Fact]
+    public void De_inhoudsopgave_blijft_staan_en_zoeken_filtert_de_hoofdstukken()
+    {
+        string Lees(params string[] delen) =>
+            File.ReadAllText(Path.Combine([ViewerwisselTests.Repository(), "src", "Boekerhouden.Administratie", .. delen])).ReplaceLineEndings("\n");
+
+        var pagina = Lees("Components", "Pages", "Hulp.razor");
+        Assert.Contains("module = await JS.InvokeAsync<IJSObjectReference>(\"import\", \"./hulp.js\");", pagina, StringComparison.Ordinal);
+        Assert.Contains("await module.InvokeVoidAsync(\"stop\", hulp);", pagina, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"startinhoud\">", pagina, StringComparison.Ordinal);
+        Assert.DoesNotContain("<h2 id=", pagina, StringComparison.Ordinal);
+
+        var script = Lees("wwwroot", "hulp.js");
+        Assert.Contains("export function start(hulp)", script, StringComparison.Ordinal);
+        Assert.Contains("export function stop(hulp)", script, StringComparison.Ordinal);
+        Assert.Contains("CSS.highlights.set(MARKERING, new Highlight(...bereiken))", script, StringComparison.Ordinal);
+        Assert.Contains("document.removeEventListener('scroll', s.plan);", script, StringComparison.Ordinal);
+        // Blazor tekent de tekst: het script verplaatst of vervangt niets (geen innerHTML, geen nieuwe elementen erin).
+        Assert.DoesNotContain("innerHTML", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("appendChild", script, StringComparison.Ordinal);
+
+        var vormgeving = Lees("wwwroot", "vormgeving.css");
+        Assert.Contains("    .hulp-inhoud {\n        position: sticky;", vormgeving, StringComparison.Ordinal);
+        Assert.Contains("::highlight(hulp-zoek) {", vormgeving, StringComparison.Ordinal);
+        Assert.Contains(".hulp-inhoud a[aria-current=\"true\"] {", vormgeving, StringComparison.Ordinal);
+        Assert.Contains(".form-check:has(input[type=\"checkbox\"]:not(:checked)), .hulp-inhoud {", Lees("wwwroot", "afdrukken.css"), StringComparison.Ordinal);
     }
 
     [Theory]

@@ -473,6 +473,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     is in de tooltip van de status (niet meer op de hele regel); *beginbalans wijkt af* krijgt het bedrag in de
     tooltip. In de balk voor gekozen mutaties staat *Rekening* voor het rekeningveld. `bankweergave.js` controleert
     beide (status met tooltip, geen zin, als afschrift en compact gelijk; het label zichtbaar).
+47. **Documentatie met inhoudsopgave en zoeken** (20 december, uit de doorloop in §2): `/hulp` was één lange kolom met
+    een blok links bovenaan. Nu staat hij op het witte vlak met links een vaste inhoudsopgave (sticky, het huidige
+    hoofdstuk gemarkeerd, ook na een link als `/hulp#bank`) en een zoekveld: alleen de hoofdstukken met het woord
+    blijven staan, in de tekst en in de inhoudsopgave, het woord licht op, *Niets gevonden.* als er niets is, Escape
+    wist. Elk hoofdstuk is een `<section id>`; `wwwroot/hulp.js` zet alleen `hidden`, `aria-current` en een
+    `::highlight` (CSS Custom Highlight API), zodat Blazor zijn tekst houdt. Valkuil: Bootstrap scrolt vloeiend; meet in
+    een proef na `scrollIntoView({ behavior: 'instant' })`. Controleer met `node scripts/ui/hulp.js` (breed, scrollen,
+    link, zoeken, niets, Escape, 1366, 520, donker).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -497,7 +505,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

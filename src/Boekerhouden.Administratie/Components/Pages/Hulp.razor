@@ -1,115 +1,217 @@
 @page "/hulp"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 <PageTitle>Documentatie - Sifer</PageTitle>
 
-<div class="hulp">
-    <h1 class="h3 mb-3">Documentatie</h1>
-    <p class="text-secondary">
-        @foreach (var (id, titel) in Hulpsectie.Hoofdstukken)
-        {
-            <a href="/hulp#@id">@titel</a>@(id == Hulpsectie.Hoofdstukken[^1].Id ? null : " · ")
-        }
-    </p>
+@* Links een vaste inhoudsopgave met het zoekveld, rechts de hoofdstukken als secties. Zoeken (alleen de hoofdstukken
+   met het woord, het woord licht op) en het hoofdstuk waar je bent gemarkeerd in de inhoudsopgave: wwwroot/hulp.js. *@
+<div class="startinhoud">
+    <div class="hulp" @ref="hulp">
+        <nav class="hulp-inhoud" aria-label="Inhoud van de documentatie">
+            <label class="hulp-zoek">
+                <Icoon Naam="magnifying-glass" />
+                <input type="search" class="form-control form-control-sm" placeholder="Zoeken" aria-label="Zoeken in de documentatie" autocomplete="off" />
+            </label>
+            <ul>
+                @foreach (var (id, titel) in Hulpsectie.Hoofdstukken)
+                {
+                    <li data-hoofdstuk="@id"><a href="/hulp#@id">@titel</a></li>
+                }
+            </ul>
+        </nav>
+        <div class="hulp-tekst">
+            <h1 class="h3 mb-3">Documentatie</h1>
+            <p class="hulp-niets text-secondary" hidden>Niets gevonden.</p>
 
-    <h2 id="administraties">Administraties</h2>
-    <p>De startpagina toont alle administraties waar je lid van bent, met wat er per administratie te doen is: inkoop en bankmutaties te verwerken, verkoopfacturen in concept, perioden die af te sluiten zijn. Een nieuwe administratie begint met het standaardrekeningschema voor de rechtsvorm (RGS). Archiveren, uit het archief halen en verwijderen staan in het menu aan het eind van de regel, dat verschijnt als je de regel aanwijst; archiveren kan het kantoor, verwijderen alleen de beheerder. Een gearchiveerde administratie zie je met <em>Ook gearchiveerd</em>.</p>
+            <section id="administraties">
+                <h2>Administraties</h2>
+                <p>De startpagina toont alle administraties waar je lid van bent, met wat er per administratie te doen is: inkoop en bankmutaties te verwerken, verkoopfacturen in concept, perioden die af te sluiten zijn. Een nieuwe administratie begint met het standaardrekeningschema voor de rechtsvorm (RGS). Archiveren, uit het archief halen en verwijderen staan in het menu aan het eind van de regel, dat verschijnt als je de regel aanwijst; archiveren kan het kantoor, verwijderen alleen de beheerder. Een gearchiveerde administratie zie je met <em>Ook gearchiveerd</em>.</p>
+            </section>
 
-    <h2 id="overzicht">Overzicht</h2>
-    <p>Het overzicht van een administratie: bovenaan <em>Te doen</em> (wat nu verwerkt kan worden), daaronder de widgets (liquide middelen, btw, debiteuren en crediteuren, maandgrafiek, kerncijfers, marge, aansluitingen, vennootschapsbelasting). Welke widgets je ziet, kies je zelf; dat geldt alleen voor jou. Bij <em>Aanpassen</em> kies je per widget ook de grootte in het raster van vier kolommen: smal, breed, breder of de hele breedte, en een of twee rijen hoog. De widgets in een rij zijn even hoog; de grafieken staan standaard op twee rijen, met de kleine widgets ernaast. Klik op de titel van een widget om naar de pagina erachter te gaan. Bij een grafiek wissel je rechtsboven tussen grafiek en tabel; de liquiditeit is een lijn, met de nullijn duidelijker dan de rest, zodat een negatief saldo opvalt.</p>
-    <p>Bij een nieuwe administratie staat er <em>Aan de slag</em>: de stappen om te beginnen (eigen gegevens, bank, beginbalans, eerste facturen). Afgevinkte stappen verdwijnen; als alles gedaan is, verdwijnt de lijst.</p>
+            <section id="overzicht">
+                <h2>Overzicht</h2>
+                <p>Het overzicht van een administratie: bovenaan <em>Te doen</em> (wat nu verwerkt kan worden), daaronder de widgets (liquide middelen, btw, debiteuren en crediteuren, maandgrafiek, kerncijfers, marge, aansluitingen, vennootschapsbelasting). Welke widgets je ziet, kies je zelf; dat geldt alleen voor jou. Bij <em>Aanpassen</em> kies je per widget ook de grootte in het raster van vier kolommen: smal, breed, breder of de hele breedte, en een of twee rijen hoog. De widgets in een rij zijn even hoog; de grafieken staan standaard op twee rijen, met de kleine widgets ernaast. Klik op de titel van een widget om naar de pagina erachter te gaan. Bij een grafiek wissel je rechtsboven tussen grafiek en tabel; de liquiditeit is een lijn, met de nullijn duidelijker dan de rest, zodat een negatief saldo opvalt.</p>
+                <p>Bij een nieuwe administratie staat er <em>Aan de slag</em>: de stappen om te beginnen (eigen gegevens, bank, beginbalans, eerste facturen). Afgevinkte stappen verdwijnen; als alles gedaan is, verdwijnt de lijst.</p>
+            </section>
 
-    <h2 id="slepen">Overal slepen en zoeken</h2>
-    <p>Een bestand kun je op elke pagina loslaten. Sifer bepaalt zelf waar het hoort: een bankafschrift (MT940, CAMT.053 of een PDF met begin- en eindsaldo) naar de bank, een loonjournaal naar het memoriaal, een factuur met je eigen IBAN of KvK-nummer naar verkoop (niet als dat IBAN er alleen staat omdat het bedrag van je rekening wordt afgeschreven), en de rest naar inkoop. Een PDF wordt pas geopend na de virusscan.</p>
-    <p>Tijdens het inlezen (slepen, kiezen of <em>Openen met</em> in Windows) staat rechtsonder een kaart met hoeveel er binnen is. De ring en de aantallen laten zien wat er met de bestanden gebeurde: <em>automatisch geboekt</em>, <em>te verwerken</em>, <em>niet herkend</em> (nakijken), <em>al ingelezen</em> of <em>niet ingelezen</em> (met de reden, bijv. te groot of leeg). Klik op een bestand om het te openen. Je kunt tijdens het inlezen gewoon doorwerken: ga je naar een andere pagina (ook door op een bestand te klikken), dan leest Sifer door en blijft de kaart staan. Ging alles naar één plek, dan opent Sifer daarna die lijst, behalve als je intussen iets hebt ingevuld: dan blijft de pagina staan. Sleep je intussen nog meer bestanden, dan komen die op dezelfde kaart en zijn ze daarna aan de beurt. Ging alles goed, dan verdwijnt de kaart na een paar seconden; anders blijft hij staan tot je hem sluit. Sleep je meer dan 250 bestanden tegelijk, dan leest Sifer ze per 250 in: de rest wacht (linksonder staat hoeveel) en volgt vanzelf.</p>
-    <p>Open je in Windows een bestand met Sifer (dubbelklikken of <em>Openen met</em>), dan leest de pagina waarop je staat het in; Sifer gaat daarvoor niet naar een andere pagina, dus wat je aan het invullen was blijft staan. Is er nog een inlezen bezig, dan wachten de bestanden tot dat klaar is. Op de startpagina, of in een administratie die gearchiveerd is of waarin je alleen mag inzien, staat linksonder een melding met de bestanden: open een administratie om ze in te lezen, of kies <em>Verwerpen</em>. Kwamen ze binnen terwijl er een administratie open stond, dan leest Sifer ze alleen vanzelf in die administratie in; ga je eerst naar een andere, dan vraagt de melding het (<em>Inlezen in deze administratie</em>). Een auditfile wordt geen document maar een nieuwe administratie; daarvoor heeft de melding de knop <em>Nieuwe administratie</em>. Een bestand groter dan 20 MB (een auditfile 200 MB) wordt niet ingelezen; dat staat in de melding.</p>
-    <p><kbd>Ctrl</kbd>+<kbd>K</kbd> opent het zoekvenster: pagina's, relaties, boekingen en facturen, en acties zoals <em>afschrift inlezen</em>, <em>nieuwe factuur</em> of <em>periode afsluiten</em>.</p>
-    <p>Het vraagteken rechtsonder geeft op elke pagina een korte uitleg van die pagina: waar hij voor is en hoe je er werkt. <em>Meer in de documentatie</em> opent het hoofdstuk hier.</p>
+            <section id="slepen">
+                <h2>Overal slepen en zoeken</h2>
+                <p>Een bestand kun je op elke pagina loslaten. Sifer bepaalt zelf waar het hoort: een bankafschrift (MT940, CAMT.053 of een PDF met begin- en eindsaldo) naar de bank, een loonjournaal naar het memoriaal, een factuur met je eigen IBAN of KvK-nummer naar verkoop (niet als dat IBAN er alleen staat omdat het bedrag van je rekening wordt afgeschreven), en de rest naar inkoop. Een PDF wordt pas geopend na de virusscan.</p>
+                <p>Tijdens het inlezen (slepen, kiezen of <em>Openen met</em> in Windows) staat rechtsonder een kaart met hoeveel er binnen is. De ring en de aantallen laten zien wat er met de bestanden gebeurde: <em>automatisch geboekt</em>, <em>te verwerken</em>, <em>niet herkend</em> (nakijken), <em>al ingelezen</em> of <em>niet ingelezen</em> (met de reden, bijv. te groot of leeg). Klik op een bestand om het te openen. Je kunt tijdens het inlezen gewoon doorwerken: ga je naar een andere pagina (ook door op een bestand te klikken), dan leest Sifer door en blijft de kaart staan. Ging alles naar één plek, dan opent Sifer daarna die lijst, behalve als je intussen iets hebt ingevuld: dan blijft de pagina staan. Sleep je intussen nog meer bestanden, dan komen die op dezelfde kaart en zijn ze daarna aan de beurt. Ging alles goed, dan verdwijnt de kaart na een paar seconden; anders blijft hij staan tot je hem sluit. Sleep je meer dan 250 bestanden tegelijk, dan leest Sifer ze per 250 in: de rest wacht (linksonder staat hoeveel) en volgt vanzelf.</p>
+                <p>Open je in Windows een bestand met Sifer (dubbelklikken of <em>Openen met</em>), dan leest de pagina waarop je staat het in; Sifer gaat daarvoor niet naar een andere pagina, dus wat je aan het invullen was blijft staan. Is er nog een inlezen bezig, dan wachten de bestanden tot dat klaar is. Op de startpagina, of in een administratie die gearchiveerd is of waarin je alleen mag inzien, staat linksonder een melding met de bestanden: open een administratie om ze in te lezen, of kies <em>Verwerpen</em>. Kwamen ze binnen terwijl er een administratie open stond, dan leest Sifer ze alleen vanzelf in die administratie in; ga je eerst naar een andere, dan vraagt de melding het (<em>Inlezen in deze administratie</em>). Een auditfile wordt geen document maar een nieuwe administratie; daarvoor heeft de melding de knop <em>Nieuwe administratie</em>. Een bestand groter dan 20 MB (een auditfile 200 MB) wordt niet ingelezen; dat staat in de melding.</p>
+                <p><kbd>Ctrl</kbd>+<kbd>K</kbd> opent het zoekvenster: pagina's, relaties, boekingen en facturen, en acties zoals <em>afschrift inlezen</em>, <em>nieuwe factuur</em> of <em>periode afsluiten</em>.</p>
+                <p>Het vraagteken rechtsonder geeft op elke pagina een korte uitleg van die pagina: waar hij voor is en hoe je er werkt. <em>Meer in de documentatie</em> opent het hoofdstuk hier. Links staat de inhoud, met het hoofdstuk waar je bent; met het zoekveld erboven houd je alleen de hoofdstukken over waarin het woord staat (<kbd>Esc</kbd> wist het).</p>
+            </section>
 
-    <h2 id="afdrukken">Afdrukken</h2>
-    <p>Elke pagina druk je af met <kbd>Ctrl</kbd>+<kbd>P</kbd> (of bewaar je zo als PDF). Op papier staan alleen de titel, de periode en de gegevens: geen menu, knoppen of lege zoekvelden. Bovenaan staat de administratie met het KvK-nummer, wanneer en door wie er is afgedrukt; onderaan het paginanummer. De kop van een tabel staat op elke pagina, het totaal alleen aan het eind. De kolommenbalans per maand komt liggend op papier. In de donkere weergave wordt het toch zwart op wit.</p>
+            <section id="afdrukken">
+                <h2>Afdrukken</h2>
+                <p>Elke pagina druk je af met <kbd>Ctrl</kbd>+<kbd>P</kbd> (of bewaar je zo als PDF). Op papier staan alleen de titel, de periode en de gegevens: geen menu, knoppen of lege zoekvelden. Bovenaan staat de administratie met het KvK-nummer, wanneer en door wie er is afgedrukt; onderaan het paginanummer. De kop van een tabel staat op elke pagina, het totaal alleen aan het eind. De kolommenbalans per maand komt liggend op papier. In de donkere weergave wordt het toch zwart op wit.</p>
+            </section>
 
-    <h2 id="inkoop">Inkoop</h2>
-    <p>Lees inkoopfacturen in als PDF, foto of e-factuur (UBL). Sifer herkent de leverancier, het factuurnummer, de datums, de bedragen en de btw, en stelt een rekening voor. Kies je een paar keer dezelfde rekening voor een leverancier, dan boekt Sifer de facturen van die leverancier daarna zelf. Dat gebeurt niet bij een ander IBAN of adres dan eerder, een veel hoger bedrag, een factuur die al geboekt lijkt of een IBAN dat bij een andere leverancier hoort: die blijven staan om na te kijken.</p>
-    <p>Wat niet herkend is, wijs je aan op de factuur; Sifer onthoudt die plek voor de volgende keer. Een PDF met meerdere facturen splits je met <em>Stapel splitsen</em>. Een geboekte factuur kun je openen en aanpassen of terugdraaien, zolang hij niet betaald is en de periode open is. Is hij al betaald, dan kun je met <em>Aanpassen</em> nog wel de kostenplaatsen wijzigen. Op het tabblad <em>Geboekt</em> staat het inkoopboek.</p>
+            <section id="inkoop">
+                <h2>Inkoop</h2>
+                <p>Lees inkoopfacturen in als PDF, foto of e-factuur (UBL). Sifer herkent de leverancier, het factuurnummer, de datums, de bedragen en de btw, en stelt een rekening voor. Kies je een paar keer dezelfde rekening voor een leverancier, dan boekt Sifer de facturen van die leverancier daarna zelf. Dat gebeurt niet bij een ander IBAN of adres dan eerder, een veel hoger bedrag, een factuur die al geboekt lijkt of een IBAN dat bij een andere leverancier hoort: die blijven staan om na te kijken.</p>
+                <p>Wat niet herkend is, wijs je aan op de factuur; Sifer onthoudt die plek voor de volgende keer. Een PDF met meerdere facturen splits je met <em>Stapel splitsen</em>. Een geboekte factuur kun je openen en aanpassen of terugdraaien, zolang hij niet betaald is en de periode open is. Is hij al betaald, dan kun je met <em>Aanpassen</em> nog wel de kostenplaatsen wijzigen. Op het tabblad <em>Geboekt</em> staat het inkoopboek.</p>
+            </section>
 
-    <h2 id="verkoop">Verkoop inlezen</h2>
-    <p>Verkoopfacturen uit een ander pakket (kassa, webwinkel) lees je hier in als e-factuur of PDF. Is de klant bekend, dan wordt de factuur meteen geboekt; anders kies je de klant of maak je hem aan. Het nummer van het andere pakket blijft het factuurnummer. Zelf factureren doe je bij <a href="/hulp#facturen">Facturen maken</a>.</p>
+            <section id="verkoop">
+                <h2>Verkoop inlezen</h2>
+                <p>Verkoopfacturen uit een ander pakket (kassa, webwinkel) lees je hier in als e-factuur of PDF. Is de klant bekend, dan wordt de factuur meteen geboekt; anders kies je de klant of maak je hem aan. Het nummer van het andere pakket blijft het factuurnummer. Zelf factureren doe je bij <a href="/hulp#facturen">Facturen maken</a>.</p>
+            </section>
 
-    <h2 id="bank">Bank</h2>
-    <p>Lees afschriften in als MT940, CAMT.053 of PDF. Een PDF-afschrift omzetten naar MT940, om te bewaren of in een ander pakket in te lezen, doe je met het pijltje naast <em>Afschrift inlezen</em> (<em>PDF omzetten</em>). Een afschrift dat al (deels) is ingelezen, telt niet dubbel; een afschrift dat niet sluit (begin + mutaties ≠ eind), wordt geweigerd. Sifer lettert vanzelf af als de koppeling met een factuur zeker is: op betalingskenmerk, factuurnummer, IBAN met bedrag, of een verzamelbetaling waarvan de omschrijving de facturen noemt. Voor de overige mutaties staat een voorstel klaar.</p>
-    <p>De mutaties staan als een afschrift bij internetbankieren: bovenaan de rekening met het saldo, per dag een kop, en per mutatie een rondje met de initialen, de naam met de omschrijving eronder en het bedrag met + (bij) of − (af). Zoek op naam of omschrijving, of filter op datum en bedrag. Liever een tabel met één regel per mutatie en kolommen om op te sorteren? Zet dan bij <em>Instellingen</em>, <em>Verwerken</em>, <em>Weergave</em> de <em>Compacte weergave van de bank</em> aan; dat geldt voor de hele administratie.</p>
-    <p>Per mutatie kies je de openstaande posten, boek je op een rekening (met btw-code) of verdeel je over meer regels. Een klein betaalverschil boekt Sifer af op de rekening uit de instellingen. Met een regel worden terugkerende mutaties (bankkosten, huur) vanzelf geboekt. Meer mutaties op dezelfde rekening? Vink ze aan en kies in de balk eronder de rekening en de btw.</p>
-    <p>Naast het rekeningnummer van de bank staat of het grootboek aansluit op het laatste afschrift: <em>sluit aan</em>, <em>wacht op verwerken</em> (zolang er mutaties te verwerken zijn, loopt het grootboek vanzelf achter) of het verschil, dat naar <em>Aansluitingen</em> gaat. De bedragen staan in de tooltip. Wijkt het beginsaldo van het eerste afschrift af van de beginbalans, dan staat er <em>beginbalans wijkt af</em>.</p>
-    <p>Staat de juiste factuur niet in het voorstel, kies dan bij de mutatie <em>Openstaande posten</em> (rechts boven de regels; dubbelklikken op de mutatie kan ook). Je ziet alle openstaande posten van debiteuren en crediteuren: soort, klant of leverancier, factuurnummer, omschrijving, datum, vervaldatum, factuurbedrag en wat nog openstaat. Zoek op naam, factuurnummer, omschrijving of bedrag, kies een relatie of alleen debiteuren of crediteuren, en sorteer op een kolom. Vink een of meer posten aan (ook een creditnota): onderaan zie je het verschil met de mutatie, dat je kunt afboeken. <em>Afletteren</em> boekt de mutatie op de gekozen posten. Wil je de lijst naast het bankboek houden, bijvoorbeeld op een tweede scherm, kies dan <em>Posten in venster</em>.</p>
-    <p>Met <em>Ook geboekt</em> staan ook de geboekte mutaties in de lijst, met hoe ze geboekt zijn (onder het bedrag, of in de compacte weergave in de kolom <em>Verwerking</em>): <em>handmatig</em> (door jou), <em>autocodering</em> (een regel of wat Sifer geleerd heeft) of <em>afgeletterd</em> (vanzelf op een openstaande post). Naast <em>Ook geboekt</em> staat welk deel vanzelf ging, over de mutaties die je ziet; met de filters (bijv. een maand in de datum) zie je het per periode. Kies in het filter <em>Verwerking</em> wat je wilt zien, bijv. alleen wat met de hand ging: daar valt nog iets te automatiseren. In het inkoop- en verkoopboek (<em>Geboekt</em>) staat dezelfde kolom; bij verkoop is <em>automatisch</em> een ingelezen factuur van een bekende klant of een terugkerende factuur. Wat geboekt is voordat dit werd bijgehouden, telt niet mee als het niet meer na te gaan is.</p>
-    <p>Is een mutatie verkeerd geboekt, bijvoorbeeld op de verkeerde factuur afgeletterd (ook als dat vanzelf ging), wijs dan in <em>Ook geboekt</em> de regel aan en kies <em>Terugdraaien</em>. Sifer maakt een tegenboeking, de facturen staan weer open zoals ervoor en de mutatie staat weer bij <em>Te verwerken</em>. In een afgesloten periode kan dat niet; heropen die dan eerst.</p>
+            <section id="bank">
+                <h2>Bank</h2>
+                <p>Lees afschriften in als MT940, CAMT.053 of PDF. Een PDF-afschrift omzetten naar MT940, om te bewaren of in een ander pakket in te lezen, doe je met het pijltje naast <em>Afschrift inlezen</em> (<em>PDF omzetten</em>). Een afschrift dat al (deels) is ingelezen, telt niet dubbel; een afschrift dat niet sluit (begin + mutaties ≠ eind), wordt geweigerd. Sifer lettert vanzelf af als de koppeling met een factuur zeker is: op betalingskenmerk, factuurnummer, IBAN met bedrag, of een verzamelbetaling waarvan de omschrijving de facturen noemt. Voor de overige mutaties staat een voorstel klaar.</p>
+                <p>De mutaties staan als een afschrift bij internetbankieren: bovenaan de rekening met het saldo, per dag een kop, en per mutatie een rondje met de initialen, de naam met de omschrijving eronder en het bedrag met + (bij) of − (af). Zoek op naam of omschrijving, of filter op datum en bedrag. Liever een tabel met één regel per mutatie en kolommen om op te sorteren? Zet dan bij <em>Instellingen</em>, <em>Verwerken</em>, <em>Weergave</em> de <em>Compacte weergave van de bank</em> aan; dat geldt voor de hele administratie.</p>
+                <p>Per mutatie kies je de openstaande posten, boek je op een rekening (met btw-code) of verdeel je over meer regels. Een klein betaalverschil boekt Sifer af op de rekening uit de instellingen. Met een regel worden terugkerende mutaties (bankkosten, huur) vanzelf geboekt. Meer mutaties op dezelfde rekening? Vink ze aan en kies in de balk eronder de rekening en de btw.</p>
+                <p>Naast het rekeningnummer van de bank staat of het grootboek aansluit op het laatste afschrift: <em>sluit aan</em>, <em>wacht op verwerken</em> (zolang er mutaties te verwerken zijn, loopt het grootboek vanzelf achter) of het verschil, dat naar <em>Aansluitingen</em> gaat. De bedragen staan in de tooltip. Wijkt het beginsaldo van het eerste afschrift af van de beginbalans, dan staat er <em>beginbalans wijkt af</em>.</p>
+                <p>Staat de juiste factuur niet in het voorstel, kies dan bij de mutatie <em>Openstaande posten</em> (rechts boven de regels; dubbelklikken op de mutatie kan ook). Je ziet alle openstaande posten van debiteuren en crediteuren: soort, klant of leverancier, factuurnummer, omschrijving, datum, vervaldatum, factuurbedrag en wat nog openstaat. Zoek op naam, factuurnummer, omschrijving of bedrag, kies een relatie of alleen debiteuren of crediteuren, en sorteer op een kolom. Vink een of meer posten aan (ook een creditnota): onderaan zie je het verschil met de mutatie, dat je kunt afboeken. <em>Afletteren</em> boekt de mutatie op de gekozen posten. Wil je de lijst naast het bankboek houden, bijvoorbeeld op een tweede scherm, kies dan <em>Posten in venster</em>.</p>
+                <p>Met <em>Ook geboekt</em> staan ook de geboekte mutaties in de lijst, met hoe ze geboekt zijn (onder het bedrag, of in de compacte weergave in de kolom <em>Verwerking</em>): <em>handmatig</em> (door jou), <em>autocodering</em> (een regel of wat Sifer geleerd heeft) of <em>afgeletterd</em> (vanzelf op een openstaande post). Naast <em>Ook geboekt</em> staat welk deel vanzelf ging, over de mutaties die je ziet; met de filters (bijv. een maand in de datum) zie je het per periode. Kies in het filter <em>Verwerking</em> wat je wilt zien, bijv. alleen wat met de hand ging: daar valt nog iets te automatiseren. In het inkoop- en verkoopboek (<em>Geboekt</em>) staat dezelfde kolom; bij verkoop is <em>automatisch</em> een ingelezen factuur van een bekende klant of een terugkerende factuur. Wat geboekt is voordat dit werd bijgehouden, telt niet mee als het niet meer na te gaan is.</p>
+                <p>Is een mutatie verkeerd geboekt, bijvoorbeeld op de verkeerde factuur afgeletterd (ook als dat vanzelf ging), wijs dan in <em>Ook geboekt</em> de regel aan en kies <em>Terugdraaien</em>. Sifer maakt een tegenboeking, de facturen staan weer open zoals ervoor en de mutatie staat weer bij <em>Te verwerken</em>. In een afgesloten periode kan dat niet; heropen die dan eerst.</p>
+            </section>
 
-    <h2 id="memoriaal">Memoriaal</h2>
-    <p>Boekingen die nergens anders horen: correcties, afschrijvingen, lonen. Een boeking kun je kopiëren of per maand herhalen. Een loonjournaal uit het salarispakket lees je in als PDF; de looncomponenten koppel je één keer aan rekeningen. Laat je meer loonjournaals tegelijk los (of open je ze samen vanuit Windows), dan komen ze in het memoriaal één voor één: het volgende na bewaren of annuleren; bovenaan staat hoeveel er nog wachten. Een extra memoriaal waarin nog niets geboekt is, verwijder je via <em>Nieuw</em>; een lege bankrekening via het tandwiel bij de bank. Het laatste memoriaal en de laatste bankrekening blijven.</p>
+            <section id="memoriaal">
+                <h2>Memoriaal</h2>
+                <p>Boekingen die nergens anders horen: correcties, afschrijvingen, lonen. Een boeking kun je kopiëren of per maand herhalen. Een loonjournaal uit het salarispakket lees je in als PDF; de looncomponenten koppel je één keer aan rekeningen. Laat je meer loonjournaals tegelijk los (of open je ze samen vanuit Windows), dan komen ze in het memoriaal één voor één: het volgende na bewaren of annuleren; bovenaan staat hoeveel er nog wachten. Een extra memoriaal waarin nog niets geboekt is, verwijder je via <em>Nieuw</em>; een lege bankrekening via het tandwiel bij de bank. Het laatste memoriaal en de laatste bankrekening blijven.</p>
+            </section>
 
-    <h2 id="facturen">Facturen maken</h2>
-    <p>Een factuur begint als concept. <em>Definitief maken</em> geeft het nummer (per jaar doorlopend, zonder gaten), het betalingskenmerk en de boeking. Een definitieve factuur verander je niet meer: <em>Crediteren</em> maakt een creditfactuur die met wat er openstaat wordt verrekend. Versturen kan als PDF, e-factuur (UBL) of e-mail.</p>
+            <section id="facturen">
+                <h2>Facturen maken</h2>
+                <p>Een factuur begint als concept. <em>Definitief maken</em> geeft het nummer (per jaar doorlopend, zonder gaten), het betalingskenmerk en de boeking. Een definitieve factuur verander je niet meer: <em>Crediteren</em> maakt een creditfactuur die met wat er openstaat wordt verrekend. Versturen kan als PDF, e-factuur (UBL) of e-mail.</p>
+            </section>
 
-    <h2 id="terugkerend">Terugkerende facturen</h2>
-    <p>Voor vaste bedragen per maand, kwartaal of jaar: met <em>Maken</em> zet Sifer de facturen klaar die aan de beurt zijn. <em>#periode</em> in de omschrijving wordt de periode van de factuur.</p>
+            <section id="terugkerend">
+                <h2>Terugkerende facturen</h2>
+                <p>Voor vaste bedragen per maand, kwartaal of jaar: met <em>Maken</em> zet Sifer de facturen klaar die aan de beurt zijn. <em>#periode</em> in de omschrijving wordt de periode van de factuur.</p>
+            </section>
 
-    <h2 id="factuurlayout">Lay-out van de factuur</h2>
-    <p>Sleep de blokken (logo, adres, gegevens, regels, totalen, voettekst) naar hun plek. De lay-out geldt voor alle facturen van de administratie.</p>
+            <section id="factuurlayout">
+                <h2>Lay-out van de factuur</h2>
+                <p>Sleep de blokken (logo, adres, gegevens, regels, totalen, voettekst) naar hun plek. De lay-out geldt voor alle facturen van de administratie.</p>
+            </section>
 
-    <h2 id="kolommenbalans">Kolommenbalans</h2>
-    <p>Per rekening de stand over een periode, met balans en winst-en-verliesrekening en het resultaat. Ook per maand en uitgebreid (met de RGS-indeling en subtotalen). Klik op een bedrag om de boekingen te zien. Onder <em>Weergave</em>: vorig jaar ernaast, ook rekeningen zonder saldo, en hele euro's (per maand passen dan alle maanden naast elkaar; wijs een bedrag aan voor het exacte bedrag). Onder <em>Downloaden</em>: Excel, PDF en het boekjaar als auditfile (XAF). Op elk overzicht staat Downloaden op dezelfde plek, als laatste in de kop.</p>
+            <section id="kolommenbalans">
+                <h2>Kolommenbalans</h2>
+                <p>Per rekening de stand over een periode, met balans en winst-en-verliesrekening en het resultaat. Ook per maand en uitgebreid (met de RGS-indeling en subtotalen). Klik op een bedrag om de boekingen te zien. Onder <em>Weergave</em>: vorig jaar ernaast, ook rekeningen zonder saldo, en hele euro's (per maand passen dan alle maanden naast elkaar; wijs een bedrag aan voor het exacte bedrag). Onder <em>Downloaden</em>: Excel, PDF en het boekjaar als auditfile (XAF). Op elk overzicht staat Downloaden op dezelfde plek, als laatste in de kop.</p>
+            </section>
 
-    <h2 id="grootboek">Grootboekkaart</h2>
-    <p>Alle boekingen op een rekening, met begin- en eindsaldo. Met de pijltjes naast de rekening ga je naar de vorige of volgende rekening, met die naast de periode naar de vorige of volgende periode van dezelfde lengte. Kwam je vanuit de kolommenbalans, dan brengt de pijl linksboven (of de kruimel erboven) je terug, met dezelfde periode. Zoek op omschrijving, bedrag, relatie of factuurnummer. Selecteer regels om ze naar een andere rekening te herboeken (niet voor bank, debiteuren, crediteuren of btw).</p>
+            <section id="grootboek">
+                <h2>Grootboekkaart</h2>
+                <p>Alle boekingen op een rekening, met begin- en eindsaldo. Met de pijltjes naast de rekening ga je naar de vorige of volgende rekening, met die naast de periode naar de vorige of volgende periode van dezelfde lengte. Kwam je vanuit de kolommenbalans, dan brengt de pijl linksboven (of de kruimel erboven) je terug, met dezelfde periode. Zoek op omschrijving, bedrag, relatie of factuurnummer. Selecteer regels om ze naar een andere rekening te herboeken (niet voor bank, debiteuren, crediteuren of btw).</p>
+            </section>
 
-    <h2 id="dagboeken">Dagboeken</h2>
-    <p>Alle dagboeken op één plek, met een tabblad per dagboek: inkoop, verkoop, bank, kas en memoriaal. Per tabblad zie je wat er in de gekozen periode geboekt is, met het totaal onderaan. Bij inkoop en verkoop staan het factuurnummer, de relatie en het bedrag exclusief, de btw en het totaal (een creditnota negatief); bij bank en kas het bedrag op de rekening (af negatief). Klik op een boeking om hem te openen; het pijltje toont de regels.</p>
+            <section id="dagboeken">
+                <h2>Dagboeken</h2>
+                <p>Alle dagboeken op één plek, met een tabblad per dagboek: inkoop, verkoop, bank, kas en memoriaal. Per tabblad zie je wat er in de gekozen periode geboekt is, met het totaal onderaan. Bij inkoop en verkoop staan het factuurnummer, de relatie en het bedrag exclusief, de btw en het totaal (een creditnota negatief); bij bank en kas het bedrag op de rekening (af negatief). Klik op een boeking om hem te openen; het pijltje toont de regels.</p>
+            </section>
 
-    <h2 id="journaal">Journaal</h2>
-    <p>Alle boekingen in volgorde, met filters. Niemand kan een boeking ongemerkt veranderen: aanpassen maakt een nieuwe versie, de oude blijft bewaard. Bij een boeking uit het bankafschrift blijven de bankregel en de datum gelijk; in het memoriaal kun je alles aanpassen, behalve een regel op debiteuren of crediteuren met een factuurnummer.</p>
+            <section id="journaal">
+                <h2>Journaal</h2>
+                <p>Alle boekingen in volgorde, met filters. Niemand kan een boeking ongemerkt veranderen: aanpassen maakt een nieuwe versie, de oude blijft bewaard. Bij een boeking uit het bankafschrift blijven de bankregel en de datum gelijk; in het memoriaal kun je alles aanpassen, behalve een regel op debiteuren of crediteuren met een factuurnummer.</p>
+            </section>
 
-    <h2 id="openstaand">Openstaande posten</h2>
-    <p>Wat klanten nog moeten betalen (debiteuren) en wat er nog te betalen is (crediteuren), op een peildatum. Een creditfactuur telt pas mee vanaf de dag dat hij bestaat. De lijst sluit aan op het saldo in het grootboek.</p>
-    <p>Kies de weergave rechtsboven: per klant of leverancier de posten met een subtotaal, alleen de subtotalen (één regel per relatie; aanklikken toont de posten van die relatie), of alle posten in één lijst op datum. De PDF volgt de gekozen weergave.</p>
-    <p>Klik op een post om eronder te zien waar het betaalde bedrag vandaan komt: de factuur zelf en elke boeking die hem betaald of gecorrigeerd heeft (bank, memoriaal of een ander dagboek), met datum en boekstuk. Het dagboek en boekstuk zijn een link naar de boeking. Een creditnota die met de factuur verrekend is, staat er als verrekening bij, zonder boeking. Zo zie je bijvoorbeeld meteen waarom een factuur dubbel betaald lijkt: een tweede boeking met hetzelfde factuurnummer, bijvoorbeeld in het memoriaal. Nog een keer klikken klapt de post weer dicht; het pijltje in de kop van de tabel klapt alle posten tegelijk open of dicht.</p>
+            <section id="openstaand">
+                <h2>Openstaande posten</h2>
+                <p>Wat klanten nog moeten betalen (debiteuren) en wat er nog te betalen is (crediteuren), op een peildatum. Een creditfactuur telt pas mee vanaf de dag dat hij bestaat. De lijst sluit aan op het saldo in het grootboek.</p>
+                <p>Kies de weergave rechtsboven: per klant of leverancier de posten met een subtotaal, alleen de subtotalen (één regel per relatie; aanklikken toont de posten van die relatie), of alle posten in één lijst op datum. De PDF volgt de gekozen weergave.</p>
+                <p>Klik op een post om eronder te zien waar het betaalde bedrag vandaan komt: de factuur zelf en elke boeking die hem betaald of gecorrigeerd heeft (bank, memoriaal of een ander dagboek), met datum en boekstuk. Het dagboek en boekstuk zijn een link naar de boeking. Een creditnota die met de factuur verrekend is, staat er als verrekening bij, zonder boeking. Zo zie je bijvoorbeeld meteen waarom een factuur dubbel betaald lijkt: een tweede boeking met hetzelfde factuurnummer, bijvoorbeeld in het memoriaal. Nog een keer klikken klapt de post weer dicht; het pijltje in de kop van de tabel klapt alle posten tegelijk open of dicht.</p>
+            </section>
 
-    <h2 id="btw">Btw-aangifte</h2>
-    <p>In de keuzelijsten staat de btw voluit: <em>Verkoop 21%</em> is btw die je afdraagt, <em>Inkoop 21%</em> btw die je terugvraagt (voorbelasting). <em>Inkoop verlegd</em>, <em>Inkoop EU (ICV)</em> en <em>Inkoop import</em> draag je zelf af en vraag je tegelijk terug. Wijs een keuze aan voor de code (bijv. V21, I21).</p>
-    <p>Per maand of kwartaal de rubrieken uit de boekingen. <em>Vastleggen</em> bewaart de aangifte zoals je hem indient (in hele euro's, afgerond in jouw voordeel). Het verschil door het afronden boekt Sifer dan in het memoriaal naar <em>Afrondingsverschillen btw</em>, zodat na de betaling niets op de btw-rekening blijft staan; bij intrekken vervalt die boeking weer. Wordt er later nog in die periode geboekt, dan zie je het verschil als suppletie. Intrekken kan zolang de periode niet is afgesloten. De rondrekening en de aansluiting laten zien of de btw-rekeningen kloppen met de aangiften en betalingen.</p>
+            <section id="btw">
+                <h2>Btw-aangifte</h2>
+                <p>In de keuzelijsten staat de btw voluit: <em>Verkoop 21%</em> is btw die je afdraagt, <em>Inkoop 21%</em> btw die je terugvraagt (voorbelasting). <em>Inkoop verlegd</em>, <em>Inkoop EU (ICV)</em> en <em>Inkoop import</em> draag je zelf af en vraag je tegelijk terug. Wijs een keuze aan voor de code (bijv. V21, I21).</p>
+                <p>Per maand of kwartaal de rubrieken uit de boekingen. <em>Vastleggen</em> bewaart de aangifte zoals je hem indient (in hele euro's, afgerond in jouw voordeel). Het verschil door het afronden boekt Sifer dan in het memoriaal naar <em>Afrondingsverschillen btw</em>, zodat na de betaling niets op de btw-rekening blijft staan; bij intrekken vervalt die boeking weer. Wordt er later nog in die periode geboekt, dan zie je het verschil als suppletie. Intrekken kan zolang de periode niet is afgesloten. De rondrekening en de aansluiting laten zien of de btw-rekeningen kloppen met de aangiften en betalingen.</p>
+            </section>
 
-    <h2 id="vpb">Fiscale positie</h2>
-    <p>Alleen bij een BV: van het resultaat naar de vennootschapsbelasting, met de niet en beperkt aftrekbare kosten, de investeringsaftrek en de verliesverrekening. Bedragen kun je met de hand aanpassen; de tarieven horen bij het jaar.</p>
+            <section id="vpb">
+                <h2>Fiscale positie</h2>
+                <p>Alleen bij een BV: van het resultaat naar de vennootschapsbelasting, met de niet en beperkt aftrekbare kosten, de investeringsaftrek en de verliesverrekening. Bedragen kun je met de hand aanpassen; de tarieven horen bij het jaar.</p>
+            </section>
 
-    <h2 id="activa">Vaste activa</h2>
-    <p>Per actief de aanschaf, de looptijd en het afschrijvingsplan. Afschrijven boekt per maand of kwartaal tot een datum. Verkopen of buiten gebruik stellen boekt de desinvestering; die is terug te draaien. De activastaat sluit op het grootboek. Bij een auto leg je ook het privégebruik vast.</p>
-    <p>Op een actief staat de factuur van de aanschaf rechts (de knop <em>Factuur</em> verbergt hem). Onder <em>Wijzigen</em>: een <em>extra afschrijving</em> op een datum (bijv. een bijzondere waardevermindering; een eigen memoriaalboeking die je kunt terugdraaien zolang er daarna nog niet is afgeschreven), de <em>afschrijving per jaar</em> of de <em>restwaarde</em> vanaf een datum, en <em>desinvesteren</em>. Wat al geboekt is, blijft staan; alleen de maanden die nog komen, rekenen opnieuw.</p>
+            <section id="activa">
+                <h2>Vaste activa</h2>
+                <p>Per actief de aanschaf, de looptijd en het afschrijvingsplan. Afschrijven boekt per maand of kwartaal tot een datum. Verkopen of buiten gebruik stellen boekt de desinvestering; die is terug te draaien. De activastaat sluit op het grootboek. Bij een auto leg je ook het privégebruik vast.</p>
+                <p>Op een actief staat de factuur van de aanschaf rechts (de knop <em>Factuur</em> verbergt hem). Onder <em>Wijzigen</em>: een <em>extra afschrijving</em> op een datum (bijv. een bijzondere waardevermindering; een eigen memoriaalboeking die je kunt terugdraaien zolang er daarna nog niet is afgeschreven), de <em>afschrijving per jaar</em> of de <em>restwaarde</em> vanaf een datum, en <em>desinvesteren</em>. Wat al geboekt is, blijft staan; alleen de maanden die nog komen, rekenen opnieuw.</p>
+            </section>
 
-    <h2 id="kostenplaatsen">Kostenplaatsen</h2>
-    <p>Een extra indeling naast het grootboek, bijv. per auto, afdeling of vestiging. Je zet ze per administratie aan bij <em>Instellingen</em>, op het tabblad <em>Verwerken</em>; een nieuwe administratie begint zonder. Daarna maak je hier kostenplaatsen aan (code en naam) en kies je er een per regel: bij een inkoop- of verkoopfactuur, een bankmutatie en in het memoriaal. Dat is nooit verplicht. Geef je een relatie een kostenplaats (op de relatiepagina), dan komt die vanzelf op de regels van zijn facturen, bijv. de garage op de auto. Het overzicht toont per kostenplaats de kosten, opbrengsten en het resultaat over de periode; klik op een kostenplaats voor alle regels erop, ook per rekening.</p>
-    <p>Is een kostenplaats klaar (bijv. de auto is verkocht), sluit hem dan af met het slotje op de regel. Er kan dan niet meer op geboekt worden en hij staat niet meer in de keuzelijsten; in het overzicht zie je hem alleen met <em>Afgesloten tonen</em>. Heropenen kan met hetzelfde slotje. Een kostenplaats waar nooit op geboekt is en die nergens meer bij staat (een relatie, een concept of een terugkerende factuur), kun je ook verwijderen. In het overzicht tellen de omzet en de andere opbrengstrekeningen als opbrengsten en de rest als kosten; een creditnota op de kosten verlaagt dus de kosten.</p>
-    <p>Het overzicht en elke kostenplaats (per rekening) download je als Excel of PDF. Op de pagina van een kostenplaats maakt <em>Boeken</em> een memoriaalboeking met die kostenplaats op de eerste regel. Staan kostenplaatsen uit, dan zie je in die administratie nergens een kolom of keuze voor kostenplaatsen; wat er al op geboekt is, blijft staan. In de auditfile staat de kostenplaats bij de regel (costID).</p>
+            <section id="kostenplaatsen">
+                <h2>Kostenplaatsen</h2>
+                <p>Een extra indeling naast het grootboek, bijv. per auto, afdeling of vestiging. Je zet ze per administratie aan bij <em>Instellingen</em>, op het tabblad <em>Verwerken</em>; een nieuwe administratie begint zonder. Daarna maak je hier kostenplaatsen aan (code en naam) en kies je er een per regel: bij een inkoop- of verkoopfactuur, een bankmutatie en in het memoriaal. Dat is nooit verplicht. Geef je een relatie een kostenplaats (op de relatiepagina), dan komt die vanzelf op de regels van zijn facturen, bijv. de garage op de auto. Het overzicht toont per kostenplaats de kosten, opbrengsten en het resultaat over de periode; klik op een kostenplaats voor alle regels erop, ook per rekening.</p>
+                <p>Is een kostenplaats klaar (bijv. de auto is verkocht), sluit hem dan af met het slotje op de regel. Er kan dan niet meer op geboekt worden en hij staat niet meer in de keuzelijsten; in het overzicht zie je hem alleen met <em>Afgesloten tonen</em>. Heropenen kan met hetzelfde slotje. Een kostenplaats waar nooit op geboekt is en die nergens meer bij staat (een relatie, een concept of een terugkerende factuur), kun je ook verwijderen. In het overzicht tellen de omzet en de andere opbrengstrekeningen als opbrengsten en de rest als kosten; een creditnota op de kosten verlaagt dus de kosten.</p>
+                <p>Het overzicht en elke kostenplaats (per rekening) download je als Excel of PDF. Op de pagina van een kostenplaats maakt <em>Boeken</em> een memoriaalboeking met die kostenplaats op de eerste regel. Staan kostenplaatsen uit, dan zie je in die administratie nergens een kolom of keuze voor kostenplaatsen; wat er al op geboekt is, blijft staan. In de auditfile staat de kostenplaats bij de regel (costID).</p>
+            </section>
 
-    <h2 id="aansluitingen">Aansluitingen</h2>
-    <p>Controleert of de bank, debiteuren en crediteuren in het grootboek gelijk zijn aan de afschriften en de openstaande posten, en wat er verschilt.</p>
+            <section id="aansluitingen">
+                <h2>Aansluitingen</h2>
+                <p>Controleert of de bank, debiteuren en crediteuren in het grootboek gelijk zijn aan de afschriften en de openstaande posten, en wat er verschilt.</p>
+            </section>
 
-    <h2 id="relaties">Relaties</h2>
-    <p>Klanten en leveranciers met hun IBAN, btw- en KvK-nummer. Per leverancier zie je wat Sifer geleerd heeft. Bij <em>Omschrijving boeking</em> geef je een relatie een eigen omschrijving, bijv. <code>Huur #maand #jaar</code>; die gaat voor op de standaard van de administratie.</p>
+            <section id="relaties">
+                <h2>Relaties</h2>
+                <p>Klanten en leveranciers met hun IBAN, btw- en KvK-nummer. Per leverancier zie je wat Sifer geleerd heeft. Bij <em>Omschrijving boeking</em> geef je een relatie een eigen omschrijving, bijv. <code>Huur #maand #jaar</code>; die gaat voor op de standaard van de administratie.</p>
+            </section>
 
-    <h2 id="regels">Regels</h2>
-    <p>Vaste afspraken voor het verwerken: een omschrijving, IBAN of tegenpartij die altijd op dezelfde rekening hoort. Een regel gaat voor wat Sifer geleerd heeft.</p>
+            <section id="regels">
+                <h2>Regels</h2>
+                <p>Vaste afspraken voor het verwerken: een omschrijving, IBAN of tegenpartij die altijd op dezelfde rekening hoort. Een regel gaat voor wat Sifer geleerd heeft.</p>
+            </section>
 
-    <h2 id="rekeningschema">Rekeningschema</h2>
-    <p>De rekeningen met hun RGS-code. Een eigen rekening maak je onder een RGS-code; codes zelf verander je niet.</p>
-    <p>Bij de RGS-code en de margegroep klik je de lijst open en zoek je op code of omschrijving (bijv. <em>telefoon</em> of <em>WBedKan</em>). In de lijst staan de codes uit de standaardschema's en je eigen schema; heeft de beheerder het RGS-werkboek ingelezen (Beheer, Kantoorinstellingen), dan alle codes. Een code die er niet in staat, typ je zelf in (<em>Andere code</em>). Een nieuwe margegroep typ je in de lijst van de margegroep (<em>Nieuwe margegroep</em>); daarna staat hij bij de andere rekeningen in de lijst.</p>
+            <section id="rekeningschema">
+                <h2>Rekeningschema</h2>
+                <p>De rekeningen met hun RGS-code. Een eigen rekening maak je onder een RGS-code; codes zelf verander je niet.</p>
+                <p>Bij de RGS-code en de margegroep klik je de lijst open en zoek je op code of omschrijving (bijv. <em>telefoon</em> of <em>WBedKan</em>). In de lijst staan de codes uit de standaardschema's en je eigen schema; heeft de beheerder het RGS-werkboek ingelezen (Beheer, Kantoorinstellingen), dan alle codes. Een code die er niet in staat, typ je zelf in (<em>Andere code</em>). Een nieuwe margegroep typ je in de lijst van de margegroep (<em>Nieuwe margegroep</em>); daarna staat hij bij de andere rekeningen in de lijst.</p>
+            </section>
 
-    <h2 id="perioden">Perioden</h2>
-    <p><em>Periode afsluiten</em> loopt de stappen langs (bank bij, inkoop en verkoop verwerkt, aansluitingen, btw vastgelegd). Na het afsluiten kan in die periode niets meer worden geboekt, aangepast of ingetrokken. Heropenen kan met een reden; dat komt in het wijzigingslog.</p>
+            <section id="perioden">
+                <h2>Perioden</h2>
+                <p><em>Periode afsluiten</em> loopt de stappen langs (bank bij, inkoop en verkoop verwerkt, aansluitingen, btw vastgelegd). Na het afsluiten kan in die periode niets meer worden geboekt, aangepast of ingetrokken. Heropenen kan met een reden; dat komt in het wijzigingslog.</p>
+            </section>
 
-    <h2 id="instellingen">Instellingen en beginbalans</h2>
-    <p>Instellingen heeft vier tabbladen: <em>Gegevens</em> (klantnummer, naam, adres, bankrekeningen), <em>Btw en belastingen</em>, <em>Verwerken</em> en <em>Beginbalans</em>. Elk tabblad heeft zijn eigen Opslaan. Bij de bankrekeningen staan de IBAN's van de bank al; het veld is voor andere eigen rekeningen. Bij <em>Verwerken</em> staat per groepje (Inkoop, Bank) <em>Zoals het kantoor</em>: zet je dat uit, dan wijkt deze administratie af. Daaronder de omschrijving van de boeking bij een inkoopfactuur en bij een ingelezen verkoopfactuur, met variabelen als <code>#leverancier</code>, <code>#klant</code>, <code>#factuurnummer</code> en <code>#maand</code>; leeg is de standaard van het kantoor (grijs). Met het <em>#</em>-lijstje naast het veld zet je een variabele achter de tekst. Wat voorgaat: de omschrijving die je op de factuur zelf invult, dan een regel, dan de omschrijving bij de relatie, dan deze standaard. Onderaan zet je kostenplaatsen aan en kies je onder <em>Weergave</em> of de bank als afschrift of compact (als tabel) staat. Welke rekeningen niet of beperkt aftrekbaar zijn, stel je in bij <em>Fiscale positie</em>; de loonjournaal-koppelingen bij het memoriaal (<em>Nieuw</em>).</p>
-    <p>Een nieuwe administratie opent meteen hier. Het klantnummer is het nummer van de klant bij het kantoor; het staat vooraan in de lijst met administraties en je kunt erop zoeken. Btw-plichtig aan: de btw wordt apart geboekt en komt in de aangifte; uit (vrijstelling of kleineondernemersregeling): inkoop inclusief btw op de kosten, geen aangifte. Bij <em>Betalingen aan de Belastingdienst</em> staat grijs de rekening die Sifer zelf kiest; kies je een andere, dan boekt Sifer daar. Bij <em>Facturen en bank vanzelf verwerken</em> betekent een leeg veld: de standaard van het kantoor (grijs).</p>
-    <p>Hier staan verder je eigen gegevens (naam, adres, btw- en KvK-nummer, IBAN's), of je btw-plichtig bent, de grens en rekening voor kleine betaalverschillen, de map voor de documenten en de standaardomschrijving. De beginbalans lees je in uit de jaarrekening van vorig jaar (PDF) of vul je met de hand in.</p>
+            <section id="instellingen">
+                <h2>Instellingen en beginbalans</h2>
+                <p>Instellingen heeft vier tabbladen: <em>Gegevens</em> (klantnummer, naam, adres, bankrekeningen), <em>Btw en belastingen</em>, <em>Verwerken</em> en <em>Beginbalans</em>. Elk tabblad heeft zijn eigen Opslaan. Bij de bankrekeningen staan de IBAN's van de bank al; het veld is voor andere eigen rekeningen. Bij <em>Verwerken</em> staat per groepje (Inkoop, Bank) <em>Zoals het kantoor</em>: zet je dat uit, dan wijkt deze administratie af. Daaronder de omschrijving van de boeking bij een inkoopfactuur en bij een ingelezen verkoopfactuur, met variabelen als <code>#leverancier</code>, <code>#klant</code>, <code>#factuurnummer</code> en <code>#maand</code>; leeg is de standaard van het kantoor (grijs). Met het <em>#</em>-lijstje naast het veld zet je een variabele achter de tekst. Wat voorgaat: de omschrijving die je op de factuur zelf invult, dan een regel, dan de omschrijving bij de relatie, dan deze standaard. Onderaan zet je kostenplaatsen aan en kies je onder <em>Weergave</em> of de bank als afschrift of compact (als tabel) staat. Welke rekeningen niet of beperkt aftrekbaar zijn, stel je in bij <em>Fiscale positie</em>; de loonjournaal-koppelingen bij het memoriaal (<em>Nieuw</em>).</p>
+                <p>Een nieuwe administratie opent meteen hier. Het klantnummer is het nummer van de klant bij het kantoor; het staat vooraan in de lijst met administraties en je kunt erop zoeken. Btw-plichtig aan: de btw wordt apart geboekt en komt in de aangifte; uit (vrijstelling of kleineondernemersregeling): inkoop inclusief btw op de kosten, geen aangifte. Bij <em>Betalingen aan de Belastingdienst</em> staat grijs de rekening die Sifer zelf kiest; kies je een andere, dan boekt Sifer daar. Bij <em>Facturen en bank vanzelf verwerken</em> betekent een leeg veld: de standaard van het kantoor (grijs).</p>
+                <p>Hier staan verder je eigen gegevens (naam, adres, btw- en KvK-nummer, IBAN's), of je btw-plichtig bent, de grens en rekening voor kleine betaalverschillen, de map voor de documenten en de standaardomschrijving. De beginbalans lees je in uit de jaarrekening van vorig jaar (PDF) of vul je met de hand in.</p>
+            </section>
 
-    <h2 id="beheer">Beheer</h2>
-    <p>Voor de beheerder: gebruikers en hun rechten (tweestapsverificatie is verplicht voor de beheerder), de btw-tabel met codes en tarieven per datum, de kantoorinstellingen die voor alle administraties gelden, het wijzigingslog en, in de Windows-app, reservekopieën en delen met de andere pc's op kantoor.</p>
+            <section id="beheer">
+                <h2>Beheer</h2>
+                <p>Voor de beheerder: gebruikers en hun rechten (tweestapsverificatie is verplicht voor de beheerder), de btw-tabel met codes en tarieven per datum, de kantoorinstellingen die voor alle administraties gelden, het wijzigingslog en, in de Windows-app, reservekopieën en delen met de andere pc's op kantoor.</p>
+            </section>
+
+        </div>
+    </div>
 </div>
+
+@code {
+    private ElementReference hulp;
+    private IJSObjectReference? module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./hulp.js");
+            await module.InvokeVoidAsync("start", hulp);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("stop", hulp);
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // De verbinding is al weg: er valt niets meer op te ruimen.
+        }
+    }
+}
