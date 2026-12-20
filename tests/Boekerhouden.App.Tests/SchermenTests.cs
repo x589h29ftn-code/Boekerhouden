@@ -31,6 +31,7 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
     [InlineData("overzicht", "Overzicht")]
     [InlineData("bank", "Bank")]
     [InlineData("bank?filter=zonder-bon", "Bouwmarkt De Hamer")]
+    [InlineData("bank/betaling/00000007-0007-0000-0000-000000000000?rekening=00000001-0006-0000-0000-000000000000", "Pinbetaling 12-12-2026 14:32")]
     [InlineData("scannen", "Houd de bon in beeld")]
     [InlineData("scannen/versturen?paginas=2", "2 pagina&#x27;s versturen")]
     [InlineData("ingestuurd", "Ingestuurd")]
@@ -110,6 +111,32 @@ public sealed class SchermenTests(VoorbeeldFixture app) : IClassFixture<Voorbeel
         Assert.Contains("data-veeg=\"aan\"", html, StringComparison.Ordinal);
         Assert.Contains("data-veeg-rechts", html, StringComparison.Ordinal);
         Assert.Contains("Bon ontbreekt", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task De_bank_als_een_bank_app_kop_met_rekeningen_snelknoppen_en_maanden()
+    {
+        using var client = app.CreateClient();
+        var html = await client.GetStringAsync(new Uri("bank", UriKind.Relative));
+
+        Assert.Contains("class=\"bankkop\"", html, StringComparison.Ordinal);
+        Assert.Contains("Zakelijke rekening", html, StringComparison.Ordinal);
+        Assert.Contains("Spaarrekening", html, StringComparison.Ordinal);
+        Assert.Contains("data-kies-rekening=\"1\"", html, StringComparison.Ordinal);
+        Assert.Contains("3 zonder bon", html, StringComparison.Ordinal);
+        Assert.Contains(">December</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("2.000,00", html, StringComparison.Ordinal);
+        Assert.Contains("Inkoop grondstoffen", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Een_betaling_van_een_andere_administratie_bestaat_niet()
+    {
+        using var client = app.CreateClient();
+        var html = await client.GetStringAsync(new Uri("bank/betaling/00000007-0007-0000-0000-000000000000?rekening=00000001-0006-0000-0000-000000000000&a=" + Vastgoed, UriKind.Relative));
+
+        Assert.Contains("Deze betaling bestaat niet", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Bouwmarkt De Hamer", html, StringComparison.Ordinal);
     }
 
     [Fact]

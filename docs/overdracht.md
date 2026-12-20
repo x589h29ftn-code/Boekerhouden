@@ -408,6 +408,10 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     hebben een eigen stylesheet en laden de huisstijl niet (alleen de iconen en het lettertype); een nieuwe kleur hoort ook
     in het donkere blok van `app.css`. Een vaste laag (camera, blad) nooit binnen een element met een transform-animatie;
     `BronTests` bewaakt `.pagina`.
+    20 december: de bank opgezet zoals gangbare bank-apps het doen, in het eigen gezicht van Sifer (geen logo of kleuren
+    van een bestaande bank): kop over de volle breedte met vegen tussen rekeningen en snelknoppen, het paneel met maand- en
+    vaste dagkoppen, iconen per soort betaling en de categorie (waar geboekt), bedragen zonder euroteken, krimpen bij
+    scrollen (scroll-driven CSS) en per betaling een eigen scherm (`BankbetalingPagina`).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

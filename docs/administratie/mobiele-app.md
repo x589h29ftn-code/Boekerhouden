@@ -304,15 +304,27 @@ want per klant past iets anders:
 | Aanleveren | Scannen of delen (inkoop of verkoop, opmerking), en per betaling een bon toevoegen | Scannen of delen: inkoop of verkoop, en een opmerking. Meer niet |
 | Ontbrekende bonnen | Sifer zet ze zelf in Bank (filter *Zonder bon*), met de volledigheid van de maand | Het kantoor vraagt erom via Berichten, als het dat wil |
 
-**Bank en bonnen**, het tabblad Bank (`BankPagina`), opgezet als een bank-app:
+**Bank en bonnen**, het tabblad Bank (`BankPagina`), opgezet zoals gangbare bank-apps het doen, maar met het gezicht
+van Sifer. Het logo, de kleuren of de vormgeving van een bestaande bank nemen we bewust niet over: een app die eruitziet
+als je bank, is precies wat phishing doet, en het mag merkrechtelijk ook niet.
 
-- bovenaan de rekening als kaart (naam, saldo van het laatste afschrift, IBAN, bijgewerkt tot), met keuzechips bij meer
-  rekeningen;
-- de volledigheid: "Bonnen december: 38 van 41". Aantikken toont de betalingen zonder bon;
-- zoeken op naam, omschrijving of bedrag, en de filters *Alles*, *Zonder bon* en *Privé*;
-- de mutaties per dag, nieuwste eerst: tegenpartij, wat erbij hoort (een paperclip met "Factuur 2026-8710" of "Bon",
-  "Privé, geboekt", "Bankkosten", of in de warme kleur "Bon ontbreekt") en het bedrag (ontvangsten met een plus, in de
-  accentkleur);
+- **De kop** loopt over de volle breedte tot onder de statusbalk (inkt, met een vleug roest):
+  - de rekening met naam en IBAN, en een groot saldo van het laatste afschrift;
+  - bij meer rekeningen veeg je ertussen, met stipjes eronder (`beweging.js` kiest de rekening waar de rij stopt);
+  - daaronder ronde snelknoppen: *Zonder bon* (met het aantal, en een stipje als er iets ontbreekt), *Scannen*, *Zoeken*
+    en *Privé*.
+- **Bij scrollen** vervaagt de kop en verschijnt een smalle balk met rekening en saldo. Dat gaat met scroll-driven CSS,
+  zonder script; zonder ondersteuning blijft de kop gewoon staan.
+- **De betalingen** liggen als wit paneel met ronde hoeken over de kop:
+  - bovenaan de volledigheid: "Bonnen december: 38 van 41". Aantikken toont de betalingen zonder bon (niet bij een
+    rekening zonder bonnen, zoals een spaarrekening);
+  - een gekozen filter staat als pil met een kruisje; zoeken op naam, omschrijving of bedrag;
+  - per maand een kop met wat erbij en eraf ging, per dag een kop die blijft staan zolang je door die dag scrolt;
+  - per betaling een rond icoon van de soort (pin, iDEAL, incasso, ontvangst, loon, belasting, eigen rekening; ontvangsten
+    in de accentkleur), de tegenpartij en daaronder waar hij geboekt is (de categorie, bijv. "Inkoop grondstoffen", met een
+    paperclip als er een bon of factuur bij hoort). In de warme kleur staat "Bon ontbreekt", en zolang hij nog niet
+    verwerkt is de soort en de tijd ("Pinbetaling · 07:41");
+  - het bedrag staat zoals een bank het toont: zonder euroteken, "-86,45" en "+2.000,00".
 - **vegen**:
   - naar links: *bon toevoegen*. De camera opent, en de bon gaat als inkoop met die betaling erbij;
   - naar rechts: *privé*. Staat *privé meteen boeken* aan, dan boekt Sifer de betaling meteen op de privérekening die het
@@ -322,9 +334,13 @@ want per klant past iets anders:
 
   Voorbij de drempel wordt de actie voller en trilt de telefoon kort. Loslaten schuift de regel weg, en in *Zonder bon*
   klapt hij dicht;
-- **aantikken** opent een blad met de betaling, met dezelfde keuzes (bon fotograferen, uit bestanden, privé), een
-  opmerking voor het kantoor en *Vraag stellen over deze betaling*. Zo werkt alles ook zonder vegen (schermlezer,
-  toetsenbord);
+- **aantikken** opent de betaling op een eigen scherm (`BankbetalingPagina`):
+  - het icoon, de tegenpartij, een groot bedrag, datum en tijd, en de stand;
+  - zonder bon dezelfde keuzes: bon fotograferen, uit bestanden, privé;
+  - de details (soort, tegenrekening, omschrijving, boekdatum, rekening) en *In de boekhouding* (geboekt op, hoort bij);
+  - een opmerking voor het kantoor en *Vraag stellen over deze betaling*.
+
+  Zo werkt alles ook zonder vegen (schermlezer, toetsenbord);
 - vegen kan alleen bij een afschrijving die nog geen bon heeft. Een ontvangst, een betaling met factuur of iets zonder bon
   (bankkosten, belastingen, lonen, een eigen rekening) heeft geen veegacties;
 - *alleen inzien* ziet de bank, maar veegt en verandert niets. *Alleen aanleveren* ziet geen bank (dat zijn cijfers).
@@ -411,7 +427,7 @@ kleur bij Bank (betalingen zonder bon), Berichten (vragen van het kantoor) en In
 | **Welkom, activeren, koppelen** | Merkteken op inkt; *Inloggen* of *Ik heb een uitnodiging*. Dan in drie stappen: activatiecode (zes vakjes), wachtwoord en tweestap (in de browser), Face ID of toestelcode. Daarna "Je toestel is gekoppeld" |
 | **Vergrendeld** | Geen gegevens; *Ontgrendelen* met Face ID, vingerafdruk of toestelcode |
 | **Overzicht** | Bovenaan de administratie (wisselen in een blad) en wat er gevraagd wordt, als één kaart ("3 betalingen zonder bon", "1 vraag van je boekhouder", "1 bon even nakijken"). Dan bank en kas met de liquiditeit van twaalf maanden en de rekeningen, te ontvangen en te betalen (met wat vervallen is), de btw van de lopende periode, en het resultaat tegen vorig jaar met de omzet per maand. Dezelfde cijfers als het dashboard (`DashboardDienst`; de test `Samenhang` controleert dat ze gelijk zijn). Erboven "bank bijgewerkt t/m 18 dec": de cijfers zijn zo actueel als de boekhouding |
-| **Bank** | Zie §7a |
+| **Bank** | Zie §7a: de kop met rekening en saldo, snelknoppen, het paneel met de betalingen per maand en dag, vegen, en per betaling een eigen scherm |
 | **Scannen** | De camera gaat meteen open en neemt de foto vanzelf zodra de randen stilstaan; of uit de fotobibliotheek. De gemaakte foto vliegt naar het stapeltje linksonder; *Klaar* gaat naar Versturen |
 | **Versturen** | De pagina's (*Pagina erbij*), inkoop of verkoop, een opmerking en *Versturen*. Vanuit Bank staat de betaling erboven |
 | **Ingestuurd** | Per dag wat er binnenkwam, met de stand (versturen met een balkje, ontvangen, herkend, geboekt, vraag); bovenaan *Even nakijken* (onleesbaar, dubbel). Een zending toont het document, het verloop en wat er herkend is |

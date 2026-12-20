@@ -1,15 +1,12 @@
 @page "/bank"
 @inherits Scherm
-@* De bank (werkwijze "bank en bonnen", mobiele-app.md §7a): de afschriften zoals in een bank-app. Per afschrijving zonder
-   bon: naar links vegen = bon toevoegen, naar rechts vegen = privé (en meteen geboekt als het kantoor dat zo instelde, met
-   ongedaan maken). Aantikken opent de betaling met dezelfde keuzes en een opmerking voor het kantoor; zo werkt het ook
-   zonder vegen (schermlezer, toetsenbord). Bij alleen inzien kijken, niets aanpassen. *@
+@* De bank (werkwijze "bank en bonnen", mobiele-app.md §7a), opgezet zoals gangbare bank-apps het doen, in de eigen
+   huisstijl: bovenaan over de volle breedte de rekening met een groot saldo (vegen tussen rekeningen), ronde snelknoppen,
+   en daaronder als wit paneel de betalingen per maand en per dag. Bij scrollen krimpt de kop tot een smalle balk.
+   Per afschrijving zonder bon: naar links vegen = bon toevoegen, naar rechts = privé (meteen geboekt als het kantoor dat
+   zo instelde, met ongedaan maken). Aantikken opent de betaling. Bij alleen inzien kijken, niets aanpassen. *@
 
 <PageTitle>Bank · Sifer</PageTitle>
-
-<Paginakop Titel="Bank">
-    <Boven><Administratiekeuze /></Boven>
-</Paginakop>
 
 @if (rekeningen is null || mutaties is null)
 {
@@ -17,149 +14,156 @@
 }
 else
 {
-    @if (rekeningen.Count > 1)
+    var huidig = rekeningen.ToList().FindIndex(r => r.Id == rekening?.Id);
+
+    @* De smalle balk die bij scrollen verschijnt (scroll-driven CSS; zonder ondersteuning blijft hij weg). *@
+    @if (rekening is { } kort)
     {
-        <div class="chips" role="tablist" aria-label="Rekening">
-            @foreach (var r in rekeningen)
-            {
-                <button type="button" role="tab" aria-selected="@(r.Id == rekening?.Id ? "true" : "false")" class="chip @(r.Id == rekening?.Id ? "aan" : null)" @onclick="() => KiesRekening(r)">@r.Naam</button>
-            }
+        <div class="bankkompact" aria-hidden="true">
+            <span>@kort.Naam</span>
+            <span class="cijfer">@Opmaak.Euro(kort.Saldo)</span>
         </div>
     }
 
-    @if (rekening is { } rk)
-    {
-        <section class="rekeningkaart" aria-label="@rk.Naam" @key="rk.Id">
-            <div class="rk-boven">
-                <span class="rk-naam">@rk.Naam</span>
-                <Icoon Naam="bank" Klasse="rk-icoon" />
-            </div>
-            <div class="rk-saldo cijfer">@Opmaak.Euro(rk.Saldo)</div>
-            <div class="rk-onder"><span>@rk.Iban</span><span>t/m @Opmaak.Kort(rk.BijgewerktTot, Vandaag)</span></div>
-        </section>
-    }
-
-    @if (volledigheid is { Betalingen: > 0 } v && MagAanvullen)
-    {
-        <button type="button" class="volledig volledig-knop" @onclick="() => KiesFilter(Filter.ZonderBon)">
-            <span class="volledig-kop">
-                <span class="kaart-label">Bonnen @v.Maand</span>
-                <span class="volledig-getal cijfer">@v.Compleet<span> van @v.Betalingen</span></span>
-            </span>
-            <span class="volledig-balk"><progress max="@v.Betalingen" value="@v.Compleet">@v.Compleet van @v.Betalingen</progress></span>
-            <span class="volledig-onder">@(v.Ontbreekt == 0 ? "Compleet" : v.Ontbreekt == 1 ? "Nog 1 betaling zonder bon" : $"Nog {v.Ontbreekt} betalingen zonder bon")</span>
-        </button>
-    }
-
-    <div class="bankbalk">
-        <label class="zoekveld">
-            <Icoon Naam="magnifying-glass" />
-            <input type="search" placeholder="Zoeken op naam of bedrag" aria-label="Zoeken" @bind="zoek" @bind:event="oninput" />
-        </label>
-        <div class="chips" role="tablist" aria-label="Filter">
-            @foreach (var (f, naam) in Filters)
+    <header class="bankkop">
+        <div class="bankkop-boven">
+            <Administratiekeuze />
+        </div>
+        <div class="rekeningrij" data-huidig="@huidig" aria-label="Rekeningen">
+            @for (var i = 0; i < rekeningen.Count; i++)
             {
-                var aantal = f == Filter.ZonderBon ? mutaties.Count(m => m.Stand == Mutatiestand.BonOntbreekt) : 0;
-                <button type="button" role="tab" aria-selected="@(filter == f ? "true" : "false")" class="chip @(filter == f ? "aan" : null)" @onclick="() => KiesFilter(f)">
-                    @naam@if (aantal > 0)
-                    {
-                        <span class="chip-aantal">@aantal</span>
-                    }
-                </button>
+                var r = rekeningen[i];
+                <article class="rekeningslide" aria-current="@(i == huidig ? "true" : null)">
+                    <div class="rs-naam">@r.Naam</div>
+                    <div class="rs-iban">@r.Iban</div>
+                    <div class="rs-saldo cijfer">@Opmaak.Euro(r.Saldo)</div>
+                    <div class="rs-onder">Saldo t/m @Opmaak.Kort(r.BijgewerktTot, Vandaag)</div>
+                </article>
             }
         </div>
-    </div>
-
-    @if (!Zichtbaar.Any())
-    {
-        <LegeStaat Icoon="@(filter == Filter.ZonderBon ? "checks" : "bank")" Tekst="@(filter == Filter.ZonderBon && string.IsNullOrWhiteSpace(zoek) ? "Alle betalingen hebben een bon" : "Geen betalingen gevonden")" />
-    }
-    else
-    {
-        @foreach (var dag in Zichtbaar.GroupBy(m => m.Datum))
+        @if (rekeningen.Count > 1)
         {
-            <section class="bankdag" @key="dag.Key">
-                <h2 class="dagkop">@Opmaak.DagVan(dag.Key, Vandaag)</h2>
-                <div class="lijst">
-                    @foreach (var m in dag)
+            <div class="stipjes" aria-hidden="true">
+                @for (var i = 0; i < rekeningen.Count; i++)
+                {
+                    <span class="@(i == huidig ? "aan" : null)"></span>
+                }
+            </div>
+            @for (var i = 0; i < rekeningen.Count; i++)
+            {
+                var r = rekeningen[i];
+                <button type="button" hidden data-kies-rekening="@i" aria-hidden="true" tabindex="-1" @onclick="() => KiesRekening(r)"></button>
+            }
+        }
+        <nav class="snelknoppen" aria-label="Snel">
+            <button type="button" class="snelknop @(filter == Filter.ZonderBon ? "aan" : null)" @onclick="() => Wissel(Filter.ZonderBon)">
+                <span class="snelknop-rond"><Icoon Naam="receipt" />@if (AantalZonderBon > 0 && MagAanvullen)
                     {
-                        var kan = MagAanvullen && m.KanAanvullen;
-                        <div class="klapper @(weg.Contains(m.Id) ? "dicht" : null)" @key="m.Id">
-                            <div class="klapper-binnen">
-                                <div class="veeg" data-veeg="@(kan ? "aan" : null)">
-                                    @if (kan)
-                                    {
-                                        <div class="veeg-achter" aria-hidden="true">
-                                            <span class="veeg-prive"><Icoon Naam="user" /><span>@(m.Stand == Mutatiestand.Prive ? "Niet privé" : "Privé")</span></span>
-                                            <span class="veeg-bon"><span>Bon</span><Icoon Naam="camera" /></span>
-                                        </div>
-                                    }
-                                    <button type="button" class="veeg-voor mutatie" @onclick="() => Open(m)">
-                                        <span class="mutatie-beeld @(m.Bedrag > 0 ? "bij" : null)" aria-hidden="true">@Letters(m.Tegenpartij)</span>
-                                        <span class="regel-tekst">
-                                            <span class="regel-titel">@m.Tegenpartij</span>
-                                            <span class="regel-onder mstand">@Standregel(m)</span>
-                                        </span>
-                                        <span class="mutatie-bedrag cijfer @(m.Bedrag > 0 ? "bij" : null)">@Bedrag(m.Bedrag)</span>
-                                    </button>
-                                    @if (kan)
-                                    {
-                                        <button type="button" hidden data-veeg-rechts aria-hidden="true" tabindex="-1" @onclick="() => Prive(m, m.Stand != Mutatiestand.Prive)"></button>
-                                        <button type="button" hidden data-veeg-links aria-hidden="true" tabindex="-1" @onclick="() => Bon(m)"></button>
-                                    }
+                        <span class="snelknop-stip"></span>
+                    }</span>
+                <span>@(AantalZonderBon > 0 ? $"{AantalZonderBon} zonder bon" : "Zonder bon")</span>
+            </button>
+            @if (MagAanvullen)
+            {
+                <a class="snelknop" href="scannen"><span class="snelknop-rond"><Icoon Naam="camera" /></span><span>Scannen</span></a>
+            }
+            <button type="button" class="snelknop @(zoeken ? "aan" : null)" @onclick="WisselZoeken">
+                <span class="snelknop-rond"><Icoon Naam="magnifying-glass" /></span><span>Zoeken</span>
+            </button>
+            <button type="button" class="snelknop @(filter == Filter.Prive ? "aan" : null)" @onclick="() => Wissel(Filter.Prive)">
+                <span class="snelknop-rond"><Icoon Naam="user" /></span><span>Privé</span>
+            </button>
+        </nav>
+    </header>
+
+    <section class="bankpaneel" aria-label="Betalingen">
+        @if (volledigheid is { Betalingen: > 0 } v && MagAanvullen && HeeftBonnen)
+        {
+            <button type="button" class="volledig-kort" @onclick="() => Wissel(Filter.ZonderBon)">
+                <span class="volledig-kop"><span>Bonnen @v.Maand</span><span class="cijfer">@v.Compleet van @v.Betalingen</span></span>
+                <span class="volledig-balk"><progress max="@v.Betalingen" value="@v.Compleet">@v.Compleet van @v.Betalingen</progress></span>
+            </button>
+        }
+
+        @if (zoeken)
+        {
+            <label class="zoekveld">
+                <Icoon Naam="magnifying-glass" />
+                <input @ref="zoekveld" type="search" placeholder="Zoeken op naam of bedrag" aria-label="Zoeken" @bind="zoek" @bind:event="oninput" />
+            </label>
+        }
+
+        @if (filter != Filter.Alles)
+        {
+            <div class="filterpil-rij">
+                <button type="button" class="filterpil" @onclick="() => Wissel(filter)">
+                    <span>@(filter == Filter.ZonderBon ? "Zonder bon" : "Privé")</span><Icoon Naam="x" />
+                </button>
+            </div>
+        }
+
+        @if (!Zichtbaar.Any())
+        {
+            <LegeStaat Icoon="@(filter == Filter.ZonderBon ? "checks" : "bank")" Tekst="@(filter == Filter.ZonderBon && string.IsNullOrWhiteSpace(zoek) ? "Alle betalingen hebben een bon" : "Geen betalingen gevonden")" />
+        }
+        else
+        {
+            @foreach (var maand in Zichtbaar.GroupBy(m => (m.Datum.Year, m.Datum.Month)))
+            {
+                var alle = mutaties.Where(m => m.Datum.Year == maand.Key.Year && m.Datum.Month == maand.Key.Month).ToList();
+                <div class="maandkop" @key="maand.Key">
+                    <h2>@Hoofdletter(Opmaak.Maandnaam(maand.Key.Month))@(maand.Key.Year == Vandaag.Year ? "" : $" {maand.Key.Year}")</h2>
+                    <span class="maandkop-som cijfer">
+                        @if (alle.Where(m => m.Bedrag > 0).Sum(m => m.Bedrag) is var bij and > 0)
+                        {
+                            <span class="bij">@Opmaak.Bankbedrag(bij)</span>
+                        }
+                        @if (alle.Where(m => m.Bedrag < 0).Sum(m => m.Bedrag) is var af and < 0)
+                        {
+                            <span>@Opmaak.Bankbedrag(af)</span>
+                        }
+                    </span>
+                </div>
+                @foreach (var dag in maand.GroupBy(m => m.Datum))
+                {
+                    <h3 class="dagkop" @key="dag.Key">@Opmaak.DagVan(dag.Key, Vandaag)</h3>
+                    <div class="banklijst" @key="(dag.Key, 1)">
+                        @foreach (var m in dag)
+                        {
+                            var kan = MagAanvullen && m.KanAanvullen;
+                            <div class="klapper @(weg.Contains(m.Id) ? "dicht" : null)" @key="m.Id">
+                                <div class="klapper-binnen">
+                                    <div class="veeg" data-veeg="@(kan ? "aan" : null)">
+                                        @if (kan)
+                                        {
+                                            <div class="veeg-achter" aria-hidden="true">
+                                                <span class="veeg-prive"><Icoon Naam="user" /><span>@(m.Stand == Mutatiestand.Prive ? "Niet privé" : "Privé")</span></span>
+                                                <span class="veeg-bon"><span>Bon</span><Icoon Naam="camera" /></span>
+                                            </div>
+                                        }
+                                        <button type="button" class="veeg-voor mutatie" @onclick="() => Open(m)">
+                                            <span class="mutatie-beeld @(m.Bedrag > 0 ? "bij" : null)" aria-hidden="true"><Icoon Naam="@Bankweergave.Icoon(m.Soort)" /></span>
+                                            <span class="regel-tekst">
+                                                <span class="regel-titel">@m.Tegenpartij</span>
+                                                <span class="regel-onder mstand">@Standregel(m)</span>
+                                            </span>
+                                            <span class="mutatie-bedrag cijfer @(m.Bedrag > 0 ? "bij" : null)">@Opmaak.Bankbedrag(m.Bedrag)</span>
+                                        </button>
+                                        @if (kan)
+                                        {
+                                            <button type="button" hidden data-veeg-rechts aria-hidden="true" tabindex="-1" @onclick="() => Prive(m, m.Stand != Mutatiestand.Prive)"></button>
+                                            <button type="button" hidden data-veeg-links aria-hidden="true" tabindex="-1" @onclick="() => Bon(m)"></button>
+                                        }
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    }
-                </div>
-            </section>
-        }
-    }
-}
-
-<Blad Open="gekozen is not null" OpenChanged="@(open => { if (!open) { gekozen = null; } })">
-    @if (gekozen is { } g)
-    {
-        <div class="mutatie-kop">
-            <span class="mutatie-beeld groot @(g.Bedrag > 0 ? "bij" : null)" aria-hidden="true">@Letters(g.Tegenpartij)</span>
-            <div class="mutatie-kop-naam">@g.Tegenpartij</div>
-            <div class="mutatie-kop-bedrag cijfer @(g.Bedrag > 0 ? "bij" : null)">@Bedrag(g.Bedrag)</div>
-            <div class="mutatie-kop-datum">@Opmaak.DagVan(g.Datum, Vandaag)</div>
-        </div>
-        <div class="lijst">
-            <Regel Titel="Omschrijving" Onder="@g.Omschrijving" Pijl="false" />
-            @if (g.TegenIban is { } iban)
-            {
-                <Regel Titel="Rekening" Pijl="false"><Rechts><span class="cijfer">@iban</span></Rechts></Regel>
-            }
-            <Regel Titel="Stand" Pijl="false"><Rechts><Stip Soort="@Stipsoort(g)">@Standtekst(g)</Stip></Rechts></Regel>
-        </div>
-        @if (MagAanvullen && g.KanAanvullen)
-        {
-            <div class="actietegels">
-                <a class="actietegel" href="@Scanadres(g)"><Icoon Naam="camera" /><span>Bon fotograferen</span></a>
-                <button type="button" class="actietegel" @onclick="() => UitBestanden(g)"><Icoon Naam="files" /><span>Uit bestanden</span></button>
-                <button type="button" class="actietegel" @onclick="() => Prive(g, g.Stand != Mutatiestand.Prive)"><Icoon Naam="user" /><span>@(g.Stand == Mutatiestand.Prive ? "Niet privé" : "Privé")</span></button>
-            </div>
-        }
-        @if (MagAanvullen)
-        {
-            <section class="veldgroep opmerkingvak">
-                <h2>Opmerking voor je boekhouder</h2>
-                <textarea class="veld" rows="2" placeholder="Bijv. lunch met een klant" aria-label="Opmerking" @bind="opmerking" @bind:event="oninput"></textarea>
-                @if ((opmerking ?? "") != (g.Opmerking ?? ""))
-                {
-                    <button type="button" class="knop knop-hoofd knop-breed" @onclick="BewaarOpmerking">Opmerking bewaren</button>
+                        }
+                    </div>
                 }
-            </section>
+            }
         }
-        else if (g.Opmerking is { } o)
-        {
-            <p class="blad-tekst">@o</p>
-        }
-        <a class="knop knop-breed knop-tekst" href="@($"berichten/nieuw?mutatie={g.Id}&rekening={g.Rekening}")"><Icoon Naam="chat-circle-text" /><span>Vraag stellen over deze betaling</span></a>
-    }
-</Blad>
+    </section>
+}
 
 @code {
     private enum Filter
@@ -169,16 +173,15 @@ else
         Prive,
     }
 
-    private static readonly IReadOnlyList<(Filter, string)> Filters = [(Filter.Alles, "Alles"), (Filter.ZonderBon, "Zonder bon"), (Filter.Prive, "Privé")];
-
     private IReadOnlyList<Bankrekening>? rekeningen;
     private Bankrekening? rekening;
     private IReadOnlyList<Bankmutatie>? mutaties;
     private Volledigheid? volledigheid;
     private Filter filter = Filter.Alles;
+    private bool zoeken;
+    private bool zoekveldFocus;
     private string zoek = "";
-    private Bankmutatie? gekozen;
-    private string? opmerking;
+    private ElementReference zoekveld;
     private readonly HashSet<Guid> weg = [];
 
     [SupplyParameterFromQuery(Name = "filter")]
@@ -188,6 +191,11 @@ else
     public Guid? RekeningInAdres { get; set; }
 
     private bool MagAanvullen => Stand.Huidige is { } a && Rechten.MagBankAanvullen(a);
+
+    /// <summary>Op deze rekening staan betalingen die een bon nodig hebben (niet bij een spaarrekening).</summary>
+    private bool HeeftBonnen => (mutaties ?? []).Any(m => m.Bedrag < 0 && m.Stand is not (Mutatiestand.GeenBonNodig));
+
+    private int AantalZonderBon => (mutaties ?? []).Count(m => m.Stand == Mutatiestand.BonOntbreekt);
 
     private IEnumerable<Bankmutatie> Zichtbaar => (mutaties ?? []).Where(m => filter switch
     {
@@ -212,13 +220,37 @@ else
         volledigheid = await Gegevens.Volledigheid(Administratie);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (zoekveldFocus)
+        {
+            zoekveldFocus = false;
+            await zoekveld.FocusAsync();
+        }
+    }
+
     private async Task KiesRekening(Bankrekening r)
     {
+        if (r.Id == rekening?.Id)
+        {
+            return;
+        }
+
         rekening = r;
         mutaties = await Gegevens.Bankmutaties(Administratie, r.Id);
     }
 
-    private void KiesFilter(Filter f) => filter = f;
+    private void Wissel(Filter f) => filter = filter == f ? Filter.Alles : f;
+
+    private void WisselZoeken()
+    {
+        zoeken = !zoeken;
+        zoekveldFocus = zoeken;
+        if (!zoeken)
+        {
+            zoek = "";
+        }
+    }
 
     private bool Past(Bankmutatie m)
     {
@@ -228,24 +260,17 @@ else
         }
 
         var woorden = zoek.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var tekst = $"{m.Tegenpartij} {m.Omschrijving} {m.Gekoppeld} {m.Opmerking} {Bedrag(m.Bedrag)} {Opmaak.Euro(Math.Abs(m.Bedrag))}";
+        var tekst = $"{m.Tegenpartij} {m.Omschrijving} {m.Gekoppeld} {m.Categorie} {m.Opmerking} {Opmaak.Bankbedrag(m.Bedrag)} {Opmaak.Euro(Math.Abs(m.Bedrag))}";
         return woorden.All(w => tekst.Contains(w, StringComparison.CurrentCultureIgnoreCase));
     }
 
-    private void Open(Bankmutatie m)
-    {
-        gekozen = m;
-        opmerking = m.Opmerking;
-    }
+    private void Open(Bankmutatie m) => Navigatie.NavigateTo($"bank/betaling/{m.Id}?rekening={m.Rekening}");
 
-    private string Scanadres(Bankmutatie m) => $"scannen?mutatie={m.Id}&rekening={m.Rekening}";
+    private void Bon(Bankmutatie m) => Navigatie.NavigateTo($"scannen?mutatie={m.Id}&rekening={m.Rekening}");
 
-    private void Bon(Bankmutatie m) => Navigatie.NavigateTo(Scanadres(m));
-
-    /// <summary>Privé aangeven (of terug). In "Zonder bon" klapt de regel eerst weg; de melding heeft "Ongedaan maken".</summary>
+    /// <summary>Privé aangeven (of terug). In een filter klapt de regel eerst weg; de melding heeft "Ongedaan maken".</summary>
     private async Task Prive(Bankmutatie m, bool prive)
     {
-        gekozen = null;
         if (filter != Filter.Alles)
         {
             weg.Add(m.Id);
@@ -263,8 +288,7 @@ else
             return;
         }
 
-        var geboekt = Stand.Huidige?.PriveMeteenBoeken == true;
-        Stand.Meld(geboekt ? $"Privé geboekt · {m.Tegenpartij}" : $"Doorgegeven: privé · {m.Tegenpartij}", new Meldingsactie("Ongedaan maken", async () =>
+        Stand.Meld(Stand.Huidige?.PriveMeteenBoeken == true ? $"Privé geboekt · {m.Tegenpartij}" : $"Doorgegeven: privé · {m.Tegenpartij}", new Meldingsactie("Ongedaan maken", async () =>
         {
             await Gegevens.ZetPrive(Administratie, m.Id, false);
             await VoerUit(async () =>
@@ -275,56 +299,18 @@ else
         }));
     }
 
-    private async Task UitBestanden(Bankmutatie m)
-    {
-        gekozen = null;
-        await Gegevens.Verstuur(Administratie, new NieuweZending(1, Zendingsoort.Inkoop, null, m.Id));
-        await Laad();
-        await Stand.Tel();
-        Stand.Meld($"Bon toegevoegd bij {m.Tegenpartij}");
-    }
+    private static string Hoofdletter(string tekst) => tekst.Length == 0 ? tekst : char.ToUpperInvariant(tekst[0]) + tekst[1..];
 
-    private async Task BewaarOpmerking()
-    {
-        if (gekozen is not { } m)
-        {
-            return;
-        }
-
-        gekozen = await Gegevens.ZetOpmerking(Administratie, m.Id, opmerking);
-        await Laad();
-        Stand.Meld("Opmerking bewaard");
-    }
-
-    private static string Bedrag(decimal bedrag) => bedrag > 0 ? "+" + Opmaak.Euro(bedrag) : Opmaak.Euro(bedrag);
-
-    /// <summary>Twee letters voor het rondje: "Bouwmarkt De Hamer" wordt "BD".</summary>
-    private static string Letters(string naam) =>
-        string.Concat(naam.Split([' ', '.', '-', '&'], StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetter(w[0])).Take(2).Select(w => char.ToUpperInvariant(w[0])));
-
+    /// <summary>
+    /// De grijze regel onder de naam: wat er voor de klant toe doet (bon ontbreekt), anders waar hij geboekt is (de
+    /// categorie, met een paperclip als er een bon of factuur bij hoort), of de soort en tijd zolang hij er nog niet is.
+    /// </summary>
     private static RenderFragment Standregel(Bankmutatie m) => m.Stand switch
     {
         Mutatiestand.BonOntbreekt => @<span class="mstand-let-op">Bon ontbreekt</span>,
-        Mutatiestand.Prive => @<span class="mstand-icoon"><Icoon Naam="user" />@m.Gekoppeld</span>,
-        Mutatiestand.Gekoppeld => @<span class="mstand-icoon"><Icoon Naam="paperclip" />@m.Gekoppeld</span>,
-        Mutatiestand.GeenBonNodig => @<span>@m.Gekoppeld</span>,
-        _ => @<span>@Kort(m.Omschrijving)</span>,
-    };
-
-    private static string Kort(string omschrijving) => omschrijving.Split(',')[0];
-
-    private static Onderdelen.Stipsoort Stipsoort(Bankmutatie m) => m.Stand switch
-    {
-        Mutatiestand.BonOntbreekt => Onderdelen.Stipsoort.LetOp,
-        Mutatiestand.Bezig => Onderdelen.Stipsoort.Open,
-        Mutatiestand.GeenBonNodig => Onderdelen.Stipsoort.Uit,
-        _ => Onderdelen.Stipsoort.Klaar,
-    };
-
-    private static string Standtekst(Bankmutatie m) => m.Stand switch
-    {
-        Mutatiestand.BonOntbreekt => "Bon ontbreekt",
-        Mutatiestand.Bezig => "Nog niet verwerkt",
-        _ => m.Gekoppeld ?? "In orde",
+        Mutatiestand.Prive => @<span class="mstand-icoon"><Icoon Naam="user" />@(m.Categorie ?? m.Gekoppeld)</span>,
+        Mutatiestand.Gekoppeld => @<span class="mstand-icoon"><Icoon Naam="paperclip" />@(m.Categorie ?? m.Gekoppeld)</span>,
+        Mutatiestand.GeenBonNodig => @<span>@(m.Categorie ?? m.Gekoppeld)</span>,
+        _ => @<span>@Bankweergave.Naam(m.Soort)@(m.Tijd is { } t ? " · " + Opmaak.Tijd(t) : "")</span>,
     };
 }

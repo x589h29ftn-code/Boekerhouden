@@ -16,6 +16,12 @@ public static class Opmaak
     /// <summary>"€ 1.234,56"; negatief "-€ 1.234,56".</summary>
     public static string Euro(decimal bedrag) => (bedrag < 0 ? "-" : "") + "€ " + Bedragen.Getal(Math.Abs(bedrag));
 
+    /// <summary>
+    /// Een bedrag in een lijst met betalingen, zoals een bank-app: zonder euroteken, af met een minteken en bij met een
+    /// plus ("-86,45", "+2.000,00").
+    /// </summary>
+    public static string Bankbedrag(decimal bedrag) => (bedrag > 0 ? "+" : "") + Bedragen.Getal(bedrag);
+
     /// <summary>"€ 1.235" (hele euro's, zoals het dashboard); negatief "-€ 1.235".</summary>
     public static string EuroHeel(decimal bedrag) => (Afronding.OpHeleEuro(bedrag) < 0 ? "-" : "") + "€ " + Bedragen.Heel(Math.Abs(bedrag));
 
@@ -43,6 +49,9 @@ public static class Opmaak
     }
 
     public static string Procent(decimal tarief) => tarief.ToString("0.##", Nederlands) + "%";
+
+    /// <summary>"14:32".</summary>
+    public static string Tijd(TimeOnly tijd) => tijd.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>"12-12-2026", zoals overal in Sifer.</summary>
     public static string Datum(DateOnly datum) => datum.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);

@@ -81,7 +81,7 @@ migraties bij het starten zelf toe. Tests tegen het echte RGS-werkboek draaien a
   (`Modellen` = de antwoordmodellen voor de klant, `IAppGegevens` = straks de API, `Voorbeeldgegevens` = verzonnen gegevens
   met vier administraties: bank en bonnen, alleen uploaden, alleen inzien, alleen aanleveren; `Rechten` en `Tabbladen` per
   rol en werkwijze; `AppStand` = gekozen administratie, stipjes, melding met ongedaan maken), `Onderdelen/` (kaders,
-  tabbalk, lijsten, blad, keuzes, grafieken, `Scherm` = basis van een pagina), `Paginas/` (welkom t/m apparaten; `BankPagina`
+  tabbalk, lijsten, blad, keuzes, grafieken, `Scherm` = basis van een pagina), `Paginas/` (welkom t/m apparaten; `BankPagina` als een bank-app,
   met vegen), `wwwroot/app.css` (eigen stylesheet in de huisstijl, licht en donker, alle bewegingen) en `beweging.js`
   (bedragen optellen, vegen). `src/Boekerhouden.App.Voorbeeld` toont ze in de browser (poort 5100, vaste klok 19-12-2026,
   zonder vooraf renderen zoals de app) met het ontwerpbord `wwwroot/ontwerp.html`; tests in `tests/Boekerhouden.App.Tests`.

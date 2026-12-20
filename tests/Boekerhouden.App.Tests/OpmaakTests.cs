@@ -13,6 +13,13 @@ public sealed class OpmaakTests
     [InlineData("0", "€ 0,00")]
     public void Euro(string bedrag, string verwacht) => Assert.Equal(verwacht, Opmaak.Euro(decimal.Parse(bedrag, System.Globalization.CultureInfo.InvariantCulture)));
 
+    [Theory]
+    [InlineData("-86.45", "-86,45")]
+    [InlineData("2000", "+2.000,00")]
+    [InlineData("0", "0,00")]
+    public void Bankbedrag_zonder_euroteken_zoals_een_bank(string bedrag, string verwacht) =>
+        Assert.Equal(verwacht, Opmaak.Bankbedrag(decimal.Parse(bedrag, System.Globalization.CultureInfo.InvariantCulture)));
+
     [Fact]
     public void Hele_euros_sluiten_op_het_totaal()
     {

@@ -31,6 +31,7 @@ const schermen = [
     ['overzicht', 'overzicht'],
     ['bank', 'bank'],
     ['bank-zonder-bon', 'bank?filter=zonder-bon'],
+    ['betaling', `bank/betaling/${deHamer}?rekening=${bakkerijRekening}`],
     ['bon-bij-betaling', `scannen/versturen?paginas=1&mutatie=${deHamer}&rekening=${bakkerijRekening}`],
     ['vraag', 'vraag/00000006-0002-0000-0000-000000000000'],
     ['vraag-onleesbaar', 'vraag/00000004-0002-0000-0000-000000000000'],
@@ -162,9 +163,16 @@ async function controleer(pagina, naam, meldingen) {
         await pagina.screenshot({ path: path.join(map, `bank-prive-melding-${thema}.png`) });
         await pagina.locator('.melding-actie').click();
         await pagina.waitForTimeout(900);
-        await pagina.locator('.veeg-voor').nth(1).click();
-        await pagina.waitForTimeout(800);
-        await pagina.screenshot({ path: path.join(map, `bank-blad-${thema}.png`) });
+        // Scrollen: de kop krimpt tot de smalle balk, de dag blijft bovenaan.
+        await pagina.mouse.wheel(0, 520);
+        await pagina.waitForTimeout(700);
+        await pagina.screenshot({ path: path.join(map, `bank-gescrold-${thema}.png`) });
+        await pagina.mouse.wheel(0, -2000);
+        await pagina.waitForTimeout(500);
+        // Vegen naar de spaarrekening.
+        await pagina.locator('.rekeningrij').evaluate(r => r.scrollTo({ left: r.clientWidth, behavior: 'instant' }));
+        await pagina.waitForTimeout(1200);
+        await pagina.screenshot({ path: path.join(map, `bank-spaarrekening-${thema}.png`) });
 
         await context.close();
 

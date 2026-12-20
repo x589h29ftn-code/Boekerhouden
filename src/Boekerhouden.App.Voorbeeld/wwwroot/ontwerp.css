@@ -157,6 +157,11 @@ body {
     color: #ffffff;
 }
 
+.toestel.kop-donker .statusbalk {
+    background: #1d2b45;
+    color: #ffffff;
+}
+
 .toestel.donker .thuis::after {
     background: #ffffff;
 }

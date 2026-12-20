@@ -1,0 +1,155 @@
+@page "/bank/betaling/{Id:guid}"
+@inherits Scherm
+@* Eén betaling, zoals een bank-app hem toont: groot bedrag, tegenpartij, datum en tijd, en de details. Daarbij wat Sifer
+   ervan weet (waar hij geboekt is, welke bon of factuur erbij hoort) en, zonder bon, de keuzes: bon fotograferen, uit
+   bestanden of privé. Met een opmerking voor het kantoor en een vraag over deze betaling. *@
+
+<PageTitle>@(mutatie?.Tegenpartij ?? "Betaling") · Sifer</PageTitle>
+
+<Navbalk Terug="@Terug" TerugTekst="Bank" />
+
+@if (geladen && mutatie is null)
+{
+    <LegeStaat Icoon="bank" Tekst="Deze betaling bestaat niet" />
+}
+else if (mutatie is { } m)
+{
+    <div class="betalingkop">
+        <span class="mutatie-beeld groot @(m.Bedrag > 0 ? "bij" : null)" aria-hidden="true"><Icoon Naam="@Bankweergave.Icoon(m.Soort)" /></span>
+        <h1>@m.Tegenpartij</h1>
+        <div class="betalingkop-bedrag cijfer @(m.Bedrag > 0 ? "bij" : null)">@(m.Bedrag > 0 ? "+" : "")@Opmaak.Euro(m.Bedrag)</div>
+        <div class="betalingkop-wanneer">@Opmaak.DagVan(m.Datum, Vandaag)@(m.Tijd is { } t ? ", " + Opmaak.Tijd(t) : "")</div>
+        <Stip @key="m.Stand" Soort="Bankweergave.Stip(m)">@Bankweergave.Stand(m)</Stip>
+    </div>
+
+    @if (MagAanvullen && m.KanAanvullen)
+    {
+        <div class="actietegels">
+            <a class="actietegel" href="@($"scannen?mutatie={m.Id}&rekening={m.Rekening}")"><Icoon Naam="camera" /><span>Bon fotograferen</span></a>
+            <button type="button" class="actietegel" @onclick="UitBestanden"><Icoon Naam="files" /><span>Uit bestanden</span></button>
+            <button type="button" class="actietegel" @onclick="() => Prive(m.Stand != Mutatiestand.Prive)"><Icoon Naam="user" /><span>@(m.Stand == Mutatiestand.Prive ? "Niet privé" : "Privé")</span></button>
+        </div>
+    }
+
+    <Groep Titel="Details">
+        <Regel Titel="Soort" Pijl="false"><Rechts>@Bankweergave.Naam(m.Soort)</Rechts></Regel>
+        @if (m.TegenIban is { } iban)
+        {
+            <Regel Titel="Tegenrekening" Pijl="false"><Rechts><span class="cijfer">@iban</span></Rechts></Regel>
+        }
+        <Regel Titel="Omschrijving" Onder="@m.Omschrijving" Pijl="false" />
+        <Regel Titel="Boekdatum" Pijl="false"><Rechts>@Opmaak.Datum(m.Datum)</Rechts></Regel>
+        @if (rekening is { } r)
+        {
+            <Regel Titel="Rekening" Pijl="false"><Rechts>@r.Naam</Rechts></Regel>
+        }
+    </Groep>
+
+    @if (m.Categorie is not null || m.Gekoppeld is not null)
+    {
+        <Groep Titel="In de boekhouding">
+            @if (m.Categorie is { } categorie)
+            {
+                <Regel Titel="Geboekt op" Pijl="false"><Rechts>@categorie</Rechts></Regel>
+            }
+            @if (m.Gekoppeld is { } gekoppeld && m.Stand == Mutatiestand.Gekoppeld)
+            {
+                <Regel Titel="Hoort bij" Pijl="false"><Rechts><span class="mstand-icoon"><Icoon Naam="paperclip" />@gekoppeld</span></Rechts></Regel>
+            }
+        </Groep>
+    }
+
+    @if (MagAanvullen)
+    {
+        <section class="veldgroep opmerkingvak">
+            <h2>Opmerking voor je boekhouder</h2>
+            <textarea class="veld" rows="2" placeholder="Bijv. lunch met een klant" aria-label="Opmerking" @bind="opmerking" @bind:event="oninput"></textarea>
+            @if ((opmerking ?? "") != (m.Opmerking ?? ""))
+            {
+                <button type="button" class="knop knop-hoofd knop-breed" @onclick="BewaarOpmerking">Opmerking bewaren</button>
+            }
+        </section>
+    }
+    else if (m.Opmerking is { } o)
+    {
+        <Groep Titel="Opmerking"><Regel Titel="@o" Pijl="false" /></Groep>
+    }
+
+    <a class="knop knop-breed knop-tekst" href="@($"berichten/nieuw?mutatie={m.Id}&rekening={m.Rekening}")"><Icoon Naam="chat-circle-text" /><span>Vraag stellen over deze betaling</span></a>
+}
+
+@code {
+    private Bankmutatie? mutatie;
+    private Bankrekening? rekening;
+    private string? opmerking;
+    private bool geladen;
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "rekening")]
+    public Guid? RekeningInAdres { get; set; }
+
+    private bool MagAanvullen => Stand.Huidige is { } a && Rechten.MagBankAanvullen(a);
+
+    private string Terug => "bank" + (RekeningInAdres is { } r ? $"?rekening={r}" : "");
+
+    protected override async Task Laad()
+    {
+        mutatie = null;
+        if (Stand.Huidige is { } a && Rechten.ZietBank(a) && RekeningInAdres is { } r)
+        {
+            rekening = (await Gegevens.Bankrekeningen(Administratie)).FirstOrDefault(x => x.Id == r);
+            mutatie = rekening is null ? null : (await Gegevens.Bankmutaties(Administratie, r)).FirstOrDefault(x => x.Id == Id);
+            opmerking = mutatie?.Opmerking;
+        }
+
+        geladen = true;
+    }
+
+    private async Task Prive(bool prive)
+    {
+        if (mutatie is not { } m)
+        {
+            return;
+        }
+
+        mutatie = await Gegevens.ZetPrive(Administratie, m.Id, prive);
+        await Stand.Tel();
+        Stand.Meld(prive ? (Stand.Huidige?.PriveMeteenBoeken == true ? "Privé geboekt" : "Doorgegeven: privé") : "Niet meer privé", prive
+            ? new Meldingsactie("Ongedaan maken", async () =>
+            {
+                var terug = await Gegevens.ZetPrive(Administratie, m.Id, false);
+                await VoerUit(async () =>
+                {
+                    mutatie = terug;
+                    await Stand.Tel();
+                });
+            })
+            : null);
+    }
+
+    private async Task UitBestanden()
+    {
+        if (mutatie is not { } m)
+        {
+            return;
+        }
+
+        await Gegevens.Verstuur(Administratie, new NieuweZending(1, Zendingsoort.Inkoop, opmerking, m.Id));
+        await Stand.Tel();
+        Stand.Meld($"Bon toegevoegd bij {m.Tegenpartij}");
+        await Laad();
+    }
+
+    private async Task BewaarOpmerking()
+    {
+        if (mutatie is not { } m)
+        {
+            return;
+        }
+
+        mutatie = await Gegevens.ZetOpmerking(Administratie, m.Id, opmerking);
+        Stand.Meld("Opmerking bewaard");
+    }
+}

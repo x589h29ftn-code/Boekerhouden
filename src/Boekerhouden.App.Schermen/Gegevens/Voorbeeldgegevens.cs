@@ -89,8 +89,8 @@ public sealed class Voorbeeldgegevens : IAppGegevens
 
         set.Oorspronkelijk.TryAdd(m.Id, m.Stand == Mutatiestand.Prive ? Mutatiestand.BonOntbreekt : m.Stand);
         var nieuw = prive
-            ? m with { Stand = Mutatiestand.Prive, Gekoppeld = set.Administratie.PriveMeteenBoeken ? "Privé, geboekt" : "Privé" }
-            : m with { Stand = set.Oorspronkelijk[m.Id], Gekoppeld = null };
+            ? m with { Stand = Mutatiestand.Prive, Gekoppeld = set.Administratie.PriveMeteenBoeken ? "Privé, geboekt" : "Privé", Categorie = set.Administratie.PriveMeteenBoeken ? "Privéopnamen" : null }
+            : m with { Stand = set.Oorspronkelijk[m.Id], Gekoppeld = null, Categorie = null };
         set.Mutaties[index] = nieuw;
         return Task.FromResult(nieuw);
     }
@@ -172,7 +172,7 @@ public sealed class Voorbeeldgegevens : IAppGegevens
 
             var (index, m) = Mutatie(set, mutatie);
             set.Oorspronkelijk.TryAdd(m.Id, m.Stand);
-            set.Mutaties[index] = m with { Stand = Mutatiestand.Gekoppeld, Gekoppeld = "Bon toegevoegd" };
+            set.Mutaties[index] = m with { Stand = Mutatiestand.Gekoppeld, Gekoppeld = "Bon toegevoegd", Categorie = Categorieen.GetValueOrDefault(m.Tegenpartij) };
             straks = (m.Tegenpartij, -m.Bedrag, 21m);
             bij = $"{m.Tegenpartij}, {Opmaak.Kort(m.Datum, Vandaag)}";
         }
@@ -352,9 +352,48 @@ public sealed class Voorbeeldgegevens : IAppGegevens
             relatie is null ? null : DateOnly.FromDateTime(verstuurd.DateTime), bedrag, relatie is null ? null : gekozen, btw, melding, Verloop(verstuurd, stand), bij), null, null);
     }
 
-    private static Bankmutatie M(int nummer, Guid rekening, DateOnly datum, string tegenpartij, string omschrijving, decimal bedrag, Mutatiestand stand, string? gekoppeld = null, string? opmerking = null) =>
-        new(Vast(7, nummer), rekening, datum, tegenpartij, omschrijving.StartsWith("Pinbetaling", StringComparison.Ordinal) || omschrijving.StartsWith("Geldopname", StringComparison.Ordinal) ? null : "NL00 VOOR 0000 0000 00",
-            omschrijving, bedrag, stand, gekoppeld, opmerking);
+    /// <summary>
+    /// Een verzonnen bankmutatie. De soort (pin, iDEAL, ontvangst, ...) en de tijd volgen uit de omschrijving zoals op
+    /// een afschrift; de categorie is de rekening waarop hij geboekt is (leeg zolang hij dat niet is).
+    /// </summary>
+    private static Bankmutatie M(int nummer, Guid rekening, DateOnly datum, string tegenpartij, string omschrijving, decimal bedrag, Mutatiestand stand, string? gekoppeld = null, string? opmerking = null)
+    {
+        var soort = omschrijving.StartsWith("Pinbetaling", StringComparison.Ordinal) ? Transactiesoort.Pin
+            : omschrijving.StartsWith("Geldopname", StringComparison.Ordinal) ? Transactiesoort.Opname
+            : omschrijving.StartsWith("iDEAL", StringComparison.Ordinal) ? Transactiesoort.Ideal
+            : gekoppeld == "Eigen rekening" ? Transactiesoort.EigenRekening
+            : gekoppeld == "Rente" ? Transactiesoort.Rente
+            : gekoppeld == "Bankkosten" ? Transactiesoort.Kosten
+            : gekoppeld == "Loonheffing" ? Transactiesoort.Belasting
+            : gekoppeld == "Lonen" ? Transactiesoort.Lonen
+            : bedrag > 0 ? Transactiesoort.Ontvangst
+            : Transactiesoort.Overboeking;
+        var tijd = System.Text.RegularExpressions.Regex.Match(omschrijving, @"\b(\d{2}):(\d{2})\b") is { Success: true } t
+            ? new TimeOnly(int.Parse(t.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), int.Parse(t.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+            : (TimeOnly?)null;
+        var categorie = stand switch
+        {
+            Mutatiestand.BonOntbreekt or Mutatiestand.Bezig => null,
+            Mutatiestand.Prive => "Privéopnamen",
+            _ when bedrag > 0 && soort == Transactiesoort.Ontvangst => "Debiteuren",
+            _ => Categorieen.GetValueOrDefault(tegenpartij) ?? gekoppeld,
+        };
+        var iban = soort is Transactiesoort.Pin or Transactiesoort.Opname ? null : "NL00 VOOR 0000 0000 00";
+        return new(Vast(7, nummer), rekening, datum, tegenpartij, iban, omschrijving, bedrag, stand, gekoppeld, opmerking, soort, tijd, categorie);
+    }
+
+    /// <summary>Waar de verzonnen betalingen geboekt zijn (de rekening in het rekeningschema).</summary>
+    private static readonly Dictionary<string, string> Categorieen = new(StringComparer.Ordinal)
+    {
+        ["Meelfabriek De Molen"] = "Inkoop grondstoffen",
+        ["Zuivel Noord"] = "Inkoop grondstoffen",
+        ["Supermarkt Buurtwinkel"] = "Kantinekosten",
+        ["Elektronica Centrum"] = "Inventaris",
+        ["Kantoorboekhandel Het Boek"] = "Kantoorbenodigdheden",
+        ["Bouwmarkt De Hamer"] = "Klein onderhoud",
+        ["Voorbeeld Vastgoed B.V."] = "Huur bedrijfspand",
+        ["Dakwerken Hoog"] = "Onderhoud panden",
+    };
 
     private static Set MaakBakkerij()
     {

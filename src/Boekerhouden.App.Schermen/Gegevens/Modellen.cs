@@ -95,7 +95,26 @@ public enum Mutatiestand
     Bezig,
 }
 
-/// <summary>Een regel op het bankafschrift.</summary>
+/// <summary>Wat voor betaling het is, zoals een bank het noemt (voor het icoon en het detailscherm).</summary>
+public enum Transactiesoort
+{
+    Pin,
+    Ideal,
+    Incasso,
+    Overboeking,
+    Ontvangst,
+    Kosten,
+    Opname,
+    Belasting,
+    Lonen,
+    EigenRekening,
+    Rente,
+}
+
+/// <summary>
+/// Een regel op het bankafschrift; <paramref name="Categorie"/> = de rekening waarop Sifer hem boekte ("Inkoop
+/// grondstoffen", "Bankkosten"), zoals een bank-app een categorie toont; leeg zolang hij niet geboekt is.
+/// </summary>
 public sealed record Bankmutatie(
     Guid Id,
     Guid Rekening,
@@ -106,7 +125,10 @@ public sealed record Bankmutatie(
     decimal Bedrag,
     Mutatiestand Stand,
     string? Gekoppeld,
-    string? Opmerking)
+    string? Opmerking,
+    Transactiesoort Soort = Transactiesoort.Overboeking,
+    TimeOnly? Tijd = null,
+    string? Categorie = null)
 {
     /// <summary>Een bon toevoegen of privé aangeven kan bij een afschrijving die (nog) geen bon heeft.</summary>
     public bool KanAanvullen => Bedrag < 0 && Stand is Mutatiestand.BonOntbreekt or Mutatiestand.Bezig or Mutatiestand.Prive;

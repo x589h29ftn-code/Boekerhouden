@@ -22,6 +22,15 @@ public sealed partial class BronTests
     }
 
     [Fact]
+    public void Elke_soort_betaling_heeft_een_icoon_uit_iconen_svg()
+    {
+        var iconen = XDocument.Load(Path.Combine(Repository(), "src", "Boekerhouden.Huisstijl", "wwwroot", "iconen.svg"))
+            .Descendants(XName.Get("symbol", "http://www.w3.org/2000/svg")).Select(s => (string)s.Attribute("id")!).ToHashSet(StringComparer.Ordinal);
+        Assert.All(Enum.GetValues<Boekerhouden.App.Schermen.Gegevens.Transactiesoort>(),
+            soort => Assert.Contains(Boekerhouden.App.Schermen.Onderdelen.Bankweergave.Icoon(soort), iconen));
+    }
+
+    [Fact]
     public void Geen_inline_scripts_of_stijlen_in_de_schermen()
     {
         var fout = Bestanden("*.razor")

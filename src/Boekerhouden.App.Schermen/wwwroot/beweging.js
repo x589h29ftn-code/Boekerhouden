@@ -1,5 +1,5 @@
 // Kleine bewegingen die CSS alleen niet kan: een bedrag dat bij het openen van een scherm optelt (data-telop = het
-// bedrag in hele euro's). Het eindbedrag op het scherm komt altijd van de server; dit script laat het alleen oplopen en
+// bedrag in hele euro's), vegen tussen rekeningen en vegen over een betaling. Het eindbedrag op het scherm komt altijd van de server; dit script laat het alleen oplopen en
 // zet daarna precies die tekst terug. Niets bij "minder beweging", en geen inline script (CSP): als module geladen.
 const minder = window.matchMedia('(prefers-reduced-motion: reduce)');
 const getal = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 });
@@ -26,10 +26,31 @@ function telOp(element) {
     requestAnimationFrame(stap);
 }
 
+// Rekeningen in de kop van de bank: vegen tussen de rekeningen (scroll-snap). Komt de rij tot stilstand op een andere
+// rekening, dan drukt dit de verborgen knop van die rekening in (Blazor haalt de betalingen op). Bij het openen staat de
+// rij op de gekozen rekening (data-huidig).
+const rijen = new WeakSet();
+
+function rekeningrij(rij) {
+    if (rijen.has(rij)) return;
+    rijen.add(rij);
+    const naar = Number(rij.dataset.huidig || 0);
+    if (naar > 0) rij.scrollLeft = naar * rij.clientWidth;
+    let wacht;
+    const stil = () => {
+        const i = Math.round(rij.scrollLeft / Math.max(1, rij.clientWidth));
+        if (String(i) !== rij.dataset.huidig) rij.closest('.bankkop')?.querySelector(`[data-kies-rekening="${i}"]`)?.click();
+    };
+    if ('onscrollend' in window) rij.addEventListener('scrollend', stil);
+    else rij.addEventListener('scroll', () => { clearTimeout(wacht); wacht = setTimeout(stil, 140); });
+}
+
 function zoek(knoop) {
     if (knoop.nodeType !== Node.ELEMENT_NODE) return;
     if (knoop.matches('[data-telop]')) telOp(knoop);
     knoop.querySelectorAll('[data-telop]').forEach(telOp);
+    if (knoop.matches('.rekeningrij')) rekeningrij(knoop);
+    knoop.querySelectorAll('.rekeningrij').forEach(rekeningrij);
 }
 
 new MutationObserver(lijst => {
