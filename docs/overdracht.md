@@ -466,6 +466,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     `consistentie.js` meet de voorbeeldtekst in elk veld (lettertype van het veld, ruimte uit de echte breedte:
     `clientWidth` van een invoerveld laat de padding al weg) en bezoekt nu ook Factuur verwerken; puntjes mét
     tooltip mogen. Op de oude stand 2 pagina's op twee maten, nu geen.
+46. **Bank: aansluiting als status** (20 december, uit de doorloop in §2): de regel met de aansluiting op het
+    afschrift (in de compacte weergave onder de tabbladen, als afschrift op de rekeningkaart) was een zin als *te
+    vergelijken met het afschrift als alles verwerkt is*. Nu is het een `Statusstip`: *sluit aan*, *wacht op
+    verwerken*, *verschil € …* (naar Aansluitingen) of *geen afschrift*, met de bedragen en wat er nog te verwerken
+    is in de tooltip van de status (niet meer op de hele regel); *beginbalans wijkt af* krijgt het bedrag in de
+    tooltip. In de balk voor gekozen mutaties staat *Rekening* voor het rekeningveld. `bankweergave.js` controleert
+    beide (status met tooltip, geen zin, als afschrift en compact gelijk; het label zichtbaar).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -490,7 +497,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

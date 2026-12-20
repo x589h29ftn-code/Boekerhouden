@@ -7,8 +7,8 @@ namespace Boekerhouden.Administratie.Tests;
 
 /// <summary>
 /// De bank als afschrift (zoals bij internetbankieren: per dag, met rondjes en bedragen met + of −) of als compacte
-/// tabel (de oude lijst), te kiezen per administratie bij Instellingen › Verwerken › Weergave. In de browser:
-/// <c>scripts/ui/bankweergave.js</c>.
+/// tabel (de oude lijst), te kiezen per administratie bij Instellingen › Verwerken › Weergave. Bij beide staat de
+/// aansluiting op het afschrift als status met tooltip. In de browser: <c>scripts/ui/bankweergave.js</c>.
 /// </summary>
 public sealed class BankweergaveTests(AdministratieFixture app) : IClassFixture<AdministratieFixture>
 {
@@ -138,6 +138,37 @@ public sealed class BankweergaveTests(AdministratieFixture app) : IClassFixture<
 
         // Het paneel: rondje en bedrag met teken alleen als afschrift.
         Assert.Matches(@"@if \(Afschrift\)\s*\{\s*@Rondje\(g\.Mutatie\.TegenNaam, groot: true\)", bank);
+    }
+
+    [Fact]
+    public void De_aansluiting_is_een_status_met_tooltip_en_de_balk_heeft_een_label()
+    {
+        var bank = Lees("Components", "Pages", "BankPagina.razor").ReplaceLineEndings("\n");
+        var begin = bank.IndexOf("private RenderFragment Aansluiting(Bankstand gs)", StringComparison.Ordinal);
+        var aansluiting = bank[begin..bank.IndexOf("</text>;", begin, StringComparison.Ordinal)];
+
+        // Eén korte status met bolletje; wat erachter zit (bedragen, wat nog te verwerken is) in de tooltip.
+        foreach (var status in new[]
+        {
+            "<Statusstip Soort=\"Stipsoort.Uit\" Titel=\"@Toelichting(gs)\">geen afschrift</Statusstip>",
+            "<Statusstip Soort=\"Stipsoort.Klaar\" Titel=\"@Toelichting(gs)\">sluit aan</Statusstip>",
+            "<Statusstip Soort=\"Stipsoort.Open\" Titel=\"@Toelichting(gs)\">wacht op verwerken</Statusstip>",
+            "<a class=\"text-reset\" href=\"/a/@Id/aansluitingen\"><Statusstip Soort=\"Stipsoort.LetOp\" Titel=\"@Toelichting(gs)\">verschil @Weergave.Bedrag(verschil)</Statusstip></a>",
+        })
+        {
+            Assert.Contains(status, aansluiting, StringComparison.Ordinal);
+        }
+
+        Assert.Matches(@"<a class=""text-reset"" href=""/a/@Id/beginbalans""><Statusstip Soort=""Stipsoort.LetOp"" Titel=""@\(\$""De beginstand in het grootboek wijkt \{Weergave\.Bedrag\(bv\)\} af [^\n]*"">beginbalans wijkt af</Statusstip></a>", aansluiting);
+        Assert.DoesNotContain("te vergelijken met het afschrift", aansluiting, StringComparison.Ordinal);
+        Assert.DoesNotContain("<span>", aansluiting, StringComparison.Ordinal);
+        Assert.Contains("daarna is het grootboek met het afschrift te vergelijken.", bank, StringComparison.Ordinal);
+
+        // De tooltip zit op de status, niet op de hele regel (dan zou hij ook bij het IBAN en de rekening opduiken).
+        Assert.DoesNotMatch(@"bankaansluiting""? title=", bank);
+
+        // In de balk voor gekozen mutaties staat het rekeningveld niet meer zonder naam.
+        Assert.Matches(@"<label class=""small text-secondary text-nowrap mb-0"" for=""selectie-rekening"">Rekening</label>\s*<div class=""flex-grow-1""[^>]*><RekeningKeuze Id=""selectie-rekening""", bank);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 // De bank als afschrift (standaard) en als compacte tabel (Instellingen › Verwerken › Compacte weergave): de
 // rekeningkaart met het saldo, per dag een kop, rondjes, bedragen met + of −, zoeken, het toetsenbord en het paneel;
-// dan de schakelaar aan en de oude tabel terug, en weer uit.
+// de aansluiting als status met tooltip, het label in de balk voor gekozen mutaties; dan de schakelaar aan en de oude
+// tabel terug, en weer uit.
 // Gebruik: scripts/ui/herstart.sh && node scripts/ui/bankweergave.js [map]   (met map: schermafbeeldingen; met
 // BANKPDF=pad/naar/afschrift.pdf ook dat afschrift, voor meer mutaties op één dag)
 const { chromium } = require('playwright');
@@ -49,6 +50,21 @@ function totp(sleutel) {
     await page.waitForSelector('text=De instellingen zijn opgeslagen'); await page.waitForTimeout(500);
   };
 
+  // De aansluiting onder de kop of op de kaart: de rekening en een korte status met bolletje, de uitleg in de tooltip.
+  const controleerAansluiting = async soort => {
+    const regel = await page.evaluate(() => {
+      const r = document.querySelector('.bankaansluiting');
+      return r && { tekst: r.innerText.trim(), stippen: [...r.querySelectorAll('.status.stip')].map(s => ({ tekst: s.innerText.trim(), titel: s.title })) };
+    });
+    if (!regel) { meld(`${soort}: geen aansluitingsregel`); return; }
+    if (!regel.stippen.length) meld(`${soort}: de aansluiting is geen status: ${regel.tekst}`);
+    for (const s of regel.stippen) {
+      if (!s.titel) meld(`${soort}: status zonder tooltip: ${s.tekst}`);
+      if (s.tekst.split(/\s+/).length > 4) meld(`${soort}: status is een zin: ${s.tekst}`);
+    }
+    return regel;
+  };
+
   // Als afschrift (standaard).
   const controleerAfschrift = async () => {
     if (await page.locator('table.bankmutaties').count() > 0) meld('afschrift: de compacte tabel staat er ook');
@@ -77,6 +93,7 @@ function totp(sleutel) {
   };
   await bank();
   const afschrift = await controleerAfschrift();
+  const aansluiting = await controleerAansluiting('afschrift');
   await foto('bank-afschrift');
 
   // Zoeken: alleen wat de naam van de eerste mutatie heeft.
@@ -92,6 +109,9 @@ function totp(sleutel) {
   await page.keyboard.press(' '); await page.waitForTimeout(500);
   if (!await page.locator('tr.afschriftregel').nth(1).locator('input[type=checkbox]').isChecked()) meld('spatie zet geen vinkje');
   if (await page.locator('table.afschriftlijst.met-keuze').count() !== 1) meld('met een vinkje staan de andere vinkjes niet zichtbaar');
+  // De balk voor de gekozen mutaties: het rekeningveld heeft een zichtbaar label.
+  if (!await page.locator('.actiebalk label[for=selectie-rekening]').isVisible()) meld('balk: het rekeningveld heeft geen zichtbaar label');
+  await foto('bank-selectie');
   await page.click('.actiebalk button:has-text("Selectie wissen")'); await page.waitForTimeout(400);
 
   // Het paneel: rondje, bedrag met teken en de dag; op een laptop past alles.
@@ -123,6 +143,8 @@ function totp(sleutel) {
   if (await page.locator('tr.afschriftregel, .afschrift-rekening, .naamrondje').count() > 0) meld('compact: nog iets van het afschrift');
   if (!/saldo/.test(await page.locator('.kopkenmerken').innerText())) meld('compact: geen saldo in de kop');
   if (await page.locator('table.bankmutaties tbody tr').count() !== afschrift.regels) meld('compact: een ander aantal mutaties');
+  const compact = await controleerAansluiting('compact');
+  if (aansluiting && compact && JSON.stringify(compact.stippen) !== JSON.stringify(aansluiting.stippen)) meld(`compact: een andere status dan als afschrift: ${compact.tekst}`);
   await foto('bank-compact');
   await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForSelector('.verwerkpaneel'); await page.waitForTimeout(800);
   if (await page.locator('.verwerkpaneel .naamrondje, .verwerkpaneel .paneelbedrag').count() > 0) meld('compact: het paneel heeft het rondje of het bedrag met teken');
