@@ -421,6 +421,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     hoeken als aanwijzing voor de server). De pagina's van een zending staan in `Scansessie` (scoped). Valkuil: in een
     `.razor` heet een eigenschap niet `Pagina` of `Gegevens` (botst met het type `Pagina` en `Scherm.Gegevens`).
 
+40. **Beveiliging na onderzoek naar aanvallen van 2025–2026** (20 december): het onderzoek (het rapport is aan de gebruiker
+    gestuurd; niet in git, omdat er namen van bedrijven in staan) staat samengevat in `docs/administratie/beveiliging.md` §4.14, met wat al goed is en wat er vóór online nog moet. Meteen
+    gerepareerd: de Data Protection-sleutels zijn buiten Windows versleuteld met een certificaat (`Sleutelbescherming`;
+    een server zonder `Sleutels:Certificaat` start niet), de CI mag alleen lezen met actions op een commit, en NuGet
+    werkt met lockbestanden en alleen nuget.org. Valkuilen: na een nieuw of ander pakket het bijgewerkte
+    `packages.lock.json` meecommitten (de CI herstelt in locked mode); publiceren met `-r` gebruikt een lockbestand in
+    `obj/`; een nieuwere versie van een action: de SHA uit "Download action repository" in het log van een run.
+
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste
 van de twee.

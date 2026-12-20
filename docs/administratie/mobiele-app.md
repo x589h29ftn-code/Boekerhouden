@@ -656,6 +656,10 @@ Daarnaast, specifiek voor Sifer:
 | Een medewerker van de klant | De rol *alleen aanleveren* (§3) |
 | Mailbox van de klant overgenomen | De uitnodiging werkt alleen samen met de activatiecode via een ander kanaal (§4); voor een nieuw toestel is ook de tweede factor nodig |
 | Kwaadaardige upload via de app | Virusscan vóór het openen, herkennen in een apart proces zonder netwerk, grenzen per bestand en per toestel (§7) |
+| Malware die het scherm of de galerij uitleest (lessen 2025–2026, beveiliging §4.14) | Op Android `FLAG_SECURE` op de bank, documenten en cijfers (geen schermafbeelding of opname), op iOS een afdekking in de appwisselaar; foto's komen niet in de galerij; de server haalt metadata zoals de locatie uit elke foto |
+| Tekst van buiten als code in de webweergave (Blazor Hybrid) | Bankomschrijvingen, OCR-tekst, namen en berichten altijd als tekst, nooit als HTML (`MarkupString`); een strikte CSP in de webweergave; links naar buiten in de systeembrowser |
+| Een nagemaakte of gepatchte kopie van de app | Bij het koppelen controleert de server de attestatie van de toestelsleutel (Android key attestation; op iOS later App Attest, MA7), zodat een sleutel buiten de echte hardware of in een gewijzigde app niet koppelt |
+| Een lek in de server achter de app | De grote lekken van apps zaten in de server (open opslag, een API die andermans gegevens gaf): documenten nooit via openbare adressen, alleen na de toegangscontrole; geen diagnose- of API-beschrijvingen in productie |
 
 ## 13. Organisatie, wet en de winkels
 

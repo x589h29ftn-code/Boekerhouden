@@ -48,13 +48,10 @@ public static class Opstart
         Identiteit.Inlogrem.Voegtoe(services);
 
         // De sleutels voor cookies en tokens staan in de database, zodat inloggen een herstart overleeft en de sleutels
-        // niet als los bestand op de server rondslingeren (beveiliging §4.7).
+        // niet als los bestand op de server rondslingeren; versleuteld met een certificaat of DPAPI, anders start een
+        // server niet (Sleutelbescherming, beveiliging §4.7).
         var sleutels = services.AddDataProtection().PersistKeysToDbContext<AdministratieDbContext>();
-        if (OperatingSystem.IsWindows())
-        {
-            // Op de server-pc zijn de sleutels in de database bovendien versleuteld met de Windows-machinesleutel.
-            sleutels.ProtectKeysWithDpapi(protectToLocalMachine: true);
-        }
+        Identiteit.Sleutelbescherming.Bescherm(sleutels, builder.Configuration, builder.Environment.IsDevelopment());
 
         services.AddAuthentication(o =>
             {

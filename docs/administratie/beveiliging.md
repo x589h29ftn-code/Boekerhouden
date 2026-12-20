@@ -1,6 +1,7 @@
 # Beveiliging van het administratiepakket
 
-*Stand van zaken: 26 oktober 2026; besluiten B1–B5 in §7.*
+*Stand van zaken: 26 oktober 2026; besluiten B1–B5 in §7. Bijgewerkt 20 december 2026 met de lessen uit aanvallen van
+2025–2026 (§4.14).*
 
 Een administratiepakket bevat de hele financiële huishouding van een onderneming:
 
@@ -199,7 +200,7 @@ Documenten van buiten zijn de grootste technische aanvalsroute.
 | **Blazor Server**: elke actie controleert op de server opnieuw het recht (nooit vertrouwen op wat de browser laat zien), met grenzen aan de berichtgrootte en het aantal circuits per gebruiker, en geen `MarkupString` met invoer van gebruikers | F1 |
 | **Database alleen via EF Core** met parameters, nooit SQL aan elkaar plakken | ✅ |
 | Foutpagina's zonder technische details; details alleen in het serverlog | ✅ (samenstel-app) |
-| **Data Protection-sleutels** bewaard en versleuteld (DPAPI of een certificaat), zodat cookies een herstart overleven en de sleutels niet leesbaar zijn | ✅ (A6a: in de database; op Windows met DPAPI versleuteld) |
+| **Data Protection-sleutels** bewaard en versleuteld (DPAPI of een certificaat), zodat cookies een herstart overleven en de sleutels niet leesbaar zijn. Wie ze kan lezen, kan zich als elke gebruiker voordoen, ook na een patch | ✅ (A6a: in de database; op Windows met DPAPI. December 2026: elders met een certificaat buiten de database (`Sleutels:Certificaat`, `Sleutels:Wachtwoord` uit de omgeving, `Sleutels:OudeCertificaten` na een wissel); zonder certificaat start een server niet (`Sleutelbescherming`)) |
 
 ### 4.8 Opslag, sleutels en logboeken
 
@@ -265,10 +266,23 @@ Voor de webapp op kantoor (PostgreSQL) volgt dezelfde aanpak met onderhoudsmodus
 
 - **Alleen open-source pakketten**, met een licentiecontrole vóór het toevoegen (werkafspraak) en vaste versies in
   `Directory.Packages.props`.
-- In CI: `dotnet list package --vulnerable --include-transitive`, Dependabot-meldingen, code scanning (de
-  analyzers staan al op *warnings as errors*) en secret scanning.
+- **Pakketten precies zoals vastgelegd** (✅ december 2026): elk project heeft een `packages.lock.json` (versie en
+  controlegetal), de CI herstelt in *locked mode*, en `nuget.config` laat alleen nuget.org toe, met *package source
+  mapping*. Na een nieuw of ander pakket het bijgewerkte lockbestand meecommitten. Publiceren voor één platform (de
+  Windows-app) gebruikt een eigen lockbestand in `obj/`. `BouwstraatTests` bewaakt dit.
+- **De bouwstraat mag alleen lezen** (✅ december 2026): `permissions: contents: read`, en elke action staat vast op
+  een commit (de SHA uit het log van een run), niet op een label dat verplaatst kan worden. Nog te doen: wijzigingen aan
+  `.github/`, `.claude/`, `CLAUDE.md` en `scripts/` altijd zelf nakijken (daar sturen ze de bouwstraat en de
+  AI-assistent), en secret scanning met blokkeren bij het pushen aanzetten in GitHub.
+- In CI: NuGetAudit (bij .NET 10 ook voor indirecte pakketten; met *warnings as errors* breekt een pakket met een
+  bekend lek de build), code scanning en secret scanning. pdf.js staat als losse bestanden in `wwwroot/lib`: dat ziet
+  NuGetAudit niet, dus de beveiligingsmeldingen van pdf.js zelf volgen.
 - **Elke wijziging via een pull request met tests.** Voor rechten zijn negatieve tests verplicht (§4.2).
 - Een **SBOM** (CycloneDX) bij elke release, zodat bij een nieuw lek direct te zien is of het pakket geraakt is.
+- **Releases** (vóór de Windows-app en de app voor ondernemers naar klanten gaan): een aparte releasestraat met
+  goedkeuring, de Windows-app ondertekend via een beheerde ondertekendienst, en een updatekanaal dat handtekening,
+  controlegetal en versie controleert tegen een sleutel in de app. Een geldige herkomstverklaring (*provenance*) alleen
+  bewijst niet dat een release veilig is: aanvallers hebben de echte releasestraat gekaapt.
 
 ### 4.11 Online gaan (fase 2): de server
 
@@ -329,6 +343,52 @@ houden we vanaf nu bij:
 
 Een ISAE 3402 type II toetst over een periode (meestal een jaar) of de maatregelen werkten. Begin daarom ruim vóór
 het moment waarop een klant of accountant erom vraagt.
+
+### 4.14 Lessen uit aanvallen van 2025–2026 (december 2026)
+
+Een onderzoek naar de aanvallen en datalekken van 2025–2026 en de bekende grote gevallen van daarvoor (het rapport
+staat buiten de repository, omdat er namen van bedrijven in staan) laat steeds dezelfde patronen zien. Bijna geen
+grote inbraak was technisch knap:
+
+- **de helpdesk gebeld**: een "medewerker" laat een wachtwoord of tweestap resetten, of laat een medewerker een code
+  intikken die een programma van de aanvaller koppelt;
+- **gestolen sessies en tokens**: een cookie of koppelingstoken van een besmette pc werkt zonder wachtwoord of
+  tweestap; een wachtwoordreset alleen beëindigt die toegang niet;
+- **een vergeten controle**: een API die de gegevens van een ander teruggeeft als je een nummer verandert, een
+  testomgeving zonder tweestap, een standaardwachtwoord;
+- **documenten en bestandslezers**: elke lezer in een uploadketen (PDF, afbeeldingen, XML, ook virusscanners) heeft
+  lekken gehad;
+- **de bouwstraat en pakketten**: gekaapte actions en pakketten die geheimen uit de bouwstraat stelen, ook via
+  AI-assistenten op de pc van de ontwikkelaar;
+- **stelen in plaats van versleutelen**: afpersers nemen gegevens mee; veel slachtoffers merkten het pas door het
+  bericht van de daders;
+- **één veranderd IBAN**: factuurfraude met een ander rekeningnummer, ook verstopt als onzichtbare tekst in een PDF;
+- **de server achter een app**: open opslag met foto's, of een API die andermans gegevens gaf.
+
+Lekken worden steeds vaker misbruikt vóórdat er een patch is, en toezichthouders beboeten het ontbreken van
+basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccount geen MFA had), niet de hack zelf.
+
+| Maatregel | Patroon | Fase | Stand |
+|---|---|---|---|
+| Bouwstraat alleen-lezen, actions op een commit, pakketten volgens de lockbestanden, alleen nuget.org (§4.10) | Bouwstraat | F1 | ✅ |
+| Data Protection-sleutels versleuteld met een certificaat buiten de database; een server zonder certificaat start niet (§4.7). Plus een draaiboek "certificaat vervangen, alle sessies intrekken, iedereen opnieuw laten inloggen" en per omgeving een eigen certificaat | Sessies | F1; draaiboek F2 | ✅ sleutels; draaiboek open |
+| **Alleen passkeys** voor kantoor en beheerder (geen terugval op een code uit een app, die een phishingsite live doorgeeft); een nieuwe of verwijderde inlogmethode vraagt eerst een passkey, met een melding via meer kanalen (e-mail, in Sifer, aan de beheerder) | Helpdesk, sessies | F2 | Open (B1 staat beide toe) |
+| **Herstelprocedure op papier** voor de beheerder, die voor de klanten de helpdesk is: terugbellen naar het nummer dat al bekend is, geen controlevragen, vier ogen bij het resetten van een beheerder, een afkoelperiode; klanten weten dat Sifer en het kantoor nooit om codes vragen | Helpdesk | F2 | Open |
+| Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | Deels (`Stempelcontrole`) |
+| Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | Deels (negatieve tests per dienst) |
+| **Row Level Security zonder valkuilen** (§4.2): `FORCE ROW LEVEL SECURITY`; de app-rol is geen eigenaar, superuser of `BYPASSRLS`; de administratie per transactie gezet (`set_config(..., true)`), nooit per verbinding (die worden hergebruikt); views met `security_invoker`; tests als die rol; PostgreSQL bijgewerkt | Vergeten controle | F2 | Open |
+| Documenten lezen in een **apart proces zonder databasewachtwoord en zonder netwerk**, met tijd- en geheugenlimiet; ClamAV in een eigen container; foto's opnieuw coderen (weg met metadata zoals de locatie). Een lezer die vastloopt (bijv. een te diep genest bestand) mag nooit de hele webapp meenemen | Bestandslezers | F2 | Gepland (§4.5); "zonder databasewachtwoord" nieuw |
+| **Inzage en exports vastleggen**: wie welke administratie bekeek, downloadde of exporteerde; een melding aan de beheerder bij ongewoon veel of vanaf een nieuwe plek; grenzen aan exports, downloads en zoeken per gebruiker | Stelen | F2 | Open (het wijzigingslog legt alleen wijzigingen vast) |
+| **Patchbeleid**: actief misbruikt binnen 24 uur, kritiek binnen 72 uur, hoog binnen 7 dagen, .NET elke maand; de meldingen volgen van .NET, PostgreSQL, ClamAV, Caddy, pdf.js, PdfPig en SkiaSharp | Alle | F1 | Open |
+| **Productie dicht**: geen demo-gegevens of standaardwachtwoorden, geen ontwikkelaarsfoutpagina of diagnose-adressen; de proxy weigert verborgen bestanden en back-ups (`.git`, `.env`, `*.bak`); regelmatig een poortscan van buitenaf | Vergeten controle | F2 | Deels (alleen poort 443, §4.11) |
+| Tweede back-up bij een **andere aanbieder**, met een sleutel die alleen mag schrijven en een object lock die niet op te heffen is; elk kwartaal een volledige hersteltest, met documenten (§4.9) | Stelen, versleutelen | F2 | Grotendeels gepland |
+| **Incidentdraaiboek** (§4.12) met een termijn voor de melding aan het kantoor in de verwerkersovereenkomst (bijv. binnen 24 uur, zodat het kantoor de 72 uur van de AVG haalt), een sjabloon voor de melding aan de AP, een forensisch bureau en de verzekeraar paraat | Stelen | F2 | Deels |
+| **Factuurstroom**: een nieuw of afwijkend IBAN nooit automatisch (✅ voor een bekende leverancier, §4.4); het leergeheugen leert geen IBAN; meer dan één IBAN, of een verschil tussen de tekstlaag, de OCR van de pagina, de QR-code en de UBL, blokkeert automatisch boeken; onzichtbare tekst is een signaal | IBAN | F1 | Deels |
+| **Melden van lekken**: `security.txt` en een meldroute; de Cyber Resilience Act vraagt van makers van software met digitale elementen sinds 11 september 2026 dat zij actief misbruikte lekken binnen 24 uur melden (volledig vanaf december 2027). Juridisch nagaan voor de Windows-app en de app voor ondernemers | Alle | Vóór verspreiding | Open |
+| **AI**: de inhoud van documenten en berichten is onbetrouwbare invoer. Een taalmodel (AD3) leest alleen uit, zonder gereedschap, netwerk of toegang tot andere administraties, met vaste velden als uitkomst en een mens die goedkeurt. Ook voor de AI-assistenten waarmee Sifer gebouwd wordt: geen blanco toestemming voor opdrachten, en hun instellingen (`.claude/`, `CLAUDE.md`) horen bij de toeleveringsketen | AI | Doorlopend | Deels |
+
+Voor de app voor ondernemers: [mobiele-app.md](mobiele-app.md) §12 (schermbeveiliging, tekst nooit als HTML in de
+webweergave, attestatie van de toestelsleutel, de server achter de app).
 
 ## 5. Wat er nu al gebouwd is
 
@@ -420,6 +480,14 @@ het moment waarop een klant of accountant erom vraagt.
     Getest: `WerkplekTests` (melden, koppelen, inloggen, ontkoppelen met een lopende sessie terwijl een andere werkplek
     doorwerkt, de werkplek van de kantoor-pc, en wat niet mag) en `KantoorserverProcesTests` (de echte server als
     proces, met het vastgelegde certificaat); de CI start de Windows-app ook als kantoorserver.
+17. **Sleutels en bouwstraat** (december 2026, na het onderzoek in §4.14):
+    - de Data Protection-sleutels in de database zijn buiten Windows versleuteld met een certificaat uit een bestand
+      (`Sleutels:Certificaat`, het wachtwoord in `Sleutels:Wachtwoord` uit de omgeving, oudere certificaten in
+      `Sleutels:OudeCertificaten`); zonder certificaat start een server niet, alleen bij het ontwikkelen mag het
+      (`Sleutelbescherming`, getest in `SleutelbeschermingTests`: versleuteld opgeslagen, terug te lezen na een herstart
+      en na een wissel van certificaat, weigeren zonder certificaat);
+    - de CI mag alleen lezen, de actions staan op een commit, pakketten worden in *locked mode* hersteld volgens
+      `packages.lock.json`, en `nuget.config` laat alleen nuget.org toe (`BouwstraatTests`).
 
 Bekende beperking: de databaserol van de app is eigenaar van de tabellen en kan de triggers dus uitschakelen. De
 hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eigenaarschap) volgen vóór F2.
@@ -432,7 +500,8 @@ hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eig
 | A7 inkoop ✅ | Scan vóór elke upload, quarantaine, uploads op type en grootte, opslag op hash, bedraglimiet als optie per administratie, afwijkend bedrag, IBAN wijzigen met bevestiging. Nog open: ClamAV installeren op de server-pc, melding aan andere gebruikers bij een IBAN-wijziging |
 | A8 bank | Dubbele mutaties weigeren (sleutel per mutatie ✅ in het domein), bankregels alleen door het kantoor |
 | A10 periodes | Afgesloten periodes, heropenen met een reden |
-| vóór online (F2) | Tweestapsverificatie voor iedereen, Row Level Security, rate limiting, herkennen in een apart proces, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten |
+| december 2026 ✅ | Bouwstraat alleen-lezen met actions op een commit, NuGet-lockbestanden en alleen nuget.org, Data Protection-sleutels versleuteld met een certificaat buiten Windows (§4.14) |
+| vóór online (F2) | Tweestapsverificatie voor iedereen (kantoor en beheerder alleen passkeys), herstelprocedure, Row Level Security zonder valkuilen, rate limiting, herkennen in een apart proces zonder databasewachtwoord, inzage en exports vastleggen, patchbeleid, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten (§4.14) |
 | App voor ondernemers (M1–M7) | Klant als eigen soort gebruiker, uitnodigen met link en activatiecode, sleutel per toestel in de chip met biometrie, tokens gebonden aan het toestel, versturen in stukken met controlegetal, push zonder inhoud, pentest van app en API; zie [mobiele-app.md](mobiele-app.md) |
 
 ## 7. Besluiten (26 oktober 2026)

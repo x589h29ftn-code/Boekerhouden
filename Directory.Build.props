@@ -8,5 +8,12 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- Nederlandse identifiers en meldingen; geen eisen aan Engelstalige naamgeving of culture-overloads in meldingen. -->
     <NoWarn>$(NoWarn);CA1303;CA1707;CA1711;CA1716</NoWarn>
+    <!-- Elk pakket met versie en controlegetal vastgelegd in packages.lock.json (beveiliging §4.10). De CI herstelt in
+         locked mode: een pakket dat afwijkt van het lockbestand laat de build mislukken. Na een nieuw of ander pakket het
+         bijgewerkte lockbestand meecommitten. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Publiceren voor één platform (de Windows-app: -r win-x64) zou het lockbestand met dat platform uitbreiden, en dan
+         klopt de controle zonder platform niet meer. Dan een eigen lockbestand in obj, dat niet in git komt. -->
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
   </PropertyGroup>
 </Project>
