@@ -220,7 +220,7 @@ public static class Paginahulp
         ["grootboek"] = new("Grootboekkaart",
             "Alle boekingen op één rekening, met het begin- en eindsaldo.",
             [
-                "Kies de rekening en de periode.",
+                "Kies de rekening en de periode; met de pijltjes ernaast ga je naar de vorige of volgende.",
                 "Je kunt zoeken op omschrijving, bedrag, relatie of factuurnummer.",
                 "Klik op een regel om de boeking te openen.",
                 "Vink regels aan om ze naar een andere rekening over te boeken. Dat kan niet bij bank, debiteuren, crediteuren of btw.",

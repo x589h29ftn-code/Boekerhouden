@@ -664,6 +664,15 @@ body.scheiding-slepen {
     margin-right: .5rem;
 }
 
+/* De acties in de kop van de grootboekkaart als één groep: is er naast de titel geen plek, dan gaan ze samen naar de
+   regel eronder (rekening en periode met hun pijltjes naast elkaar), niet de helft rechts en de helft links. */
+.kaartacties {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
 @media (max-width: 1199.98px) {
     .werkvoorraad {
         display: none;
@@ -1364,7 +1373,6 @@ body.kolom-slepen { cursor: col-resize; user-select: none; }
 .grootboekkaart td { overflow: hidden; }
 /* Vaste kolombreedtes: een lange omschrijving wordt afgekapt en duwt het saldo niet buiten beeld. */
 .alle-kaart .grootboekkaart { table-layout: fixed; width: 100%; }
-.bladeren .btn { line-height: 1; padding: .15rem .55rem; }
 /* Een tabel die breder is gesleept dan zijn kader: het kader schuift, niet de hele pagina (kolommen.js). */
 .te-breed { overflow-x: auto; }
 

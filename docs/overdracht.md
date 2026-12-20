@@ -444,6 +444,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     Archiveren, Uit archief halen en Verwijderen staan achter één knop met menu aan het eind van de regel (zichtbaar bij
     aanwijzen, Escape sluit); eerder liepen die knoppen en *gearchiveerd* buiten de tabel. Controleer met
     `node scripts/ui/startpagina.js` (1600, 1366, 900 en 520 breed, menu, zoeken, Beheer, donker).
+43. **Grootboekkaart rustiger** (20 december, uit de doorloop in §2): vorige/volgende rekening heeft dezelfde pijltjes
+    als vorige/volgende periode (`btn-link`, geen omrande knoppengroep meer; de eigen maat `.bladeren .btn` is weg, dus
+    ook bij het bladeren door facturen zijn ze even hoog). De losse pijl naar de kolommenbalans naast het zoekveld is
+    weg: vanuit de kolommenbalans gaat terug met de pijl en de kruimel in de kop (met dezelfde periode), anders via het
+    menu. De acties in de kop zijn één groep (`.kaartacties`): is er naast de titel geen plek (1366 breed), dan staan
+    rekening, periode en Downloaden samen op de regel eronder. Controleer met `node scripts/ui/grootboekkaart.js
+    /tmp/afdruk.xaf` (pijltjes even groot en op één lijn, terug, bladeren, alle rekeningen, 1366, donker).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -468,7 +475,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: grootboekkaart (één soort pijltjes, geen losse terugknop); afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de hoogte van de knoppen in de kop (filters en kleine knoppen 30 px, *Facturen inlezen* en *Nieuw…* 36 px) |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de hoogte van de knoppen in de kop (filters en kleine knoppen 30 px, *Facturen inlezen* en *Nieuw…* 36 px; oorzaak gevonden: de regels voor de paginakop in `uitstraling.css` zoeken `.administratie-inhoud > .d-flex:first-child`, maar in een administratie is de afdrukkop het eerste element, dus ze gelden daar nergens) |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

@@ -25,29 +25,32 @@
         }
     </Kenmerken>
     <Acties>
-        <select class="form-select form-select-sm w-auto rekeningkiezer" aria-label="Rekening" value="@Rekening" @onchange="KiesRekening">
-            <option value="@AlleWaarde">Alle rekeningen</option>
-            @foreach (var r in rekeningen)
+        <div class="kaartacties">
+            <select class="form-select form-select-sm w-auto rekeningkiezer" aria-label="Rekening" value="@Rekening" @onchange="KiesRekening">
+                <option value="@AlleWaarde">Alle rekeningen</option>
+                @foreach (var r in rekeningen)
+                {
+                    <option value="@r.Nummer">@r.Nummer @r.Naam</option>
+                }
+            </select>
+            @if (!Alle && kaart is not null)
             {
-                <option value="@r.Nummer">@r.Nummer @r.Naam</option>
+                @* Dezelfde pijltjes als bij de periode ernaast (PeriodeKeuze) en bij het bladeren door facturen. *@
+                <span class="bladeren">
+                    <button type="button" class="btn btn-sm btn-link text-secondary px-1" title="Vorige rekening@(Buur(-1) is { } v ? $": {v.Nummer} {v.Naam}" : null)" aria-label="Vorige rekening" disabled="@(Buur(-1) is null)" @onclick="() => Blader(-1)"><Icoon Naam="chevron-left" /></button>
+                    <button type="button" class="btn btn-sm btn-link text-secondary px-1" title="Volgende rekening@(Buur(1) is { } n ? $": {n.Nummer} {n.Naam}" : null)" aria-label="Volgende rekening" disabled="@(Buur(1) is null)" @onclick="() => Blader(1)"><Icoon Naam="chevron-right" /></button>
+                </span>
             }
-        </select>
-        @if (!Alle && kaart is not null)
-        {
-            <span class="btn-group btn-group-sm bladeren">
-                <button class="btn btn-outline-secondary" title="Vorige rekening@(Buur(-1) is { } v ? $": {v.Nummer} {v.Naam}" : null)" aria-label="Vorige rekening" disabled="@(Buur(-1) is null)" @onclick="() => Blader(-1)"><Icoon Naam="chevron-left" /></button>
-                <button class="btn btn-outline-secondary" title="Volgende rekening@(Buur(1) is { } n ? $": {n.Nummer} {n.Naam}" : null)" aria-label="Volgende rekening" disabled="@(Buur(1) is null)" @onclick="() => Blader(1)"><Icoon Naam="chevron-right" /></button>
-            </span>
-        }
-        <PeriodeKeuze Van="van" Tot="tot" Gewijzigd="KiesPeriode" />
-        <Downloadmenu Bezig="bezig" Keuzes="@([new("Excel", "De grootboekkaart als Excel", Excel), new("PDF", "De grootboekkaart als PDF (A4 liggend)", Pdf)])" />
+            <PeriodeKeuze Van="van" Tot="tot" Gewijzigd="KiesPeriode" />
+            <Downloadmenu Bezig="bezig" Keuzes="@([new("Excel", "De grootboekkaart als Excel", Excel), new("PDF", "De grootboekkaart als PDF (A4 liggend)", Pdf)])" />
+        </div>
     </Acties>
     <ChildContent>
         @if (Alle && kaarten is not null)
         {
+            @* Geen eigen terugknop: terug gaat met de pijl en de kruimel in de kop (vanuit de kolommenbalans) of het menu. *@
             <div class="d-flex align-items-center gap-2 mb-2 onderkop">
-                <a class="btn btn-sm btn-link text-secondary px-0" href="/a/@Id/kolommenbalans?@Weergave.Periodequery(van, tot)" title="Naar de kolommenbalans" aria-label="Naar de kolommenbalans"><Icoon Naam="arrow-left" /></a>
-                <input class="form-control form-control-sm ms-auto kaartzoeken" placeholder="Zoeken op omschrijving, bedrag of relatie" aria-label="Zoeken"
+                <input class="form-control form-control-sm kaartzoeken" placeholder="Zoeken op omschrijving, bedrag of relatie" aria-label="Zoeken"
                        @bind="zoek" @bind:event="oninput" />
             </div>
             <Foutmeldingen Fouten="fouten" />
@@ -103,8 +106,7 @@
         else if (kaart is not null)
         {
             <div class="d-flex align-items-center gap-2 mb-2 onderkop">
-                <a class="btn btn-sm btn-link text-secondary px-0" href="/a/@Id/kolommenbalans?@Weergave.Periodequery(van, tot)" title="Naar de kolommenbalans" aria-label="Naar de kolommenbalans"><Icoon Naam="arrow-left" /></a>
-                <input class="form-control form-control-sm ms-auto kaartzoeken" placeholder="Zoeken op omschrijving, bedrag of relatie" aria-label="Zoeken"
+                <input class="form-control form-control-sm kaartzoeken" placeholder="Zoeken op omschrijving, bedrag of relatie" aria-label="Zoeken"
                        @bind="zoek" @bind:event="oninput" />
             </div>
             <Foutmeldingen Fouten="fouten" />
