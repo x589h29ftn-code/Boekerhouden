@@ -488,6 +488,14 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     geeft de jaren voor de keuze en het werkjaar in één keer; alle dertien pagina's gebruiken hem (`WerkjaarTests`
     controleert dat er geen oude standaard terugkomt). Een jaar of periode in de link blijft voorgaan. Controleer met
     `node scripts/ui/werkjaar.js <auditfile.xaf>` (een auditfile met alleen eerdere jaren).
+49. **Inkoop met de kop van Verkoop** (20 december, uit de doorloop in §2): Inkoop › Te verwerken had alleen "alles
+    verwerkt" of "3 te verwerken · oudste ingelezen" en geen periode. Nu staat er zoals bij Verkoop "3 te verwerken ·
+    12 facturen in alle jaren · oudste ingelezen …" (de geboekte documenten in de periode) en in de kop *Alle jaren* en
+    de periodekeuze zoals op *Geboekt*. Bewust standaard alle jaren: een werkvoorraad met een factuur van december en een
+    van januari verliest anders altijd een van de twee uit beeld. Uit = het jaar van de laatste inkoopfactuur, in de
+    link (`?van=&tot=`, blijft na opnieuw laden), op de factuurdatum of anders de dag van inlezen
+    (`DocumentRegel.InPeriode`). *Opnieuw herkennen* gaat over de hele werkvoorraad. Controleer met
+    `node scripts/ui/inkoopkop.js`.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -512,7 +520,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

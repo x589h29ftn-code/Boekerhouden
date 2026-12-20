@@ -25,7 +25,17 @@ public sealed record DocumentRegel(
     decimal? Totaal,
     string? Melding,
     DateTimeOffset IngelezenOp,
-    string IngelezenDoor);
+    string IngelezenDoor)
+{
+    /// <summary>
+    /// Valt het document in de periode: op de factuurdatum, of op de dag van inlezen als die (nog) niet bekend is.
+    /// </summary>
+    public bool InPeriode(DateOnly van, DateOnly tot)
+    {
+        var datum = Factuurdatum ?? DateOnly.FromDateTime(IngelezenOp.LocalDateTime);
+        return datum >= van && datum <= tot;
+    }
+}
 
 /// <summary>Een eerder geboekte factuur van een leverancier: hoe die toen geboekt is.</summary>
 /// <param name="Totaal">Het totaal inclusief btw.</param>

@@ -4,6 +4,7 @@
 @inject Meldingen Meldingen
 @inject ConceptDienst Concepten
 @inject Inleesvoortgang Voortgang
+@inject NavigationManager Navigatie
 @implements IDisposable
 
 <AdministratieKader Id="Id" Titel="Inkoop" Actief="/inkoop" BijOpenen="Open" NaInlezen="Laad">
@@ -12,15 +13,17 @@
         {
             <span>bezig: @st.Gedaan van @st.Totaal</span>
         }
-        else if (teVerwerken is { Count: 0 })
-        {
-            <span>alles verwerkt</span>
-        }
         else if (teVerwerken is { } lijst)
         {
-            <span><strong>@lijst.Count</strong> te verwerken</span>
+            @* Dezelfde regel als bij Verkoop: wat er te verwerken is en hoeveel facturen er in de periode geboekt zijn. *@
+            <span>@lijst.Count te verwerken</span>
             <span class="scheiding">·</span>
-            <span title="@Weergave.DatumTijd(lijst.Min(d => d.IngelezenOp))">oudste ingelezen @Weergave.Moment(lijst.Min(d => d.IngelezenOp))</span>
+            <span>@geboekt @(geboekt == 1 ? "factuur" : "facturen") @(alleJaren ? "in alle jaren" : $"in {Periodetekst}")</span>
+            @if (lijst.Count > 0)
+            {
+                <span class="scheiding">·</span>
+                <span title="@Weergave.DatumTijd(lijst.Min(d => d.IngelezenOp))">oudste ingelezen @Weergave.Moment(lijst.Min(d => d.IngelezenOp))</span>
+            }
             @if (opnieuw is { } o)
             {
                 <span class="scheiding">·</span>
@@ -29,9 +32,18 @@
         }
     </Kenmerken>
     <Acties>
+        @* Standaard alle jaren: een factuur in Te verwerken mag niet buiten beeld vallen. *@
+        <span class="form-check small text-nowrap mb-0">
+            <input class="form-check-input" type="checkbox" id="alle-jaren" checked="@alleJaren" @onchange="WisselAlleJaren" />
+            <label class="form-check-label text-secondary" for="alle-jaren">Alle jaren</label>
+        </span>
+        @if (!alleJaren)
+        {
+            <PeriodeKeuze Van="van" Tot="tot" Gewijzigd="KiesPeriode" />
+        }
         @if (geopend?.Kop.Mag(Recht.Invoeren) == true)
         {
-            @if (teVerwerken is { Count: > 0 })
+            @if (alles is { Count: > 0 })
             {
                 <button class="btn btn-sm btn-outline-secondary" disabled="@bezig" title="De facturen in Te verwerken opnieuw herkennen met wat Sifer nu weet" @onclick="VerwerkOpnieuw">Opnieuw herkennen</button>
             }
@@ -46,7 +58,11 @@
             </div>
         }
         <Foutmeldingen Fouten="bulkfouten" />
-        @if (teVerwerken is { Count: 0 })
+        @if (teVerwerken is { Count: 0 } && !alleJaren && alles is { Count: > 0 })
+        {
+            <LegeStaat Icoon="inbox" Tekst="Geen documenten te verwerken in deze periode" />
+        }
+        else if (teVerwerken is { Count: 0 })
         {
             <LegeStaat Icoon="inbox" Tekst="Geen documenten te verwerken">
                 @if (geopend?.Kop.Mag(Recht.Invoeren) == true)
@@ -116,6 +132,11 @@
 
     private Geopend? geopend;
     private IReadOnlyList<DocumentRegel>? teVerwerken;
+    private IReadOnlyList<DocumentRegel>? alles;
+    private int geboekt;
+    private bool alleJaren = true;
+    private DateOnly van;
+    private DateOnly tot;
     private IReadOnlySet<Guid> metConcept = new HashSet<Guid>();
 
     private readonly Sortering<DocumentRegel> sortering = new(
@@ -132,17 +153,52 @@
     [Parameter]
     public Guid Id { get; set; }
 
+    [SupplyParameterFromQuery(Name = "van")]
+    public string? VanTekst { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tot")]
+    public string? TotTekst { get; set; }
+
+    private string Periodetekst => van.Month == 1 && van.Day == 1 && tot == new DateOnly(van.Year, 12, 31) ? van.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{Weergave.Datum(van)} - {Weergave.Datum(tot)}";
+
     private async Task Open(Geopend g)
     {
         geopend = g;
+        // Een periode in de link (bijv. na terug van een factuur) gaat voor; anders alle jaren.
+        if (Weergave.Periode(VanTekst, TotTekst) is { } periode)
+        {
+            (van, tot, alleJaren) = (periode.Van, periode.Tot, false);
+        }
+        else
+        {
+            (van, tot) = Boekhouding.Grootboek.Periode.Jaar(await Inkoop.LaatsteFactuurjaar(g.Wie, Id) ?? DateTime.Today.Year);
+        }
         await Laad();
     }
 
     private async Task Laad()
     {
-        teVerwerken = [.. (await Inkoop.Lijst(geopend!.Wie, Id)).Where(d => d.Status == Documentstatus.TeVerwerken)];
+        var lijst = await Inkoop.Lijst(geopend!.Wie, Id);
+        var inPeriode = lijst.Where(d => alleJaren || d.InPeriode(van, tot)).ToList();
+        alles = [.. lijst.Where(d => d.Status == Documentstatus.TeVerwerken)];
+        teVerwerken = [.. inPeriode.Where(d => d.Status == Documentstatus.TeVerwerken)];
+        geboekt = inPeriode.Count(d => d.Status == Documentstatus.Geboekt);
         metConcept = await Concepten.Met(geopend.Wie, Id, Conceptsoort.Inkoop);
         gekozen.IntersectWith(teVerwerken.Select(d => d.Id));
+    }
+
+    private async Task WisselAlleJaren(ChangeEventArgs e)
+    {
+        alleJaren = e.Value is true;
+        Navigatie.NavigateTo(alleJaren ? $"/a/{Id}/inkoop" : $"/a/{Id}/inkoop?{Weergave.Periodequery(van, tot)}", replace: true);
+        await Laad();
+    }
+
+    private async Task KiesPeriode((DateOnly Van, DateOnly Tot) periode)
+    {
+        (van, tot) = periode;
+        Navigatie.NavigateTo($"/a/{Id}/inkoop?{Weergave.Periodequery(van, tot)}", replace: true);
+        await Laad();
     }
 
     // Meerdere documenten tegelijk verwijderen (bijv. dubbel ingelezen of niet voor deze administratie): regel voor
