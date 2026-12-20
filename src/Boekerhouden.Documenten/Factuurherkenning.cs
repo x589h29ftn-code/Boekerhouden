@@ -46,7 +46,15 @@ public sealed class PdfFactuurHerkenner(EigenGegevens eigen, PdfInhoud? gelezen 
             }
         }
 
-        return Task.FromResult(pdf.IsScan ? null : Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, eigen.Ibans, eigen.BtwNummers, eigen.Namen));
+        if (pdf.IsScan)
+        {
+            return Task.FromResult<HerkendeFactuur?>(null);
+        }
+
+        var herkend = Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, eigen.Ibans, eigen.BtwNummers, eigen.Namen);
+        var zichtbaar = Factuurtekst.Ibans(pdf.Tekst).ToHashSet(StringComparer.Ordinal);
+        List<string> verborgen = [.. Factuurtekst.Ibans(pdf.Verborgen, eigen.Ibans).Where(i => !zichtbaar.Contains(i))];
+        return Task.FromResult<HerkendeFactuur?>(verborgen.Count > 0 ? herkend with { VerborgenIbans = verborgen } : herkend);
     }
 }
 

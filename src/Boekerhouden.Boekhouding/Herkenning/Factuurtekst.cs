@@ -75,13 +75,15 @@ public static partial class Factuurtekst
         }
 
         var hoofdletters = tekst.ToUpperInvariant();
+        var ibans = Ibans(tekst, eigenIban);
         var namen = eigenNamen?.Where(n => Relaties.Namen.Normaliseer(n).Length > 0).ToList() ?? [];
         return new HerkendeFactuur(
             bron,
             Naam: Naam(regels, namen),
             BtwNummer: BtwNummers(hoofdletters).FirstOrDefault(x => !eigenBtw.Contains(x)),
             KvkNummer: Kvk().Match(tekst) is { Success: true } kvk ? kvk.Groups[1].Value : null,
-            Iban: IbanPatroon().Matches(hoofdletters).Select(m => Iban.Normaliseer(m.Value)).FirstOrDefault(x => Iban.IsGeldig(x) && !eigenIban.Contains(x)),
+            Iban: ibans.Count > 0 ? ibans[0] : null,
+            AndereIbans: ibans.Count > 1 ? [.. ibans.Skip(1)] : null,
             Factuurnummer: Factuurnummer(regels),
             Factuurdatum: factuurdatum,
             Vervaldatum: vervaldatum,
@@ -717,6 +719,14 @@ public static partial class Factuurtekst
             .Concat(BuitenlandsBtw().Matches(hoofdletters).Select(m => BtwNummer.Normaliseer(m.Groups[1].Value)))
             .Where(BtwNummer.IsGeldig)
             .Where(n => n.StartsWith("NL", StringComparison.Ordinal) || (BtwNummer.IsEuLand(n[..2]) && n.Count(char.IsAsciiDigit) >= 5));
+
+    /// <summary>De geldige IBAN's in een tekst (zonder de eigen), elk één keer, in de volgorde waarin ze staan.</summary>
+    public static IReadOnlyList<string> Ibans(string tekst, IEnumerable<string>? eigenIbans = null)
+    {
+        ArgumentNullException.ThrowIfNull(tekst);
+        var eigen = (eigenIbans ?? []).Select(Iban.Normaliseer).ToHashSet(StringComparer.Ordinal);
+        return [.. IbanPatroon().Matches(tekst.ToUpperInvariant()).Select(m => Iban.Normaliseer(m.Value)).Where(x => Iban.IsGeldig(x) && !eigen.Contains(x)).Distinct(StringComparer.Ordinal)];
+    }
 
     [GeneratedRegex(@"\b[A-Z]{2}[0-9]{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b")]
     private static partial Regex IbanPatroon();

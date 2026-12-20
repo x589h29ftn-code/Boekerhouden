@@ -616,6 +616,40 @@ public sealed class InkoopverwerkerTests
     }
 
     [Fact]
+    public void Een_iban_in_verborgen_tekst_wordt_nooit_automatisch_verwerkt()
+    {
+        var voorstel = Inkoopverwerker.Verwerk(Ubl() with { VerborgenIbans = ["NL44RABO0123456789"] }, Relaties, [Telefoon], new Leergeheugen(), Testadministratie.Btw, []);
+
+        Assert.False(voorstel.Automatisch);
+        Assert.Contains(voorstel.Belemmeringen, b => b.StartsWith("In de PDF staat onzichtbare tekst met een ander rekeningnummer (NL44 RABO 0123 4567 89)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Meer_rekeningnummers_alleen_goed_als_de_leverancier_ze_allemaal_heeft()
+    {
+        var twee = Ubl() with { Iban = "NL63TRIO0212345678", AndereIbans = ["NL44RABO0123456789"] };
+        var bekend = new Relatie("BELNET", "Belnet B.V.", ["NL63TRIO0212345678", "NL44RABO0123456789"], "NL123456782B01");
+
+        var onbekend = Inkoopverwerker.Verwerk(twee, Relaties, [Telefoon], new Leergeheugen(), Testadministratie.Btw, []);
+        var allebei = Inkoopverwerker.Verwerk(twee, [bekend], [Telefoon], new Leergeheugen(), Testadministratie.Btw, []);
+
+        Assert.False(onbekend.Automatisch);
+        Assert.Contains(onbekend.Belemmeringen, b => b.StartsWith("Op de factuur staan meer rekeningnummers (NL63 TRIO 0212 3456 78, NL44 RABO 0123 4567 89)", StringComparison.Ordinal));
+        Assert.DoesNotContain(allebei.Belemmeringen, b => b.Contains("meer rekeningnummers", StringComparison.Ordinal));
+        Assert.True(allebei.Automatisch);
+    }
+
+    [Fact]
+    public void De_tekst_geeft_alle_rekeningnummers_zonder_het_eigen()
+    {
+        var herkend = Factuurtekst.Analyseer("Belnet B.V.\nIBAN NL63 TRIO 0212 3456 78\nof NL44RABO0123456789\nUw rekening NL20INGB0001234567", eigenIbans: ["NL20INGB0001234567"]);
+
+        Assert.Equal("NL63TRIO0212345678", herkend.Iban);
+        Assert.Equal(["NL44RABO0123456789"], herkend.AndereIbans);
+        Assert.Equal(["NL63TRIO0212345678", "NL44RABO0123456789"], Factuurtekst.Ibans("NL63TRIO0212345678 NL63 TRIO 0212 3456 78 NL44RABO0123456789"));
+    }
+
+    [Fact]
     public void Factuur_niet_op_naam_van_de_onderneming_houdt_automatisch_verwerken_niet_tegen()
     {
         var voorstel = Inkoopverwerker.Verwerk(Ubl() with { OpEigenNaam = false }, Relaties, [Telefoon], new Leergeheugen(), Testadministratie.Btw, []);

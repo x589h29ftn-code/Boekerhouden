@@ -1,5 +1,6 @@
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
 
 namespace Boekerhouden.Documenten;
 
@@ -24,7 +25,12 @@ public sealed record Tekstwoord(int Pagina, string Tekst, double X0, double Y0, 
 
 /// <summary>De tekst van een PDF als regels (per pagina van boven naar beneden), en de ingesloten bestanden.</summary>
 /// <param name="Woorden">Alle woorden met hun plek (zoals <see cref="PdfTekst.Woorden(byte[])"/>), waar de regels van komen.</param>
-public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden)
+/// <param name="Verborgen">
+/// Tekst die in de PDF staat maar niet te zien is (onzichtbaar, piepklein of buiten de pagina) op een pagina met
+/// gewone tekst. Die telt niet mee voor de herkenning: zo kan een factuur geen ander IBAN onder het zichtbare
+/// verstoppen (beveiliging §4.14). Een scan met alleen een onzichtbare OCR-laag leest gewoon.
+/// </param>
+public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden, string Verborgen = "")
 {
     public string Tekst => string.Join('\n', Regels);
 
@@ -63,8 +69,15 @@ public static class PdfTekst
 
         return Open(pdf, document =>
         {
-            // De regels per pagina, op volgorde: Regels groepeert de woorden zelf per pagina.
-            List<Tekstwoord> woorden = [.. document.GetPages().SelectMany(Woorden)];
+            // De regels per pagina, op volgorde: Regels groepeert de woorden zelf per pagina. Verborgen tekst apart.
+            var woorden = new List<Tekstwoord>();
+            var verborgen = new List<Tekstwoord>();
+            foreach (var pagina in document.GetPages())
+            {
+                var (zichtbaar, weg) = Splits(pagina);
+                woorden.AddRange(zichtbaar);
+                verborgen.AddRange(weg);
+            }
             var bijlagen = new List<PdfBijlage>();
             if (document.Advanced.TryGetEmbeddedFiles(out var bestanden))
             {
@@ -73,7 +86,7 @@ public static class PdfTekst
                     .Select(b => new PdfBijlage(b.Name ?? b.FileSpecification ?? "bijlage", b.Memory.ToArray())));
             }
 
-            return new PdfInhoud(document.NumberOfPages, Regels(woorden), bijlagen, woorden);
+            return new PdfInhoud(document.NumberOfPages, Regels(woorden), bijlagen, woorden, string.Join('\n', Regels(verborgen)));
         });
     }
 
@@ -86,7 +99,7 @@ public static class PdfTekst
             throw new DocumentException($"Het bestand is groter dan {MaximumBytes / 1024 / 1024} MB.");
         }
 
-        return Open(pdf, document => (IReadOnlyList<Tekstwoord>)[.. document.GetPages().SelectMany(Woorden)]);
+        return Open(pdf, document => (IReadOnlyList<Tekstwoord>)[.. document.GetPages().SelectMany(p => Splits(p).Zichtbaar)]);
     }
 
     /// <summary>
@@ -217,10 +230,30 @@ public static class PdfTekst
     }
 
     /// <summary>De woorden van een pagina uit de tekstlaag (alleen horizontale tekst).</summary>
-    internal static IEnumerable<Tekstwoord> Woorden(Page pagina) =>
-        pagina.GetWords()
-            .Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.TextOrientation == TextOrientation.Horizontal)
-            .Select(w => new Tekstwoord(pagina.Number, w.Text, w.BoundingBox.Left, w.BoundingBox.Bottom, w.BoundingBox.Right, w.BoundingBox.Top));
+    internal static IEnumerable<Tekstwoord> Woorden(Page pagina) => Splits(pagina).Zichtbaar;
+
+    /// <summary>
+    /// De woorden van een pagina, zichtbaar en verborgen. Verborgen is een woord dat niet getekend wordt (tekenmodus
+    /// "geen", zoals een OCR-laag over een scan), kleiner dan een punt, of buiten de pagina. Heeft de pagina geen
+    /// zichtbare tekst (een scan met een OCR-laag), dan telt alles als zichtbaar: dat is dan de tekst van de pagina.
+    /// Witte tekst telt niet als verborgen: zonder de pagina te tekenen is niet te zien of hij op een donkere balk staat.
+    /// </summary>
+    internal static (List<Tekstwoord> Zichtbaar, List<Tekstwoord> Verborgen) Splits(Page pagina)
+    {
+        var zichtbaar = new List<Tekstwoord>();
+        var verborgen = new List<Tekstwoord>();
+        var vlak = pagina.CropBox.Bounds;
+        foreach (var w in pagina.GetWords().Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.TextOrientation == TextOrientation.Horizontal))
+        {
+            var woord = new Tekstwoord(pagina.Number, w.Text, w.BoundingBox.Left, w.BoundingBox.Bottom, w.BoundingBox.Right, w.BoundingBox.Top);
+            var weg = w.Letters.All(l => l.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip)
+                      || w.Letters.All(l => l.PointSize < 1.5)
+                      || w.BoundingBox.Right < vlak.Left || w.BoundingBox.Left > vlak.Right || w.BoundingBox.Top < vlak.Bottom || w.BoundingBox.Bottom > vlak.Top;
+            (weg ? verborgen : zichtbaar).Add(woord);
+        }
+
+        return zichtbaar.Count == 0 ? (verborgen, []) : (zichtbaar, verborgen);
+    }
 
     /// <summary>
     /// De woorden als regels: per pagina van boven naar beneden, en binnen een regel met een grotere tussenruimte als er

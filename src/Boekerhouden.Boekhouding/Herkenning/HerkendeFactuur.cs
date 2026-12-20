@@ -37,6 +37,11 @@ public sealed record HerkendeRegel(string Omschrijving, decimal Bedrag, decimal?
 /// <param name="Verlegd">
 /// Op de factuur staat dat de btw is verlegd ("btw verlegd", "reverse charge"): de ondernemer berekent de btw zelf.
 /// </param>
+/// <param name="AndereIbans">Nog meer rekeningnummers op de factuur dan <paramref name="Iban"/> (niet de eigen).</param>
+/// <param name="VerborgenIbans">
+/// Rekeningnummers die alleen in verborgen tekst van de PDF staan (onzichtbaar, piepklein of buiten de pagina), niet in
+/// wat je ziet: een bekende truc bij factuurfraude (beveiliging §4.14).
+/// </param>
 public sealed record HerkendeFactuur(
     Herkenningsbron Bron,
     string? Naam = null,
@@ -58,7 +63,9 @@ public sealed record HerkendeFactuur(
     Factuurperiode? Periode = null,
     bool Herinnering = false,
     string? Valuta = null,
-    Afnemer? Afnemer = null)
+    Afnemer? Afnemer = null,
+    IReadOnlyList<string>? AndereIbans = null,
+    IReadOnlyList<string>? VerborgenIbans = null)
 {
     public IReadOnlyList<Btwregel> Btwregels => Btw ?? [];
 

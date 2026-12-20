@@ -100,6 +100,19 @@ public static class Inkoopverwerker
             belemmeringen.Add($"Het IBAN op de factuur ({Relaties.Iban.Toon(iban)}) is niet het bekende IBAN van {leverancier.Relatie.Naam}. Controleer dit bij de leverancier via een bekend telefoonnummer.");
         }
 
+        // Verstopt in de PDF: een rekeningnummer in tekst die je niet ziet. Nooit vanzelf boeken.
+        if (herkend.VerborgenIbans is { Count: > 0 } verborgen)
+        {
+            belemmeringen.Add($"In de PDF staat onzichtbare tekst met een ander rekeningnummer ({string.Join(", ", verborgen.Select(Relaties.Iban.Toon))}). Controleer de factuur bij de leverancier via een bekend telefoonnummer.");
+        }
+
+        // Meer rekeningnummers op de factuur: alleen goed als de leverancier ze allemaal al heeft.
+        if (herkend.AndereIbans is { Count: > 0 } andere && herkend.Iban is { } eerste
+            && (leverancier is null || andere.Prepend(eerste).Any(i => !leverancier.Relatie.HeeftIban(i))))
+        {
+            belemmeringen.Add($"Op de factuur staan meer rekeningnummers ({string.Join(", ", andere.Prepend(eerste).Select(Relaties.Iban.Toon))}). Controleer welke van de leverancier zijn en zet ze bij de relatie.");
+        }
+
         // Andersom: het IBAN (of KvK-nummer) hoort bij een bekende leverancier, maar de factuur komt van een ander
         // bedrijf (ander btw-nummer of een naam die er niet op lijkt). Een fraudeur met het IBAN en adres van een
         // bekende leverancier mag niet vanzelf op die leverancier geboekt worden.
