@@ -2,6 +2,7 @@
 @layout BeheerLayout
 @attribute [Authorize(Roles = Rollen.Beheerder)]
 @inject AuditDienst Audit
+@inject Inzagelog Inzage
 
 <PageTitle>Wijzigingslog - Sifer</PageTitle>
 
@@ -11,6 +12,10 @@
            @bind="zoek" @bind:event="oninput" @bind:after="Laad" />
 </div>
 
+@foreach (var signaal in signalen)
+{
+    <div class="bericht mb-2" title="@signaal.Details">@Weergave.Moment(signaal.Tijdstip): ongewoon veel documenten en downloads door @signaal.Gebruiker.</div>
+}
 @if (regels is not null)
 {
     <div class="card">
@@ -37,9 +42,14 @@
 
 @code {
     private IReadOnlyList<AuditRegel>? regels;
+    private IReadOnlyList<AuditRegel> signalen = [];
     private string? zoek;
 
-    protected override Task OnInitializedAsync() => Laad();
+    protected override async Task OnInitializedAsync()
+    {
+        signalen = await Inzage.Signalen();
+        await Laad();
+    }
 
     private async Task Laad() => regels = await Audit.Recent(zoek);
 }

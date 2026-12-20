@@ -132,6 +132,10 @@ public static class AuditActies
     public const string HerstelcodesVernieuwd = "Herstelcodes vernieuwd";
     public const string HerstelcodeGebruikt = "Ingelogd met herstelcode";
     public const string WachtwoordGeweigerdPasskey = "Inloggen met wachtwoord geweigerd (alleen passkeys)";
+    public const string DocumentBekeken = "Document bekeken";
+    public const string ExportGemaakt = "Export gemaakt";
+    public const string OngewoonVeelInzage = "Ongewoon veel inzage";
+    public const string InzageGeweigerd = "Inzage geweigerd (grens per uur)";
     public const string TweedeStapMislukt = "Tweede stap mislukt";
     public const string PasskeyToegevoegd = "Passkey toegevoegd";
     public const string PasskeyVerwijderd = "Passkey verwijderd";

@@ -699,6 +699,8 @@ namespace Boekerhouden.Administratie.Data.Migraties
 
                     b.HasIndex("Tijdstip");
 
+                    b.HasIndex("GebruikerId", "Tijdstip");
+
                     b.ToTable("AuditRegels", (string)null);
                 });
 

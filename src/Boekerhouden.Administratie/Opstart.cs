@@ -127,6 +127,7 @@ public static class Opstart
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AuditDienst>();
+        services.AddSingleton<Inzagelog>();
         services.AddSingleton<GebruikerDienst>();
         services.AddSingleton<ApparaatDienst>();
         services.AddSingleton<Toegang>();
@@ -288,12 +289,19 @@ public static class Opstart
         // Een ingelezen document bekijken: alleen voor leden, een PDF in de pdf-viewer van de browser (in een sandbox,
         // zonder scripts), al het andere als download (beveiliging §4.5).
         // Met ?beeld=1 (de viewer): wat er te bekijken is, bij een e-factuur de meegestuurde PDF.
-        app.MapGet("/a/{administratie:guid}/documenten/{document:guid}", async (Guid administratie, Guid document, HttpContext context, InkoopDienst inkoop) =>
+        app.MapGet("/a/{administratie:guid}/documenten/{document:guid}", async (Guid administratie, Guid document, HttpContext context, InkoopDienst inkoop, Inzagelog inzage) =>
         {
+            var wie = context.User.AlsUitvoerder();
+            if (!await inzage.MagNogDocumenten(wie))
+            {
+                await inzage.Weiger(wie, administratie);
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+
             (byte[] Inhoud, string Inhoudstype, string Bestandsnaam)? bestand;
             try
             {
-                bestand = await inkoop.Inhoud(context.User.AlsUitvoerder(), administratie, document);
+                bestand = await inkoop.Inhoud(wie, administratie, document);
                 if (bestand is { } origineel && context.Request.Query.ContainsKey("beeld") && InkoopDienst.Beeldvan(origineel.Inhoud) is { } beeld)
                 {
                     bestand = (beeld, "application/pdf", Path.ChangeExtension(origineel.Bestandsnaam, ".pdf"));
@@ -309,6 +317,11 @@ public static class Opstart
                 return Results.NotFound("Dit document bestaat niet of je hebt er geen toegang toe.");
             }
 
+            if (Inzagelog.IsEersteDeel(context.Request))
+            {
+                await inzage.Registreer(wie, administratie, Inzagesoort.Document, b.Bestandsnaam);
+            }
+
             var pdf = b.Inhoud.AsSpan(0, Math.Min(b.Inhoud.Length, 1024)).IndexOf("%PDF-"u8) >= 0;
             context.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; object-src 'self'; style-src 'unsafe-inline'";
             return pdf
@@ -317,12 +330,19 @@ public static class Opstart
         });
 
         // De PDF van een stapel (voor de miniaturen bij het splitsen): alleen voor leden, als PDF in een sandbox.
-        app.MapGet("/a/{administratie:guid}/stapels/{stapel:guid}", async (Guid administratie, Guid stapel, HttpContext context, StapelDienst stapels) =>
+        app.MapGet("/a/{administratie:guid}/stapels/{stapel:guid}", async (Guid administratie, Guid stapel, HttpContext context, StapelDienst stapels, Inzagelog inzage) =>
         {
+            var wie = context.User.AlsUitvoerder();
+            if (!await inzage.MagNogDocumenten(wie))
+            {
+                await inzage.Weiger(wie, administratie);
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+
             byte[]? inhoud;
             try
             {
-                inhoud = await stapels.Inhoud(context.User.AlsUitvoerder(), administratie, stapel);
+                inhoud = await stapels.Inhoud(wie, administratie, stapel);
             }
             catch (GeenToegangException)
             {
@@ -332,6 +352,11 @@ public static class Opstart
             if (inhoud is null)
             {
                 return Results.NotFound("Deze stapel bestaat niet of je hebt er geen toegang toe.");
+            }
+
+            if (Inzagelog.IsEersteDeel(context.Request))
+            {
+                await inzage.Registreer(wie, administratie, Inzagesoort.Document, "Stapel");
             }
 
             context.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; object-src 'self'; style-src 'unsafe-inline'";

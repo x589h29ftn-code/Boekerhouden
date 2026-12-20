@@ -81,7 +81,7 @@ public enum Openpostenweergave
 /// leverancier en hetzelfde factuurnummer). Een verrekening van een creditnota met een factuur heeft geen eigen datum
 /// en telt altijd mee. Andere regels op crediteuren staan er los bij, zodat het totaal sluit op het grootboek.
 /// </summary>
-public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf)
+public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf, Inzagelog inzage)
 {
     /// <summary>De groep voor regels op crediteuren zonder leverancier.</summary>
     public const string ZonderRelatie = "Zonder leverancier";
@@ -91,19 +91,38 @@ public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf)
 
     /// <summary>De lijst als PDF (A4 liggend), voor de download.</summary>
     public async Task<Uitkomst<byte[]>> CrediteurenPdf(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie, CancellationToken stoppen = default) =>
-        await pdf.Maak(OpenpostenHtml.Maak(await Crediteuren(wie, administratie, peildatum, relatie), weergave), stoppen);
+        await Vastgelegd(wie, administratie, "Openstaande crediteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Crediteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
 
     /// <summary>De openstaande debiteuren als PDF (A4 liggend).</summary>
     public async Task<Uitkomst<byte[]>> DebiteurenPdf(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie, CancellationToken stoppen = default) =>
-        await pdf.Maak(OpenpostenHtml.Maak(await Debiteuren(wie, administratie, peildatum, relatie), weergave), stoppen);
+        await Vastgelegd(wie, administratie, "Openstaande debiteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Debiteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
 
     /// <summary>De openstaande crediteuren als Excel, in de gekozen weergave.</summary>
     public async Task<byte[]> CrediteurenExcel(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie) =>
-        OverzichtExport.OpenpostenExcel(await Crediteuren(wie, administratie, peildatum, relatie), weergave);
+        await Vastgelegd(wie, administratie, "Openstaande crediteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Crediteuren(wie, administratie, peildatum, relatie), weergave));
 
     /// <summary>De openstaande debiteuren als Excel, in de gekozen weergave.</summary>
     public async Task<byte[]> DebiteurenExcel(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie) =>
-        OverzichtExport.OpenpostenExcel(await Debiteuren(wie, administratie, peildatum, relatie), weergave);
+        await Vastgelegd(wie, administratie, "Openstaande debiteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Debiteuren(wie, administratie, peildatum, relatie), weergave));
+
+    /// <summary>Een export maken en vastleggen wie hem maakte (Inzagelog); een mislukte PDF telt niet.</summary>
+    private async Task<byte[]> Vastgelegd(Uitvoerder wie, Guid administratie, string onderwerp, Func<Task<byte[]>> maak)
+    {
+        var inhoud = await maak();
+        await inzage.Registreer(wie, administratie, Inzagesoort.Export, onderwerp);
+        return inhoud;
+    }
+
+    private async Task<Uitkomst<byte[]>> Vastgelegd(Uitvoerder wie, Guid administratie, string onderwerp, Func<Task<Uitkomst<byte[]>>> maak)
+    {
+        var uitkomst = await maak();
+        if (uitkomst.IsGelukt)
+        {
+            await inzage.Registreer(wie, administratie, Inzagesoort.Export, onderwerp);
+        }
+
+        return uitkomst;
+    }
 
     public Task<Openpostenlijst> Crediteuren(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null) =>
         Lijst(wie, administratie, Factuursoort.Inkoop, peildatum, relatie);

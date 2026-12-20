@@ -325,6 +325,8 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
             e.ToTable("AuditRegels");
             e.HasIndex(a => a.Tijdstip);
             e.HasIndex(a => a.AdministratieId);
+            // Inzage tellen per gebruiker in het laatste uur (Inzagelog).
+            e.HasIndex(a => new { a.GebruikerId, a.Tijdstip });
             e.Property(a => a.Gebruiker).HasMaxLength(200);
             e.Property(a => a.Actie).HasMaxLength(100);
             e.Property(a => a.Onderwerp).HasMaxLength(500);

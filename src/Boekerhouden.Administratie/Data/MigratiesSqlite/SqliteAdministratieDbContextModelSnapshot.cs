@@ -685,6 +685,8 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
 
                     b.HasIndex("Tijdstip");
 
+                    b.HasIndex("GebruikerId", "Tijdstip");
+
                     b.ToTable("AuditRegels", (string)null);
                 });
 
