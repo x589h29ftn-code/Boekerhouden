@@ -3,6 +3,13 @@
 @inject Werkomgeving Omgeving
 
 <AdministratieKader Id="Id" Titel="Relaties" Actief="/relaties" BijOpenen="Open">
+    <Acties>
+        @if (geopend?.Kop.Mag(Recht.Invoeren) == true)
+        {
+            <button type="button" class="btn btn-outline-secondary nieuwknop" @onclick="() => formulier?.Openen()"><Icoon Naam="plus" /> Nieuwe relatie</button>
+        }
+    </Acties>
+    <ChildContent>
     <Foutmeldingen Fouten="fouten" />
     @if (bericht is not null)
     {
@@ -10,7 +17,7 @@
     }
     @if (context.Mag(Recht.Invoeren))
     {
-        <Uitklapformulier Tekst="Nieuwe relatie">
+        <Uitklapformulier @ref="formulier" Tekst="Nieuwe relatie" ZonderKnop="true" Gewijzigd="StateHasChanged">
             <div class="row g-2 align-items-end">
                 <div class="col-md-3"><label class="form-label" for="naam">Naam</label><input id="naam" class="form-control" @bind="nieuw.Naam" /></div>
                 <div class="col-md-3"><label class="form-label" for="iban">IBAN</label><input id="iban" class="form-control" @bind="nieuw.Iban" /></div>
@@ -22,7 +29,12 @@
     }
     @if (relaties is { Count: 0 })
     {
-        <LegeStaat Icoon="user" Tekst="Nog geen relaties" />
+        <LegeStaat Icoon="user" Tekst="Nog geen relaties">
+            @if (context.Mag(Recht.Invoeren) && formulier?.Opengeklapt != true)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => formulier?.Openen()">Nieuwe relatie</button>
+            }
+        </LegeStaat>
     }
     else if (relaties is not null)
     {
@@ -102,10 +114,12 @@
             </table>
         </div>
     }
+    </ChildContent>
 </AdministratieKader>
 
 @code {
     private Geopend? geopend;
+    private Uitklapformulier? formulier;
     private IReadOnlyList<RelatieRegel>? relaties;
 
     private readonly Sortering<RelatieRegel> sortering = new(

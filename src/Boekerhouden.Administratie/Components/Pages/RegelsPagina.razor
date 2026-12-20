@@ -7,10 +7,17 @@
 @inject Meldingen Meldingen
 
 <AdministratieKader Id="Id" Titel="Regels" Actief="/regels" BijOpenen="Open">
+    <Acties>
+        @if (geopend?.Kop.Mag(Recht.Boekhouden) == true)
+        {
+            <button type="button" class="btn btn-outline-secondary nieuwknop" @onclick="NieuweRegel"><Icoon Naam="plus" /> Nieuwe regel</button>
+        }
+    </Acties>
+    <ChildContent>
     <Foutmeldingen Fouten="fouten" />
     @if (context.Mag(Recht.Boekhouden))
     {
-        <Uitklapformulier @ref="formulier" Tekst="Nieuwe regel">
+        <Uitklapformulier @ref="formulier" Tekst="Nieuwe regel" ZonderKnop="true" Gewijzigd="StateHasChanged">
             <div>
                 <div class="row g-2 mb-2">
                     <div class="col-md-4"><label class="form-label" for="naam">Naam</label><input id="naam" class="form-control" @bind="invoer.Naam" /></div>
@@ -68,7 +75,12 @@
     }
     @if (regels is { Count: 0 })
     {
-        <LegeStaat Klasse="mb-3" Icoon="sliders-horizontal" Tekst="Nog geen regels" />
+        <LegeStaat Klasse="mb-3" Icoon="sliders-horizontal" Tekst="Nog geen regels">
+            @if (context.Mag(Recht.Boekhouden) && formulier?.Opengeklapt != true)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="NieuweRegel">Nieuwe regel</button>
+            }
+        </LegeStaat>
     }
     else if (regels is not null)
     {
@@ -101,6 +113,7 @@
             </table>
         </div>
     }
+    </ChildContent>
 </AdministratieKader>
 
 @code {
@@ -154,7 +167,6 @@
     private string? bewerkRelatie;
     private Regelrichting bewerkRichting = Regelrichting.Beide;
 
-    /// <summary>Een regel bewerken: het formulier opent met de waarden van de regel.</summary>
     /// <summary>Op een regel klikken opent hem om te bewerken, net als de knop Bewerken.</summary>
     private void KlikRegel(RegelRegel r, bool mag)
     {
@@ -164,6 +176,7 @@
         }
     }
 
+    /// <summary>Een regel bewerken: het formulier opent met de waarden van de regel.</summary>
     private void Bewerk(RegelRegel r)
     {
         var g = r.Regel;
@@ -183,6 +196,18 @@
             Automatisch = g.Automatisch,
             Omschrijving = g.Omschrijving,
         };
+        fouten = null;
+        formulier?.Openen();
+    }
+
+    /// <summary>Nieuwe regel (in de kop of de lege staat): een leeg formulier, ook als er net een regel open stond.</summary>
+    private void NieuweRegel()
+    {
+        if (bewerkId is not null)
+        {
+            (bewerkId, bewerkRelatie, bewerkRichting, invoer) = (null, null, Regelrichting.Beide, new());
+        }
+
         fouten = null;
         formulier?.Openen();
     }

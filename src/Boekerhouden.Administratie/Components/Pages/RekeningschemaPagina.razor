@@ -6,10 +6,17 @@
 @inject TimeProvider Tijd
 
 <AdministratieKader Id="Id" Titel="Rekeningschema" Actief="/rekeningschema" BijOpenen="Open">
+    <Acties>
+        @if (geopend?.Kop.Mag(Recht.Boekhouden) == true)
+        {
+            <button type="button" class="btn btn-outline-secondary nieuwknop" @onclick="() => formulier?.Openen()"><Icoon Naam="plus" /> Nieuwe rekening</button>
+        }
+    </Acties>
+    <ChildContent>
     @if (context.Mag(Recht.Boekhouden))
     {
         <Foutmeldingen Fouten="fouten" />
-        <Uitklapformulier Tekst="Nieuwe rekening">
+        <Uitklapformulier @ref="formulier" Tekst="Nieuwe rekening" ZonderKnop="true">
             <div class="row g-2 align-items-end">
                 <div class="col-sm-2">
                     <label class="form-label" for="nummer">Nummer</label>
@@ -111,10 +118,12 @@
             </table>
         </div>
     }
+    </ChildContent>
 </AdministratieKader>
 
 @code {
     private Geopend? geopend;
+    private Uitklapformulier? formulier;
     private Boekhouding.Grootboek.Rekeningschema? schema;
 
     /// <summary>De RGS-codes om uit te kiezen (hoofdposten, de meegeleverde schema's en het eigen schema).</summary>

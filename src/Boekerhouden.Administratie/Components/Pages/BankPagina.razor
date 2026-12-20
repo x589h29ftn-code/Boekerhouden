@@ -51,9 +51,20 @@
     <Acties>
         @if (geopend?.Kop.Mag(Recht.Invoeren) == true)
         {
-            <label class="btn btn-sm btn-outline-secondary @(bezig ? "disabled" : null)" for="bankpdf" title="Een PDF-afschrift omzetten naar MT940">PDF omzetten</label>
+            @* Eén knop zoals Facturen inlezen bij inkoop en verkoop, met ernaast een pijltje voor PDF omzetten. De
+               bestandsvelden (het sleepvlak en bankpdf) staan buiten het menu, zodat het kiezen doorloopt als het menu dichtgaat. *@
             <InputFile id="bankpdf" class="d-none" accept=".pdf,application/pdf" OnChange="ZetPdfOm" disabled="@bezig" />
-            <label class="btn btn-sm btn-primary @(bezig ? "disabled" : null)" for="afschriften" aria-busy="@(bezig ? "true" : null)" title="MT940, CAMT.053 of een PDF-afschrift; slepen op de pagina kan ook">Afschrift inlezen</label>
+            <span class="knopmenu splitsknop inleesknop">
+                <label class="btn btn-primary @(bezig ? "disabled" : null)" for="afschriften" aria-busy="@(bezig ? "true" : null)" title="MT940, CAMT.053 of een PDF-afschrift; slepen op de pagina kan ook"><Icoon Naam="upload-simple" /> Afschrift inlezen</label>
+                <button type="button" class="btn btn-primary" aria-label="Meer manieren om in te lezen" aria-expanded="@(inleesmenu ? "true" : "false")" @onclick="() => inleesmenu = !inleesmenu"><Icoon Naam="caret-down" /></button>
+                @if (inleesmenu)
+                {
+                    <span class="menu">
+                        <label class="menuregel" for="afschriften" @onclick="() => inleesmenu = false">Afschrift inlezen<small>MT940, CAMT.053 of PDF; slepen op de pagina kan ook</small></label>
+                        <label class="menuregel" for="bankpdf" @onclick="() => inleesmenu = false">PDF omzetten<small>een PDF-afschrift omzetten naar MT940, om te downloaden of in te lezen</small></label>
+                    </span>
+                }
+            </span>
         }
     </Acties>
     <ChildContent>
@@ -179,7 +190,7 @@
     }
 
     <div class="d-flex align-items-center mb-2 werklijsten">
-        <nav class="nav nav-underline small" aria-label="Werklijsten">
+        <nav class="nav nav-underline paginatabs" aria-label="Werklijsten">
             <button class="nav-link @(lijst == Werklijst.Mutaties ? "active" : null)" @onclick="() => Toon(Werklijst.Mutaties)">@(ookGeboekt ? "Mutaties" : "Te verwerken")</button>
             <button class="nav-link @(lijst == Werklijst.OpenPosten ? "active" : null)" @onclick="() => Toon(Werklijst.OpenPosten)">Openstaande posten</button>
             <button class="nav-link @(lijst == Werklijst.Verschillen ? "active" : null)" @onclick="() => Toon(Werklijst.Verschillen)">Verschillen</button>
@@ -1003,6 +1014,7 @@
         new("Open", p => p.Openstaand, EerstOplopend: false));
     private List<(string Bestand, Uitkomst<Bankinlezing> Uitkomst)> uitkomsten = [];
     private bool bezig;
+    private bool inleesmenu;
     private bool ookGeboekt;
     private bool mag;
     private Bankverwerking? gekozen;

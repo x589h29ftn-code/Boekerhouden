@@ -1,18 +1,19 @@
 @* Een formulier om iets toe te voegen dat pas opengaat als je erom vraagt: eerst alleen een knop ("Nieuwe rekening"),
-   na klikken het formulier met rechtsonder Sluiten. Zo staat er geen leeg formulier boven elke lijst. *@
+   na klikken het formulier met rechtsonder Sluiten. Zo staat er geen leeg formulier boven elke lijst. Met ZonderKnop
+   staat de knop in de kop van de pagina (rechtsboven, zoals Nieuwe factuur) en opent die het formulier met Openen(). *@
 
 @if (open)
 {
     <div class="card card-body mb-3 uitklapformulier">
         @ChildContent
         <div class="d-flex justify-content-end mt-2">
-            <button type="button" class="btn btn-sm btn-link text-secondary p-0" @onclick="() => open = false">Sluiten</button>
+            <button type="button" class="btn btn-sm btn-link text-secondary p-0" @onclick="() => Zet(false)">Sluiten</button>
         </div>
     </div>
 }
-else
+else if (!ZonderKnop)
 {
-    <button type="button" class="btn btn-sm btn-outline-secondary mb-3 uitklapknop" @onclick="() => open = true"><Icoon Naam="plus" /><span>@Tekst</span></button>
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-3 uitklapknop" @onclick="() => Zet(true)"><Icoon Naam="plus" /><span>@Tekst</span></button>
 }
 
 @code {
@@ -24,6 +25,17 @@ else
 
     [Parameter, EditorRequired]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Geen eigen knop: de pagina zet hem in de kop en roept <see cref="Openen"/> aan.</summary>
+    [Parameter]
+    public bool ZonderKnop { get; set; }
+
+    /// <summary>Het formulier ging open of dicht met de eigen knoppen (bijv. om de knop in de lege staat te verbergen).</summary>
+    [Parameter]
+    public EventCallback Gewijzigd { get; set; }
+
+    /// <summary>Of het formulier openstaat.</summary>
+    public bool Opengeklapt => open;
 
     /// <summary>Meteen open (bijv. als er nog niets is).</summary>
     [Parameter]
@@ -42,5 +54,11 @@ else
     {
         open = false;
         StateHasChanged();
+    }
+
+    private async Task Zet(bool waarde)
+    {
+        open = waarde;
+        await Gewijzigd.InvokeAsync();
     }
 }

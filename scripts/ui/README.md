@@ -14,6 +14,7 @@ scripts/ui/herstart.sh && node scripts/ui/snelwisselen.js 15   # snel heen en we
 scripts/ui/herstart.sh && node scripts/ui/overgangen.js /tmp/schermen voor   # vensters, menu's, panelen zacht; paginawissel zonder beweging; laadschets en melding licht en donker
 scripts/ui/herstart.sh && BREEDTE=1400 node scripts/ui/verwerkbreedte.js /tmp/schermen   # verwerkscherm op 1600/1920/2560 breed: nooit breder dan het venster
 scripts/ui/herstart.sh && node scripts/ui/verkoopvoorbeeld.js [/tmp/schermen]   # nieuwe verkoopfactuur van 1200 tot 1920 breed: het voorbeeld in beeld, de regels houden hun breedte
+scripts/ui/herstart.sh && node scripts/ui/kopknoppen.js [/tmp/schermen]   # knoppen in de kop: Afschrift inlezen met PDF omzetten in het menu, Nieuw… rechtsboven, tabbladen bij Bank; met BANKPDF=afschrift.pdf ook het omzetten
 scripts/ui/herstart.sh && node scripts/ui/openen.js /tmp/afdruk.xaf [/tmp/schermen]   # bestanden openen vanuit Windows (openen.js): de pagina blijft staan, wachtrij, melding, loslaten, binnengekomen in een andere administratie
 scripts/ui/herstart.sh && node scripts/ui/afdrukken.js /tmp/afdruk.xaf /tmp/afdruk   # elk overzicht afdrukken (licht en donker), meldt fouten
 scripts/ui/herstart.sh && node scripts/ui/consistentie.js /tmp/afdruk.xaf /tmp/consistentie   # lay-out over 41 schermen op twee maten: scrollen, knoppen, tekens, Engels, labels

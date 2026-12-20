@@ -2427,6 +2427,11 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
             border-bottom-color: var(--bh-accent);
         }
 
+/* Dezelfde tabbladen in een balk met knoppen ernaast (Bank: te verwerken, openstaande posten, verschillen). */
+.werklijsten > .paginatabs {
+    margin: 0;
+}
+
 /* Activum: het formulier van Wijzigen (extra afschrijving, percentage, restwaarde, desinvesteren) bovenaan, apart van de gegevens. */
 .actiepaneel {
     padding: .75rem 1rem;
