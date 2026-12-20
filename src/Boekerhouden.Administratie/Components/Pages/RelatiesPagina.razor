@@ -38,81 +38,92 @@
     }
     else if (relaties is not null)
     {
-        <div class="card">
-            <table class="table table-sm align-middle mb-0" data-sleepbaar="relaties">
-                <thead>
-                    <tr>
-                        <SorteerKop Sortering="sortering" Naam="Naam" Gewijzigd="StateHasChanged" />
-                        @if (MetIban)
-                        {
-                            <SorteerKop Sortering="sortering" Naam="IBAN" Gewijzigd="StateHasChanged" />
-                        }
-                        @if (MetBtw)
-                        {
-                            <SorteerKop Sortering="sortering" Naam="Btw-nummer" Gewijzigd="StateHasChanged" />
-                        }
-                        @if (MetKvk)
-                        {
-                            <SorteerKop Sortering="sortering" Naam="KvK" Gewijzigd="StateHasChanged" />
-                        }
-                        @if (MetRekening)
-                        {
-                            <SorteerKop Sortering="sortering" Naam="Standaardrekening" Gewijzigd="StateHasChanged" />
-                        }
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in sortering.Pas(relaties))
-                    {
-                        <tr class="regel-met-acties">
-                            <td title="@r.Code"><a class="text-reset" href="/a/@Id/relaties/@Uri.EscapeDataString(r.Code)">@r.Naam</a>@if (Soort(r) is { } soort)
-                                {
-                                    <span class="status ms-2">@soort</span>
-                                }</td>
+        <div class="zoekbalk d-flex align-items-center gap-2 mb-3">
+            <input class="form-control form-control-sm zoek-tekst" type="search" placeholder="Zoeken op naam, IBAN, btw- of KvK-nummer" aria-label="Zoeken" @bind="zoek" @bind:event="oninput" />
+        </div>
+        var zichtbaar = sortering.Pas(relaties.Where(r => r.Past(zoek))).ToList();
+        @if (zichtbaar.Count == 0)
+        {
+            <div class="leeg-regel">Geen relaties gevonden.</div>
+        }
+        else
+        {
+            <div class="card">
+                <table class="table table-sm align-middle mb-0" data-sleepbaar="relaties">
+                    <thead>
+                        <tr>
+                            <SorteerKop Sortering="sortering" Naam="Naam" Gewijzigd="StateHasChanged" />
                             @if (MetIban)
                             {
-                                <td class="small">@string.Join(", ", r.Ibans.Select(Boekhouding.Relaties.Iban.Toon))</td>
+                                <SorteerKop Sortering="sortering" Naam="IBAN" Gewijzigd="StateHasChanged" />
                             }
                             @if (MetBtw)
                             {
-                                <td class="small">@r.BtwNummer</td>
+                                <SorteerKop Sortering="sortering" Naam="Btw-nummer" Gewijzigd="StateHasChanged" />
                             }
                             @if (MetKvk)
                             {
-                                <td class="small">@r.KvkNummer</td>
+                                <SorteerKop Sortering="sortering" Naam="KvK" Gewijzigd="StateHasChanged" />
                             }
                             @if (MetRekening)
                             {
-                                <td class="small">@r.Tegenrekening</td>
+                                <SorteerKop Sortering="sortering" Naam="Standaardrekening" Gewijzigd="StateHasChanged" />
                             }
-                            <td class="text-end">
-                                @if (context.Mag(Recht.Invoeren))
-                                {
-                                    <button class="btn btn-sm btn-link p-0 acties" @onclick="() => KiesIban(r)">IBAN wijzigen</button>
-                                }
-                            </td>
+                            <th></th>
                         </tr>
-                        @if (ibanVoor?.Id == r.Id)
+                    </thead>
+                    <tbody>
+                        @foreach (var r in zichtbaar)
                         {
-                            <tr>
-                                <td colspan="@Kolommen">
-                                    <div class="d-flex gap-2 align-items-center py-1">
-                                        <input class="form-control form-control-sm w-auto" size="34" @bind="ibans" aria-label="IBAN's, gescheiden door komma's" />
-                                        @if (!Omgeving.ZonderWachtwoord)
-                                        {
-                                            <input class="form-control form-control-sm w-auto" type="password" @bind="wachtwoord" placeholder="Je wachtwoord" aria-label="Bevestig met je wachtwoord" autocomplete="current-password" />
-                                        }
-                                        <button class="btn btn-sm btn-primary" @onclick="ZetIbans">Bevestigen</button>
-                                        <button class="btn btn-sm btn-link" @onclick="() => ibanVoor = null">Annuleren</button>
-                                    </div>
+                            <tr class="regel-met-acties">
+                                <td title="@r.Code"><a class="text-reset" href="/a/@Id/relaties/@Uri.EscapeDataString(r.Code)">@r.Naam</a>@if (Soort(r) is { } soort)
+                                    {
+                                        <span class="status ms-2">@soort</span>
+                                    }</td>
+                                @if (MetIban)
+                                {
+                                    <td class="small">@string.Join(", ", r.Ibans.Select(Boekhouding.Relaties.Iban.Toon))</td>
+                                }
+                                @if (MetBtw)
+                                {
+                                    <td class="small">@r.BtwNummer</td>
+                                }
+                                @if (MetKvk)
+                                {
+                                    <td class="small">@r.KvkNummer</td>
+                                }
+                                @if (MetRekening)
+                                {
+                                    <td class="small">@r.Tegenrekening</td>
+                                }
+                                <td class="text-end">
+                                    @if (context.Mag(Recht.Invoeren))
+                                    {
+                                        <button class="btn btn-sm btn-link p-0 acties" @onclick="() => KiesIban(r)">IBAN wijzigen</button>
+                                    }
                                 </td>
                             </tr>
+                            @if (ibanVoor?.Id == r.Id)
+                            {
+                                <tr>
+                                    <td colspan="@Kolommen">
+                                        <div class="d-flex gap-2 align-items-center py-1">
+                                            <input class="form-control form-control-sm w-auto" size="34" @bind="ibans" aria-label="IBAN's, gescheiden door komma's" />
+                                            @if (!Omgeving.ZonderWachtwoord)
+                                            {
+                                                <input class="form-control form-control-sm w-auto" type="password" @bind="wachtwoord" placeholder="Je wachtwoord" aria-label="Bevestig met je wachtwoord" autocomplete="current-password" />
+                                            }
+                                            <button class="btn btn-sm btn-primary" @onclick="ZetIbans">Bevestigen</button>
+                                            <button class="btn btn-sm btn-link" @onclick="() => ibanVoor = null">Annuleren</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+            </div>
+        }
     }
     </ChildContent>
 </AdministratieKader>
@@ -121,6 +132,7 @@
     private Geopend? geopend;
     private Uitklapformulier? formulier;
     private IReadOnlyList<RelatieRegel>? relaties;
+    private string zoek = "";
 
     private readonly Sortering<RelatieRegel> sortering = new(
         new("Naam", r => r.Naam.ToUpperInvariant()),

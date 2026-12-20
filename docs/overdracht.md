@@ -496,6 +496,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     link (`?van=&tot=`, blijft na opnieuw laden), op de factuurdatum of anders de dag van inlezen
     (`DocumentRegel.InPeriode`). *Opnieuw herkennen* gaat over de hele werkvoorraad. Controleer met
     `node scripts/ui/inkoopkop.js`.
+50. **Zoeken bij Relaties** (20 december, het laatste punt uit de doorloop van de schermen): boven de lijst een
+    zoekveld zoals bij Verkoop en de boeken (`zoekbalk`, zelfde plek en breedte), op naam, IBAN, btw- en KvK-nummer
+    (spaties, punten en hoofdletters tellen bij de nummers niet mee), en ook code, standaardrekening, omschrijving,
+    plaats en e-mail (`RelatieRegel.Past`). Niets gevonden = één regel *Geen relaties gevonden.* zonder lege tabel.
+    Controleer met `node scripts/ui/relaties.js <auditfile.xaf>`. Daarmee is de rij *Uitstraling: vervolg* in §2 af.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -520,7 +525,6 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: zoeken bij Relaties |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

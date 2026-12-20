@@ -322,7 +322,7 @@ public static class Paginahulp
         ["relaties"] = new("Relaties",
             "Alle klanten en leveranciers.",
             [
-                "Klik op een kolomkop om te sorteren.",
+                "Zoek boven de lijst op naam, IBAN, btw- of KvK-nummer; klik op een kolomkop om te sorteren.",
                 "Klik op een relatie om de gegevens te zien en wat Sifer bij de inkoop heeft geleerd.",
                 "Een relatie ontstaat vanzelf als je een factuur verwerkt, maar je kunt er ook zelf een toevoegen.",
                 "Het IBAN van een relatie wijzig je hier, op de regel zelf.",

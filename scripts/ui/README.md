@@ -14,6 +14,7 @@ scripts/ui/herstart.sh && node scripts/ui/snelwisselen.js 15   # snel heen en we
 scripts/ui/herstart.sh && node scripts/ui/overgangen.js /tmp/schermen voor   # vensters, menu's, panelen zacht; paginawissel zonder beweging; laadschets en melding licht en donker
 scripts/ui/herstart.sh && BREEDTE=1400 node scripts/ui/verwerkbreedte.js /tmp/schermen   # verwerkscherm op 1600/1920/2560 breed: nooit breder dan het venster
 scripts/ui/herstart.sh && node scripts/ui/verkoopvoorbeeld.js [/tmp/schermen]   # nieuwe verkoopfactuur van 1200 tot 1920 breed: het voorbeeld in beeld, de regels houden hun breedte
+scripts/ui/herstart.sh && node scripts/ui/relaties.js <auditfile.xaf> [/tmp/schermen]   # Relaties: zoeken op naam en IBAN, niets gevonden, leegmaken, zelfde plek als het verkoopboek
 scripts/ui/herstart.sh && node scripts/ui/inkoopkop.js [/tmp/schermen]   # Inkoop › Te verwerken: regel als Verkoop, standaard Alle jaren, periode in de link, tabbladen op dezelfde plek
 scripts/ui/herstart.sh && node scripts/ui/werkjaar.js <auditfile.xaf> [/tmp/schermen]   # elke jaar- of periodekeuze opent op het jaar met de laatste boekingen; een jaar in de link gaat voor
 scripts/ui/herstart.sh && node scripts/ui/hulp.js [/tmp/schermen]   # documentatie: vaste inhoudsopgave, huidig hoofdstuk, zoeken (filter, markering, niets, Escape), smal, donker

@@ -60,7 +60,29 @@ public sealed record RelatieRegel(
     Klantgegevens? Klant = null,
     bool IsLeverancier = false,
     string? Omschrijving = null,
-    string? Kostenplaats = null);
+    string? Kostenplaats = null)
+{
+    /// <summary>
+    /// Past de relatie bij de zoektekst: naam, code, IBAN, btw- of KvK-nummer, standaardrekening, omschrijving, plaats of
+    /// e-mailadres. Hoofdletters, spaties en punten tellen bij de nummers niet mee (<c>nl91 abna</c> vindt het IBAN).
+    /// </summary>
+    public bool Past(string? zoek)
+    {
+        var tekst = zoek?.Trim() ?? "";
+        if (tekst.Length == 0)
+        {
+            return true;
+        }
+        var nummer = Compact(tekst);
+        return Bevat(Naam, tekst) || Bevat(Code, tekst) || Bevat(Tegenrekening, tekst) || Bevat(Omschrijving, tekst)
+            || Bevat(Klant?.Plaats, tekst) || Bevat(Klant?.Email, tekst)
+            || (nummer.Length > 0 && (Ibans.Any(i => Bevat(Compact(i), nummer)) || Bevat(Compact(BtwNummer), nummer) || Bevat(Compact(KvkNummer), nummer)));
+    }
+
+    private static bool Bevat(string? tekst, string zoek) => tekst?.Contains(zoek, StringComparison.CurrentCultureIgnoreCase) == true;
+
+    private static string Compact(string? tekst) => string.Concat((tekst ?? "").Where(char.IsLetterOrDigit));
+}
 
 public sealed record RegelRegel(Guid Id, int Volgorde, Verwerkingsregel Regel);
 
