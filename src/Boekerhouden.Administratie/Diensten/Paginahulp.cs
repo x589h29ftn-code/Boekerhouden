@@ -71,6 +71,7 @@ public static class Paginahulp
                 "De aantallen laten zien wat er klaarstaat: inkoop en bank om te verwerken, verkoopconcepten en vervallen debiteuren.",
                 "Je kunt zoeken op naam of klantnummer.",
                 "Met *Nieuwe administratie* maak je er een aan; daarna vul je de instellingen in.",
+                "Archiveren of verwijderen doe je met het menu aan het eind van de regel (bij aanwijzen).",
             ]),
         ["nieuwe-administratie"] = new("Nieuwe administratie",
             "Een nieuwe administratie, met het standaardrekeningschema (RGS) dat bij de rechtsvorm hoort.",

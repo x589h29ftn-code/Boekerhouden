@@ -189,9 +189,10 @@ html.zijbalk-smal .zijmenu::after {
     height: 1rem;
 }
 
-/* ---------- De inhoud op een wit vlak ---------- */
+/* ---------- De inhoud op een wit vlak ----------
+   In een administratie, en ook op de startpagina, bij Nieuwe administratie en bij Beheer (startinhoud). */
 
-.administratie-inhoud {
+.administratie-inhoud, .startinhoud {
     margin: -.5rem 0 -.75rem;
     padding: 1.25rem 1.6rem 1.6rem;
     border: 1px solid var(--bh-lijn);
@@ -652,7 +653,7 @@ html.zijbalk-smal .zijmenu::after {
 /* ---------- Smalle schermen en minder beweging ---------- */
 
 @media (max-width: 900px) {
-    .administratie-inhoud {
+    .administratie-inhoud, .startinhoud {
         margin: 0;
         padding: 1rem;
         min-height: 0;
@@ -880,12 +881,6 @@ details.aandeslag[open] .aandeslag-teller .icoon {
    dan nodig: op een breed scherm staan de bedragen anders ver van de rekeningnamen. */
 .overzichtskaart:has(> table.kolommenbalans), .card:has(> table[data-sleepbaar="proefbalans"]) {
     max-width: 72rem;
-}
-
-/* Een gearchiveerde administratie blijft grijs, maar de acties (uit archief halen, verwijderen) zijn gewone,
-   leesbare knoppen: anders vallen ze weg in het grijs. */
-.administratielijst tr.gearchiveerd .regelacties .btn {
-    color: var(--bh-accent) !important;
 }
 
 /* ---------- Vensters, menu's en panelen komen zacht binnen ---------- */

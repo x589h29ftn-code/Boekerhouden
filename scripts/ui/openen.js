@@ -232,7 +232,8 @@ function totp(sleutel) {
 
   // 10. Een gearchiveerde administratie (alleen inzien): geen sprong terug naar het overzicht, maar de reden.
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
-  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('button', { hasText: 'Archiveren' }).click({ force: true });
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('.regelmenu > button').click({ force: true });
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('.regelmenu .menu button', { hasText: 'Archiveren' }).click();
   await page.waitForTimeout(1000);
   await page.goto(`${basis}/a/${id}/journaal`); await page.waitForTimeout(1500);
   await open('ing-2026-03.mt940', path.join(fictief, 'ing-2026-03.mt940'));
@@ -275,7 +276,8 @@ function totp(sleutel) {
   await page.goto(basis + '/'); await page.waitForTimeout(1500);
   await page.check('text=Ook gearchiveerd').catch(() => {});
   await page.waitForTimeout(800);
-  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('button', { hasText: 'Uit archief halen' }).click({ force: true }).catch(() => {});
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('.regelmenu > button').click({ force: true }).catch(() => {});
+  await page.locator('tr', { hasText: 'Afdruk Handel' }).locator('.regelmenu .menu button', { hasText: 'Uit archief halen' }).click().catch(() => {});
 
   // 11. F5 en Ctrl+R laden de app niet opnieuw.
   await page.evaluate(() => { window.__merk = 1; });

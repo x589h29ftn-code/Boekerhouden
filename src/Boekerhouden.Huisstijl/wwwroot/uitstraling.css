@@ -983,8 +983,9 @@ tr[tabindex]:focus-visible {
     --bh-hoogte: 30px;
 }
 
-/* Paginakop: vaste ruimte eronder, de knoppen rechts op de hoogte van de titel. */
-.administratie-inhoud > .d-flex:first-child {
+/* Paginakop (in een administratie en op de startpagina, Nieuwe administratie en Beheer van het administratiepakket):
+   vaste ruimte eronder, de knoppen rechts op de hoogte van de titel. */
+:is(.administratie-inhoud, .startinhoud) > .d-flex:first-child {
     margin-bottom: var(--r5) !important;
     gap: var(--r3) !important;
 }
@@ -1005,24 +1006,24 @@ tr[tabindex]:focus-visible {
 }
 
 /* In de paginakop zijn alle knoppen en keuzelijsten even groot (klein), ook waar een pagina de kleine maat niet noemt. */
-.administratie-inhoud > .d-flex:first-child .btn {
+:is(.administratie-inhoud, .startinhoud) > .d-flex:first-child .btn {
     --bs-btn-padding-y: .25rem;
     --bs-btn-padding-x: .5rem;
     --bs-btn-font-size: .875rem;
 }
 
-.administratie-inhoud > .d-flex:first-child .form-select {
+:is(.administratie-inhoud, .startinhoud) > .d-flex:first-child .form-select {
     min-height: var(--bh-hoogte);
     padding: .25rem 2.25rem .25rem .5rem;
     font-size: .875rem;
 }
 
 /* Knoppen en velden in werkbalken even hoog; vinkjes op dezelfde lijn als de velden. */
-.btn-sm, .form-control-sm, .form-select-sm, .administratie-inhoud > .d-flex:first-child .btn {
+.btn-sm, .form-control-sm, .form-select-sm, :is(.administratie-inhoud, .startinhoud) > .d-flex:first-child .btn {
     min-height: var(--bh-hoogte);
 }
 
-.btn-sm, .administratie-inhoud > .d-flex:first-child .btn {
+.btn-sm, :is(.administratie-inhoud, .startinhoud) > .d-flex:first-child .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1033,7 +1034,7 @@ tr[tabindex]:focus-visible {
         min-height: 0;
     }
 
-:is(.zoekbalk, .werkbalk, .werklijsten, .administratie-inhoud > .d-flex:first-child) .form-check {
+:is(.zoekbalk, .werkbalk, .werklijsten, :is(.administratie-inhoud, .startinhoud) > .d-flex:first-child) .form-check {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1042,7 +1043,7 @@ tr[tabindex]:focus-visible {
     padding-left: 0;
 }
 
-    :is(.zoekbalk, .werkbalk, .werklijsten, .administratie-inhoud > .d-flex:first-child) .form-check .form-check-input {
+    :is(.zoekbalk, .werkbalk, .werklijsten, :is(.administratie-inhoud, .startinhoud) > .d-flex:first-child) .form-check .form-check-input {
         float: none;
         margin: 0;
     }

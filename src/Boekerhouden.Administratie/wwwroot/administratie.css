@@ -1514,9 +1514,25 @@ body *:not(#geen):not(.factuurvoorbeeld-pagina *, .ontwerpvlak-pagina *)::after 
 /* Een kopje in een lang formulier (bijv. Gegevens, Verwerken). */
 .formuliersectie { margin-bottom: var(--r2); padding-bottom: var(--r1); border-bottom: 1px solid var(--bh-lijn); color: var(--bh-zacht); font-size: .8125rem; }
 
-/* Administraties: acties op een regel pas bij aanwijzen; een gearchiveerde administratie in grijs. */
-.administratielijst .regelacties, .kostenplaatsen .regelacties { opacity: 0; transition: opacity var(--bh-snel) ease; }
-.administratielijst tr:hover .regelacties, .administratielijst tr:focus-within .regelacties,
+/* Administraties: de acties van een regel achter één knop met menu, pas bij aanwijzen (of zolang het menu open is); de
+   naam op één regel, de hele naam in de tooltip; een gearchiveerde administratie in grijs. */
+.administratielijst { table-layout: fixed; }
+.administratielijst td.naam { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.administratielijst th.klantnummer { width: 5rem; }
+.administratielijst th.rechtsvorm { width: 7rem; }
+.administratielijst th.rol { width: 6.5rem; }
+.administratielijst th.getal { width: 5.5rem; }
+.administratielijst th.datum { width: 7.5rem; }
+.administratielijst th.afgesloten { width: 8.75rem; }
+.administratielijst th.vervallen { width: 10rem; }
+.administratielijst th.acties { width: 2.75rem; }
+.administratielijst.met-archief th.acties { width: 9.5rem; }
+.administratielijst .regelmenu { margin-left: .5rem; opacity: 0; transition: opacity var(--bh-snel) ease; }
+.administratielijst tr:hover .regelmenu, .administratielijst tr:focus-within .regelmenu, .administratielijst .regelmenu:has(> .menu) { opacity: 1; }
+.regelmenu > .icoonknop { border: 0; background: transparent; color: var(--bh-zacht); padding: .125rem .375rem; line-height: 1; border-radius: var(--bs-border-radius-sm); }
+.regelmenu > .icoonknop:hover, .regelmenu > .icoonknop[aria-expanded="true"] { color: var(--bh-accent); background: var(--bh-accent-zacht); }
+.administratielijst .regelmenu > .menu { color: var(--bh-tekst); min-width: 10rem; }
+.kostenplaatsen .regelacties { opacity: 0; transition: opacity var(--bh-snel) ease; }
 .kostenplaatsen tr:hover .regelacties, .kostenplaatsen tr:focus-within .regelacties { opacity: 1; }
 .kostenplaatsen .regelacties .icoonknop { border: 0; background: transparent; color: var(--bh-zacht); padding: .125rem .25rem; line-height: 1; border-radius: var(--bs-border-radius-sm); }
 .kostenplaatsen .regelacties .icoonknop:hover { color: var(--bh-accent); background: var(--bh-accent-zacht); }
@@ -1653,10 +1669,6 @@ a.kerngetal:hover { color: var(--bh-accent); }
 .werkitem-detail {
     color: var(--bh-zacht);
     font-size: .82rem;
-}
-
-.administratielijst th.werk {
-    width: 8.5rem;
 }
 
 /* Een datumkolom direct na een getal (rechts uitgelijnd): wat ruimte ertussen, anders lopen de koppen in elkaar over. */
@@ -2454,9 +2466,19 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     max-width: 22rem;
 }
 
-/* Administraties: het zoekveld breed genoeg voor "Zoeken op naam of klantnummer". */
+/* Zoekvelden zo breed als hun voorbeeldtekst (in ch, dus mee met de letter), nooit breder dan de ruimte: "Zoeken op
+   naam of klantnummer" (29 tekens) en "Zoeken op gebruiker, actie of onderwerp" (39 tekens). */
+.zoek-administraties, .zoek-wijzigingslog {
+    flex: none;
+    max-width: 100%;
+}
+
 .zoek-administraties {
-    min-width: 17rem;
+    width: calc(30ch + 1.75rem);
+}
+
+.zoek-wijzigingslog {
+    width: calc(40ch + 1.75rem);
 }
 
 /* Terwijl een boeking wordt klaargezet: even hoog als het formulier met twee regels, zodat de lijst eronder niet verspringt. */

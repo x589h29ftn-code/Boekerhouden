@@ -49,7 +49,7 @@ public sealed class KlantnummerTests(AdministratieFixture app) : IClassFixture<A
         await Aanmelden.LogInMetCode(client, "beheer@kantoor.test", AdministratieFixture.Wachtwoord, sleutel, "/");
 
         var lijst = await client.GetStringAsync(new Uri("/", UriKind.Relative));
-        Assert.Matches("<th class=\"klantnummer\">Klantnr\\.</th><th>Naam</th>", lijst);
+        Assert.Matches("<th class=\"klantnummer\">Klantnr\\.</th><th class=\"rekt\" data-min=\"200\">Naam</th>", lijst);
         Assert.Contains("<td class=\"klantnummer text-nowrap\">7311</td>", lijst, StringComparison.Ordinal);
 
         var instellingen = await client.GetStringAsync(new Uri($"/a/{id}/instellingen", UriKind.Relative));

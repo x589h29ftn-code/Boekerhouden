@@ -28,9 +28,11 @@ function zet(tabel, koppen, breedtes) {
 // (bijv. als er rechts een paneel bij komt); de andere kolommen houden hun breedte.
 function vul(tabel, koppen, breedtes, rekt) {
     // Blijft er voor de meegevende kolom te weinig over, dan houdt alles zijn breedte en schuift de tabel (schuifbalk).
+    // Hoe smal de meegevende kolom hoogstens wordt: 80 px, of wat de kop met data-min vraagt (bijv. een naam die afkapt).
     const ruimte = tabel.parentElement ? tabel.parentElement.clientWidth : 0;
-    if (ruimte > 0 && ruimte - breedtes.reduce((a, b, i) => a + (i === rekt ? 0 : b), 0) < 80) {
-        zet(tabel, koppen, breedtes.map((b, i) => i === rekt ? Math.max(80, Math.min(b, 240)) : b));
+    const smalst = Number(koppen[rekt].dataset.min) || 80;
+    if (ruimte > 0 && ruimte - breedtes.reduce((a, b, i) => a + (i === rekt ? 0 : b), 0) < smalst) {
+        zet(tabel, koppen, breedtes.map((b, i) => i === rekt ? Math.max(smalst, Math.min(b, 240)) : b));
         return;
     }
 

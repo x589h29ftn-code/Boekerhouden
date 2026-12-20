@@ -16,6 +16,7 @@ scripts/ui/herstart.sh && BREEDTE=1400 node scripts/ui/verwerkbreedte.js /tmp/sc
 scripts/ui/herstart.sh && node scripts/ui/verkoopvoorbeeld.js [/tmp/schermen]   # nieuwe verkoopfactuur van 1200 tot 1920 breed: het voorbeeld in beeld, de regels houden hun breedte
 scripts/ui/herstart.sh && node scripts/ui/bankweergave.js [/tmp/schermen]   # bank als afschrift en compact (Instellingen › Verwerken › Weergave): kaart, dagen, rondjes, zoeken, toetsenbord, paneel, donker; met BANKPDF=afschrift.pdf meer mutaties
 scripts/ui/herstart.sh && node scripts/ui/dashboard.js [/tmp/schermen]   # dashboard: tegels in een rij even hoog (4, 2 en 1 kolom), titel als link, schakelaar Grafiek/Tabel, liquiditeit met nullijn, donker
+scripts/ui/herstart.sh && node scripts/ui/startpagina.js [/tmp/schermen]   # startpagina, Nieuwe administratie en Beheer op een wit vlak; voorbeeldtekst niet afgekapt; naam op één regel; menu per regel binnen de tabel; 1600/1366/900/520, donker
 scripts/ui/herstart.sh && node scripts/ui/kopknoppen.js [/tmp/schermen]   # knoppen in de kop: Afschrift inlezen met PDF omzetten in het menu, Nieuw… rechtsboven, tabbladen bij Bank; met BANKPDF=afschrift.pdf ook het omzetten
 scripts/ui/herstart.sh && node scripts/ui/openen.js /tmp/afdruk.xaf [/tmp/schermen]   # bestanden openen vanuit Windows (openen.js): de pagina blijft staan, wachtrij, melding, loslaten, binnengekomen in een andere administratie
 scripts/ui/herstart.sh && node scripts/ui/afdrukken.js /tmp/afdruk.xaf /tmp/afdruk   # elk overzicht afdrukken (licht en donker), meldt fouten
