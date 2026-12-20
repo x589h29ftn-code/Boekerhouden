@@ -1,0 +1,17 @@
+@* Grafiek of tabel: bij elke grafiek op het dashboard dezelfde schakelaar, rechts boven de grafiek. Twee kleine knoppen
+   naast elkaar; de gekozen licht op. *@
+<span class="weergavewissel" role="group" aria-label="Weergave">
+    <button type="button" class="@(Tabel ? null : "gekozen")" aria-pressed="@(Tabel ? "false" : "true")" aria-label="Grafiek" title="Als grafiek" @onclick="() => Zet(false)"><Icoon Naam="chart-column" /></button>
+    <button type="button" class="@(Tabel ? "gekozen" : null)" aria-pressed="@(Tabel ? "true" : "false")" aria-label="Tabel" title="Als tabel" @onclick="() => Zet(true)"><Icoon Naam="table" /></button>
+</span>
+
+@code {
+    /// <summary>Waar: de cijfers als tabel; onwaar: als grafiek.</summary>
+    [Parameter]
+    public bool Tabel { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> TabelChanged { get; set; }
+
+    private Task Zet(bool tabel) => tabel == Tabel ? Task.CompletedTask : TabelChanged.InvokeAsync(tabel);
+}

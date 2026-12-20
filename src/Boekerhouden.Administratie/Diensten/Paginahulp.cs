@@ -85,7 +85,8 @@ public static class Paginahulp
             [
                 "Onder *Te doen* staat wat je nu kunt verwerken; klik erop om te beginnen.",
                 "Met *Aanpassen* kies je welke widgets je ziet, in welke volgorde en hoe groot. Dat geldt alleen voor jou.",
-                "Klik op een cijfer om naar de bijbehorende pagina te gaan.",
+                "Klik op een cijfer of de titel van een widget om naar de bijbehorende pagina te gaan.",
+                "Bij een grafiek wissel je rechtsboven tussen grafiek en tabel.",
                 "Je kunt hier (en op elke andere pagina) een bestand neerzetten; Sifer zet het op de juiste plek.",
             ]),
         ["inkoop"] = new("Inkoop te verwerken",

@@ -1,16 +1,19 @@
 @* Omzet en inkoop (of alle kosten) per maand als staafjes, het resultaat als lijn; één as in euro's. Als SVG zonder
    script (CSP): per maand een vlak met een tooltip met alle bedragen, dat naar de kolommenbalans van die maand gaat.
    Kleuren: --grafiek-1..3 in administratie.css (gecontroleerd op kleurenblindheid en contrast). Met Tabel dezelfde
-   cijfers als tabel. *@
+   cijfers als tabel (zonder legenda: de kolommen zeggen het). *@
 @using Boekerhouden.Boekhouding.Grootboek
 @using static Boekerhouden.Administratie.Components.Gedeeld.Grafiek
 
 <div class="maandgrafiek">
     <div class="grafiekkop">
-        <span class="legenda"><span class="sleutel staaf omzet"></span>Omzet</span>
-        <span class="legenda"><span class="sleutel staaf kosten"></span>@KostenNaam</span>
-        <span class="legenda"><span class="sleutel lijn"></span>Resultaat</span>
-        <button type="button" class="btn btn-link btn-sm p-0 ms-auto text-secondary" @onclick="() => tabel = !tabel">@(tabel ? "Grafiek" : "Tabel")</button>
+        @if (!tabel)
+        {
+            <span class="legenda"><span class="sleutel staaf omzet"></span>Omzet</span>
+            <span class="legenda"><span class="sleutel staaf kosten"></span>@KostenNaam</span>
+            <span class="legenda"><span class="sleutel lijn"></span>Resultaat</span>
+        }
+        <Weergavewissel @bind-Tabel="tabel" />
     </div>
     @if (tabel)
     {

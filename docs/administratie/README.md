@@ -506,8 +506,11 @@ gedaan.
 De startpagina van een administratie (`/a/{id}`; *Balans en W&V* staat op `/a/{id}/balans`). Elke gebruiker kiest
 zelf welke widgets er staan, in welke volgorde en hoe groot (*Aanpassen*: toevoegen, weghalen, verplaatsen, grootte,
 *Standaard*). De widgets staan in een raster van vier kolommen; per widget kies je 1 tot 4 kolommen breed en 1 of 2
-rijen hoog (`Widgetkeuze.Breedte`/`Hoogte`, bewaard als `soort:optie~BxH`; zonder grootte de standaard: grafieken
-breed, de rest smal). Op een smaller scherm past het raster zich aan. De
+rijen hoog (`Widgetkeuze.Breedte`/`Hoogte`, bewaard als `soort:optie~BxH`; zonder grootte de standaard: de twee
+grafieken breed en twee rijen hoog, de marge breed, de rest smal). De tegels in een rij zijn even hoog (elke rij minstens
+8,5rem en zo hoog als de hoogste tegel erin); doordat de grafieken twee rijen beslaan, vullen de kerngetallen ernaast
+twee rijen in plaats van uit te rekken tot de grafiek. De titel van een widget is de link naar de pagina erachter (een
+klein pijltje bij aanwijzen, geen losse pijl). Op een smaller scherm past het raster zich aan. De
 indeling wordt per gebruiker en administratie bewaard (`Dashboardindelingen`, in het wijzigingslog). Recht: inzien.
 
 | Widget | Wat |
@@ -516,13 +519,13 @@ indeling wordt per gebruiker en administratie bewaard (`Dashboardindelingen`, in
 | Bankmutaties te verwerken | aantal, de oudste datum en hoeveel mogelijk dubbel |
 | Inkoopfacturen te verwerken | aantal en totaalbedrag |
 | Btw | saldo van de btw-rekeningen (voorbelasting en af te dragen) tot en met de afgelopen maand of het afgelopen kwartaal (keuze per widget): te betalen of terug te vragen; daaronder wat er in de lopende periode al bij komt |
-| Omzet en resultaat per maand | grafiek van het jaar: omzet (RGS `WOmz`) en inkoop (`WKpr`) of alle kosten als staafjes, het resultaat als lijn; ook als tabel |
+| Omzet en resultaat per maand | grafiek van het jaar: omzet (RGS `WOmz`) en inkoop (`WKpr`) of alle kosten als staafjes, het resultaat als lijn; met de schakelaar rechtsboven ook als tabel (zonder legenda) |
 | Openstaande debiteuren / crediteuren | totaal, aantal en wat vervallen is |
 | Kerncijfers | omzet, kosten en resultaat van 1 januari tot vandaag, naast dezelfde periode vorig jaar |
 | Verkoop | conceptfacturen en terugkerende facturen die gemaakt moeten worden |
 | Aansluitingen | welke saldo-aansluitingen niet sluiten |
 | Brutomarge | per margegroep omzet, inkoop, brutomarge en marge in % van de omzet: van 1 januari tot vandaag tegen dezelfde periode vorig jaar met de afwijking, of per kwartaal van dit jaar (keuze per widget) |
-| Liquiditeit | het saldo van alle bank- en kasrekeningen samen aan het eind van elke maand, de laatste twaalf maanden (de lopende maand tot vandaag), als lijn; per maand de saldi per rekening in de tooltip |
+| Liquiditeit | het saldo van alle bank- en kasrekeningen samen aan het eind van elke maand, de laatste twaalf maanden (de lopende maand tot vandaag), als lijn zonder vlak eronder en met een duidelijke nullijn (een negatief saldo valt op); per maand de saldi per rekening in de tooltip; ook als tabel |
 
 **Margegroepen**: in het rekeningschema krijgt een resultaatrekening een margegroep (bijv. *Product X*; vrije naam,
 eerder gebruikte namen worden voorgesteld). Een rekening met een RGS-code die met `WOmz` begint telt als omzet van de
@@ -536,8 +539,10 @@ bankmutaties naar *Bank*, een bankrekening naar zijn grootboekkaart van dit jaar
 aangifteperiode, een maand in de grafieken naar de kolommenbalans van die maand, kerncijfers naar de kolommenbalans
 met vorig jaar ernaast, conceptfacturen naar *Verkoop* van dit jaar.
 
-`DashboardDienst` (cijfers en indeling), domein: `Grootboek/Maandcijfers` en `Btw/Aangifteperiode`. De grafiek is
-SVG zonder script (`Maandgrafiek.razor`); de kleuren zijn gecontroleerd op kleurenblindheid en contrast.
+`DashboardDienst` (cijfers en indeling), domein: `Grootboek/Maandcijfers` en `Btw/Aangifteperiode`. De grafieken zijn
+SVG zonder script (`Maandgrafiek.razor`, `Liquiditeitsgrafiek.razor`, maatvoering in `Grafiek`), met dezelfde
+schakelaar Grafiek/Tabel (`Weergavewissel`); de kleuren zijn gecontroleerd op kleurenblindheid en contrast, het raster
+en de randen van de punten volgen het donkere thema. In de browser: `scripts/ui/dashboard.js`.
 
 ## 4. Techniek
 

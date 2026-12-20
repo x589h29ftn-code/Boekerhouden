@@ -1546,9 +1546,11 @@ body *:not(#geen):not(.factuurvoorbeeld-pagina *, .ontwerpvlak-pagina *)::after 
 .widget { background: #fff; border: 1px solid var(--bh-lijn); border-radius: var(--bs-border-radius-lg); padding: var(--r2) var(--r3) var(--r3); min-width: 0; }
 .widgetkop { display: flex; align-items: center; gap: var(--r1); min-height: 1.75rem; margin-bottom: var(--r1); }
 .widgetkop h2 { font-size: .8125rem; font-weight: 400; color: var(--bh-zacht); margin: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widgetlink { color: var(--bh-zacht); opacity: 0; transition: opacity var(--bh-snel) ease; line-height: 1; }
-.widget:hover .widgetlink, .widgetlink:focus-visible { opacity: 1; }
-.widgetlink:hover { color: var(--bh-accent); }
+/* De titel gaat naar de pagina; het pijltje erachter pas bij aanwijzen. */
+.widgettitel { color: inherit; text-decoration: none; }
+.widgettitel:hover, .widgettitel:focus-visible { color: var(--bh-accent); }
+.widgettitel .icoon { width: .75em; height: .75em; margin-left: .25rem; vertical-align: -.05em; opacity: 0; transition: opacity var(--bh-snel) ease; }
+.widget:hover .widgettitel .icoon, .widgettitel:focus-visible .icoon { opacity: 1; }
 .widgetacties { display: inline-flex; align-items: center; gap: .25rem; }
 .widgetacties .icoonknop { border: 0; background: transparent; color: var(--bh-zacht); padding: .125rem .25rem; line-height: 1; border-radius: var(--bs-border-radius-sm); }
 .widgetacties .icoonknop:hover:not(:disabled) { color: var(--bh-accent); background: var(--bh-accent-zacht); }
@@ -1584,22 +1586,27 @@ a.kerngetal:hover { color: var(--bh-accent); }
 .maandgrafiek .sleutel.kosten { background: var(--grafiek-2); }
 .maandgrafiek .sleutel.lijn { width: 14px; height: 2px; background: var(--grafiek-3); border-radius: 1px; }
 .maandgrafiek svg { display: block; width: 100%; height: auto; overflow: visible; }
-.maandgrafiek .raster { stroke: #eceeef; stroke-width: 1; shape-rendering: crispEdges; }
-.maandgrafiek .raster.nul { stroke: var(--bh-lijn-sterk); }
+.maandgrafiek .raster { stroke: var(--bh-lijn); stroke-width: 1; shape-rendering: crispEdges; }
+.maandgrafiek .raster.nul { stroke: var(--bh-zacht); stroke-opacity: .6; }
 .maandgrafiek .as { fill: var(--bh-zacht); font-size: 11px; font-variant-numeric: tabular-nums; }
 .maandgrafiek .staaf.omzet { fill: var(--grafiek-1); }
 .maandgrafiek .staaf.kosten { fill: var(--grafiek-2); }
 .maandgrafiek .lijn { fill: none; stroke: var(--grafiek-3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.maandgrafiek .punt { fill: var(--grafiek-3); stroke: #fff; stroke-width: 2; }
+.maandgrafiek .punt { fill: var(--grafiek-3); stroke: var(--bh-oppervlak, #fff); stroke-width: 2; }
 .maandgrafiek .raakvlak { fill: transparent; }
 .maandgrafiek .raakvlak:hover { fill: rgba(36, 66, 110, .05); }
 .maandgrafiek a { cursor: pointer; }
 .liquiditeitsgrafiek .lijn { stroke: var(--grafiek-1); }
 .liquiditeitsgrafiek .punt { fill: var(--grafiek-1); }
-.liquiditeitsgrafiek .vlak { fill: var(--grafiek-1); opacity: .1; }
 .grafiektabel a { color: inherit; }
 .grafiektabel a:hover { color: var(--bh-accent); }
 .maandgrafiek .grafiektabel { font-size: .875rem; font-variant-numeric: tabular-nums; }
+/* Grafiek of tabel: dezelfde schakelaar bij elke grafiek, rechts boven de grafiek. */
+.weergavewissel { display: inline-flex; gap: 2px; margin-left: auto; }
+.weergavewissel button { border: 0; background: transparent; color: var(--bh-zacht); padding: .1875rem .3125rem; line-height: 1; border-radius: var(--bs-border-radius-sm); transition: color var(--bh-snel) ease, background-color var(--bh-snel) ease; }
+.weergavewissel button:hover { color: var(--bh-accent); }
+.weergavewissel button.gekozen { color: var(--bh-accent); background: var(--bh-accent-zacht); }
+.weergavewissel .icoon { width: .9375rem; height: .9375rem; }
 
 /* Perioden en vaste activa: acties op een regel pas bij aanwijzen; het afschrijvingsplan per jaar, open te klikken. */
 .perioden .regelactie, .activakandidaten .regelactie, .desinvesteringen .regelactie, .memoriaal-lijst .regelactie, .reservekopieen .regelactie, .bankmutaties .regelactie { opacity: 0; transition: opacity var(--bh-snel) ease; }

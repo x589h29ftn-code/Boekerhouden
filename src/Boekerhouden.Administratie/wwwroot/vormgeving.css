@@ -765,15 +765,13 @@ details.aandeslag[open] .aandeslag-teller .icoon {
     transform: rotate(180deg);
 }
 
-/* ---------- Dashboard: widgets zo hoog als hun inhoud ----------
-   Een kerngetal rekt niet meer uit tot de hoogte van een grafiek ernaast; kleine widgets vullen de gaten op. */
+/* ---------- Dashboard: de tegels in een rij even hoog ----------
+   Elke rij is minstens 8,5rem en zo hoog als de hoogste tegel erin; de grafieken zijn standaard twee rijen hoog, zodat
+   de kerngetallen ernaast twee rijen vullen in plaats van uit te rekken tot de grafiek. Kleine widgets vullen de gaten. */
 .dashboard {
-    align-items: start;
+    align-items: stretch;
+    grid-auto-rows: minmax(8.5rem, auto);
     grid-auto-flow: row dense;
-}
-
-.dashboard .widget {
-    min-height: 8.5rem;
 }
 
 /* ---------- Een e-factuur zonder PDF (Efactuurbeeld) ----------

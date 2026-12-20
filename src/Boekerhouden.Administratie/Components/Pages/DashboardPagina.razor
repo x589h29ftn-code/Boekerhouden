@@ -86,7 +86,15 @@
 
                     <section class="widget b@(keuze.GeldigeBreedte) h@(keuze.GeldigeHoogte)" data-widget="@keuze.Soort.ToString().ToLowerInvariant()" @key="keuze.Soort">
                         <header class="widgetkop">
-                            <h2>@Titel(keuze)</h2>
+                            @* De titel zelf gaat naar de pagina, met een klein pijltje bij aanwijzen; geen losse pijl rechts. *@
+                            @if (!aanpassen && Link(keuze.Soort) is { } pad)
+                            {
+                                <h2><a class="widgettitel" href="@pad">@Titel(keuze)<Icoon Naam="caret-right" /></a></h2>
+                            }
+                            else
+                            {
+                                <h2>@Titel(keuze)</h2>
+                            }
                             @if (aanpassen)
                             {
                                 <span class="widgetacties">
@@ -109,10 +117,6 @@
                                     <button class="icoonknop" title="Later" aria-label="Later" disabled="@(index == indeling.Count - 1)" @onclick="() => Verplaats(index, 1)"><Icoon Naam="arrow-down" /></button>
                                     <button class="icoonknop" title="Weghalen" aria-label="Weghalen" @onclick="() => Haalweg(index)"><Icoon Naam="x" /></button>
                                 </span>
-                            }
-                            else if (Link(keuze.Soort) is { } pad)
-                            {
-                                <a class="widgetlink" href="@pad" title="Openen" aria-label="Openen"><Icoon Naam="chevron-right" /></a>
                             }
                         </header>
                         <div class="widgetinhoud">

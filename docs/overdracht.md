@@ -425,6 +425,15 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     de rondjes en datums in `Components/Gedeeld/Afschriftweergave`; controleer met `node scripts/ui/bankweergave.js`
     (beide weergaven, zoeken, toetsenbord, paneel, donker, de schakelaar). Meteen hersteld: de puntjes in de
     aansluitingsregel (de spatie naast een `@if` viel weg).
+41. **Dashboard rustiger** (20 december, uit de doorloop in §2): de tegels in een rij zijn even hoog (`.dashboard`
+    rekt weer uit, met `grid-auto-rows: minmax(8.5rem, auto)`); zodat een kerngetal niet uitrekt tot de grafiek ernaast
+    zijn de twee grafieken standaard twee rijen hoog (`Widgetkeuze.StandaardHoogte`; een opgeslagen grafiek zonder
+    grootte wordt ook 2×2, één rij hoog kan bij *Aanpassen*). De titel van een widget is de link (`a.widgettitel`, een
+    klein pijltje bij aanwijzen) in plaats van de losse, grote pijl rechts. Bij beide grafieken dezelfde schakelaar
+    Grafiek/Tabel rechtsboven (`Weergavewissel`, twee icoonknoppen met `aria-pressed`), bij de tabel zonder legenda.
+    De liquiditeit is een lijn zonder vlak eronder (dat las als een staaf) en de nullijn is duidelijker dan het raster.
+    Meteen hersteld: in donker thema waren de rasterlijnen fel wit, de nullijn donkerder dan de rest en de punten wit
+    omrand. Controleer met `node scripts/ui/dashboard.js` (vier, twee en één kolom, titel, schakelaar, donker).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -449,7 +458,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |
-| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: dashboard (tegels in een rij even hoog, geen losse grote pijl in de omzetwidget, *Grafiek*/*Tabel* gelijk, liquiditeit als lijn met nullijn); startpagina op een witte kaart en de zoektekst niet afgekapt; grootboekkaart (één soort pijltjes, geen losse terugknop); afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de hoogte van de knoppen in de kop (filters en kleine knoppen 30 px, *Facturen inlezen* en *Nieuw…* 36 px) |
+| Uitstraling: vervolg | Uit de doorloop van de schermen, nog niet gebouwd: startpagina op een witte kaart en de zoektekst niet afgekapt; grootboekkaart (één soort pijltjes, geen losse terugknop); afgekapte voorbeeldtekst (Eenheid, omschrijving in de inkoopregel); de regel onder het banktabblad als status met tooltip en een label in de balk voor meerdere mutaties; Hulp met vaste inhoudsopgave en zoeken; Balans en Perioden openen op het jaar met de laatste boekingen; datumfilter bij Inkoop en dezelfde regel onder de titel als Verkoop; zoeken bij Relaties; de hoogte van de knoppen in de kop (filters en kleine knoppen 30 px, *Facturen inlezen* en *Nieuw…* 36 px) |
 | Updates webapp | Dezelfde aanpak voor de webapp op kantoor: onderhoudsmodus, `pg_dump` met controle, `--migreer` in plaats van automatisch bij het starten, versleutelde kopie buiten de server, CI-test vanaf de vorige release |
 
 ## 3. Werkwijze met de gebruiker

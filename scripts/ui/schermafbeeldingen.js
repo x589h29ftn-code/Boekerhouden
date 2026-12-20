@@ -271,7 +271,7 @@ function totp(sleutel) {
   await page.reload(); await page.waitForSelector('.dashboard'); await page.waitForTimeout(1200);
   if (await page.locator('[data-widget="verkoop"]').count() === 0) log.push('dashboardindeling niet bewaard');
   if (await page.locator('.widget.b2.h2[data-widget="liquiditeit"]').count() === 0 || await page.locator('.widget.b4[data-widget="btw"]').count() === 0) log.push('grootte van de widgets niet bewaard');
-  await page.locator('[data-widget="maandgrafiek"] button:has-text("Tabel")').click(); await page.waitForTimeout(400);
+  await page.locator('[data-widget="maandgrafiek"] .weergavewissel button[aria-label="Tabel"]').click(); await page.waitForTimeout(400);
   await page.screenshot({ path: `${uit}/${pre}-dashboard-aangepast.png`, fullPage: true });
 
   // Margegroepen: omzet 8000 en telefoon 4310 in de groep Advies, dan de widget Brutomarge op het dashboard.
