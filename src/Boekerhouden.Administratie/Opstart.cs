@@ -34,6 +34,8 @@ public static class Opstart
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
 
+        // Geen "Server: Kestrel" in elk antwoord: wie zoekt naar een lek in een bepaalde webserver, hoeft dat niet te weten.
+        builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
         services.AddRazorComponents().AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = MaximumBericht);
 
         // X-Frame-Options en frame-ancestors zet Beveiligingsheaders zelf (strenger: DENY / 'none').
@@ -239,6 +241,8 @@ public static class Opstart
         // Achter een reverse proxy op dezelfde server (beveiliging §5): https en het IP-adres van de bezoeker, zodat
         // de cookie Secure wordt, HSTS werkt en de inlogrem per bezoeker telt. Alleen een proxy op loopback telt.
         app.UseForwardedHeaders(Identiteit.Inlogrem.Proxy());
+        // Achtergebleven bestanden (.git, .env, .bak) nooit, en security.txt (Verborgenpaden, beveiliging §4.14).
+        app.UseMiddleware<Identiteit.Verborgenpaden>();
         if (!app.Environment.IsDevelopment())
         {
             app.UseExceptionHandler("/fout", createScopeForErrors: true);
