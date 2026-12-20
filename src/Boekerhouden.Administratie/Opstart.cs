@@ -71,6 +71,8 @@ public static class Opstart
             o.AccessDeniedPath = "/geen-toegang";
             o.ExpireTimeSpan = TimeSpan.FromHours(10);
             o.SlidingExpiration = true;
+            // Het moment van echt inloggen, voor het wijzigen van inlogmethoden (Inlogmoment, beveiliging §4.14).
+            o.Events.OnSigningIn = Identiteit.Inlogmoment.ZetBijAanmelden;
         });
         services.Configure<SecurityStampValidatorOptions>(o =>
         {
@@ -268,6 +270,8 @@ public static class Opstart
             Lokaal.Kantoorserver.MapWerkplekken(app);
         }
 
+        // Uitloggen; met "terug" (een pad binnen Sifer) daarna opnieuw inloggen en daarheen, bijv. om inlogmethoden te
+        // wijzigen (Inlogmoment).
         app.MapPost("/account/uitloggen", async (SignInManager<Gebruiker> signIn, AuditDienst audit, HttpContext context) =>
         {
             if (context.User.Identity?.IsAuthenticated == true)
@@ -276,7 +280,8 @@ public static class Opstart
             }
 
             await signIn.SignOutAsync();
-            return TypedResults.LocalRedirect("~/inloggen");
+            var terug = context.Request.HasFormContentType ? context.Request.Form["terug"].ToString() : "";
+            return TypedResults.LocalRedirect(IsLokaalPad(terug) ? $"~/inloggen?ReturnUrl={Uri.EscapeDataString(terug)}" : "~/inloggen");
         });
 
         // Een ingelezen document bekijken: alleen voor leden, een PDF in de pdf-viewer van de browser (in een sandbox,
@@ -387,4 +392,8 @@ public static class Opstart
             }
         }
     }
+
+    /// <summary>Een pad binnen Sifer ("/account/beveiliging"), geen adres elders ("//elders.nl", "https://...").</summary>
+    internal static bool IsLokaalPad(string? pad) =>
+        !string.IsNullOrEmpty(pad) && pad[0] == '/' && (pad.Length == 1 || (pad[1] != '/' && pad[1] != '\\')) && !pad.Contains("://", StringComparison.Ordinal);
 }

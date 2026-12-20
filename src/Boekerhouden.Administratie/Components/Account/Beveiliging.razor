@@ -15,6 +15,15 @@
     <div class="alert alert-warning">Als beheerder stel je eerst tweestapsverificatie in.</div>
 }
 <Foutmeldingen Fouten="fouten" />
+@if (!recent)
+{
+    <form class="bericht d-flex align-items-center gap-3 mb-3" method="post" action="/account/uitloggen">
+        <AntiforgeryToken />
+        <input type="hidden" name="terug" value="@TweestapVerplicht.Pad" />
+        <span class="me-auto">Log opnieuw in om je inlogmethoden te wijzigen.</span>
+        <button class="btn btn-sm btn-primary" type="submit">Opnieuw inloggen</button>
+    </form>
+}
 @if (herstelcodes is not null)
 {
     <div class="card card-body mb-3 herstelcodes">
@@ -29,7 +38,7 @@
     </div>
 }
 
-<div class="row g-4">
+<fieldset class="row g-4" disabled="@(!recent)">
     <div class="col-lg-6">
         <div class="card">
             <div class="card-header fw-semibold">Authenticator-app</div>
@@ -101,7 +110,17 @@
             </div>
         </div>
     </div>
-</div>
+</fieldset>
+@if (wijzigingen.Count > 0)
+{
+    <h2 class="h6 mt-4">Laatste wijzigingen</h2>
+    <ul class="list-unstyled small mb-0 inlogwijzigingen">
+        @foreach (var w in wijzigingen)
+        {
+            <li><span class="text-secondary me-2">@Weergave.DatumTijd(w.Tijdstip)</span>@w.Actie@(w.Onderwerp is { } o ? $" ({o})" : null)</li>
+        }
+    </ul>
+}
 <script src="passkey.js"></script>
 
 @code {
@@ -111,6 +130,8 @@
     private IReadOnlyList<PasskeyRegel> passkeys = [];
     private bool isBeheerder;
     private bool verplicht;
+    private bool recent;
+    private IReadOnlyList<Inlogwijziging> wijzigingen = [];
     private Gebruiker gebruiker = default!;
 
     [CascadingParameter]
@@ -128,6 +149,7 @@
         Nieuw ??= new();
         gebruiker = (await Gebruikers.GetUserAsync(HttpContext.User))!;
         isBeheerder = await Gebruikers.IsInRoleAsync(gebruiker, Rollen.Beheerder);
+        recent = await Inlogmoment.IsRecent(HttpContext);
         await Laad();
     }
 
@@ -135,11 +157,32 @@
     {
         status = await Dienst.Authenticator(gebruiker.Id);
         passkeys = await Dienst.Passkeys(gebruiker.Id);
+        wijzigingen = await Dienst.Wijzigingen(gebruiker.Id);
         verplicht = isBeheerder && !status.Aan;
+    }
+
+    /// <summary>
+    /// Inlogmethoden wijzigen mag alleen kort na het inloggen (<see cref="Inlogmoment"/>); de knoppen staan anders al
+    /// uit, maar een ingestuurd formulier wordt hier ook geweigerd.
+    /// </summary>
+    private async Task<bool> MagWijzigen()
+    {
+        recent = await Inlogmoment.IsRecent(HttpContext);
+        if (!recent)
+        {
+            fouten = ["Log opnieuw in om je inlogmethoden te wijzigen."];
+        }
+
+        return recent;
     }
 
     private async Task ZetAan()
     {
+        if (!await MagWijzigen())
+        {
+            return;
+        }
+
         var uitkomst = await Dienst.ZetAan(gebruiker.Id, Aanzetten.Code);
         if (!uitkomst.IsGelukt)
         {
@@ -153,6 +196,11 @@
 
     private async Task ZetUit()
     {
+        if (!await MagWijzigen())
+        {
+            return;
+        }
+
         var uitkomst = await Dienst.ZetUit(gebruiker.Id);
         fouten = uitkomst.Fouten;
         await Ververs();
@@ -160,12 +208,22 @@
 
     private async Task Herstelcodes()
     {
+        if (!await MagWijzigen())
+        {
+            return;
+        }
+
         herstelcodes = await Dienst.NieuweHerstelcodes(gebruiker.Id);
-        await Laad();
+        await Ververs();
     }
 
     private async Task VoegPasskeyToe()
     {
+        if (!await MagWijzigen())
+        {
+            return;
+        }
+
         if (string.IsNullOrEmpty(Nieuw.CredentialJson))
         {
             fouten = ["De passkey is niet aangemaakt."];
@@ -182,17 +240,23 @@
         var uitkomst = await Dienst.VoegPasskeyToe(gebruiker.Id, attestatie.Passkey, Nieuw.Naam);
         fouten = uitkomst.Fouten;
         Nieuw = new();
-        await Laad();
+        await Ververs();
     }
 
     private async Task Verwijder(string id)
     {
+        if (!await MagWijzigen())
+        {
+            return;
+        }
+
         fouten = (await Dienst.VerwijderPasskey(gebruiker.Id, id)).Fouten;
-        await Laad();
+        await Ververs();
     }
 
     /// <summary>
-    /// Na een wijziging het cookie vernieuwen (claim "tweestap aan") en de gegevens opnieuw laden. De dienst werkt in een
+    /// Na een wijziging het cookie vernieuwen (claim "tweestap aan", en het nieuwe stempel: de andere sessies van de
+    /// gebruiker vervallen, deze niet) en de gegevens opnieuw laden. De dienst werkt in een
     /// eigen scope; de gebruiker van deze pagina eerst herladen, anders komt de oude stand in het cookie.
     /// </summary>
     private async Task Ververs()

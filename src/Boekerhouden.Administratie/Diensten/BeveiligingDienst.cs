@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Boekerhouden.Administratie.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using QRCoder;
 
 namespace Boekerhouden.Administratie.Diensten;
@@ -11,9 +12,14 @@ public sealed record AuthenticatorStatus(bool Aan, string? Sleutel, string? Uri,
 
 public sealed record PasskeyRegel(string Id, string Naam, DateTimeOffset Aangemaakt);
 
+/// <summary>Een wijziging aan de inlogmethoden van een gebruiker, uit het wijzigingslog.</summary>
+public sealed record Inlogwijziging(DateTimeOffset Tijdstip, string Actie, string? Onderwerp);
+
 /// <summary>
 /// Tweestapsverificatie (beveiliging B1): een authenticator-app (TOTP) met herstelcodes, en passkeys. Elke handeling
-/// krijgt een eigen scope (een Blazor-circuit leeft lang) en komt in het wijzigingslog.
+/// krijgt een eigen scope (een Blazor-circuit leeft lang) en komt in het wijzigingslog. Elke wijziging vernieuwt het
+/// stempel van de gebruiker: zijn andere sessies (bijv. een gestolen cookie) zijn dan binnen een minuut uitgelogd
+/// (beveiliging §4.14). De pagina ververst daarna het eigen cookie.
 /// </summary>
 public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDienst audit)
 {
@@ -81,8 +87,29 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
         var g = await users.FindByIdAsync(gebruiker.ToString()) ?? throw new InvalidOperationException("Gebruiker bestaat niet.");
         var codes = (await users.GenerateNewTwoFactorRecoveryCodesAsync(g, AantalHerstelcodes))!.ToList();
+        await users.UpdateSecurityStampAsync(g);
         await audit.Log(new Uitvoerder(g.Id, g.Naam), AuditActies.HerstelcodesVernieuwd);
         return codes;
+    }
+
+    /// <summary>Wat er aan het wachtwoord en de tweede stap van een gebruiker is veranderd: wie het niet zelf deed, ziet het.</summary>
+    public static readonly IReadOnlySet<string> Inlogacties = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AuditActies.WachtwoordGewijzigd, AuditActies.TweestapAan, AuditActies.TweestapUit, AuditActies.HerstelcodesVernieuwd,
+        AuditActies.HerstelcodeGebruikt, AuditActies.PasskeyToegevoegd, AuditActies.PasskeyVerwijderd,
+    };
+
+    /// <summary>De laatste wijzigingen aan de inlogmethoden van <paramref name="gebruiker"/>, nieuwste eerst.</summary>
+    public async Task<IReadOnlyList<Inlogwijziging>> Wijzigingen(Guid gebruiker, int aantal = 5)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
+        string[] acties = [.. Inlogacties];
+        return await db.AuditRegels.AsNoTracking()
+            .Where(a => a.GebruikerId == gebruiker && acties.Contains(a.Actie))
+            .OrderByDescending(a => a.Id).Take(aantal)
+            .Select(a => new Inlogwijziging(a.Tijdstip, a.Actie, a.Onderwerp))
+            .ToListAsync();
     }
 
     public async Task<IReadOnlyList<PasskeyRegel>> Passkeys(Guid gebruiker)
@@ -108,6 +135,7 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
             return Uitkomst.Mislukt([.. resultaat.Errors.Select(e => e.Description)]);
         }
 
+        await users.UpdateSecurityStampAsync(g);
         await audit.Log(new Uitvoerder(g.Id, g.Naam), AuditActies.PasskeyToegevoegd, passkey.Name);
         return Uitkomst.Gelukt;
     }
@@ -138,6 +166,7 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
             return Uitkomst.Mislukt("Deze passkey bestaat niet (meer).");
         }
 
+        await users.UpdateSecurityStampAsync(g);
         await audit.Log(new Uitvoerder(g.Id, g.Naam), AuditActies.PasskeyVerwijderd);
         return Uitkomst.Gelukt;
     }
