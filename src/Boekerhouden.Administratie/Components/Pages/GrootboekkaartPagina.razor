@@ -355,10 +355,10 @@
     private async Task Open(Geopend g)
     {
         geopend = g;
-        var jaren = await Grootboek.Boekjaren(g.Wie, Id);
+        var (jaren, werkjaar) = await Grootboek.Jaren(g.Wie, Id);
         schema = await Grootboek.Schema(g.Wie, Id);
         rekeningen = [.. schema.Alle];
-        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Boekhouding.Grootboek.Periode.Jaar(Jaar is { } j && jaren.Contains(j) ? j : jaren[0]);
+        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Boekhouding.Grootboek.Periode.Jaar(Jaar is { } j && jaren.Contains(j) ? j : werkjaar);
         Rekening = Rekening == AlleWaarde || rekeningen.Any(r => r.Nummer == Rekening) ? Rekening : rekeningen.FirstOrDefault(r => r.Functie == Rekeningfunctie.Bank)?.Nummer ?? rekeningen.FirstOrDefault()?.Nummer;
         await Laad();
     }

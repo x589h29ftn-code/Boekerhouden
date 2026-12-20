@@ -15,6 +15,9 @@ public sealed record GeboektePost(long Volgnummer, Journaalpost Post, DateTimeOf
 /// <summary>Een eerdere versie van een aangepaste boeking.</summary>
 public sealed record Boekingsversie(int Versie, GeboektePost Boeking);
 
+/// <summary>Voor een jaarkeuze: de jaren (nieuwste eerst) en het jaar waarop de pagina opent.</summary>
+public sealed record Boekjaarkeuze(IReadOnlyList<int> Jaren, int Werkjaar);
+
 /// <summary>Een regel om te herboeken: de boeking (dagboek en boekstuk, de geldende versie) en de plek van de regel daarin.</summary>
 public sealed record Herboekregel(string Dagboek, string Boekstuk, int Regel);
 
@@ -534,11 +537,18 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
     }
 
     /// <summary>De jaren met boekingen, plus het jaar van vandaag; nieuwste eerst.</summary>
-    public async Task<IReadOnlyList<int>> Boekjaren(Uitvoerder wie, Guid administratie)
+    public async Task<IReadOnlyList<int>> Boekjaren(Uitvoerder wie, Guid administratie) => (await Jaren(wie, administratie)).Jaren;
+
+    /// <summary>
+    /// Voor een jaarkeuze: de jaren met boekingen plus het jaar van vandaag (nieuwste eerst), en het jaar waarop de pagina
+    /// opent (<see cref="Periode.Werkjaar"/>: het jaar met de laatste boekingen, niet een leeg nieuw jaar).
+    /// </summary>
+    public async Task<Boekjaarkeuze> Jaren(Uitvoerder wie, Guid administratie)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
-        var jaren = await db.Geldend.Select(b => b.Datum.Year).Distinct().ToListAsync();
-        return [.. jaren.Append(tijd.GetLocalNow().Year).Distinct().OrderDescending()];
+        var geboekt = await db.Geldend.Select(b => b.Datum.Year).Distinct().ToListAsync();
+        var ditJaar = tijd.GetLocalNow().Year;
+        return new([.. geboekt.Append(ditJaar).Distinct().OrderDescending()], Periode.Werkjaar(geboekt, ditJaar));
     }
 
     /// <summary>De boekingen, de nieuwste eerst; eventueel van één dagboek en binnen een periode (op boekingsdatum).</summary>

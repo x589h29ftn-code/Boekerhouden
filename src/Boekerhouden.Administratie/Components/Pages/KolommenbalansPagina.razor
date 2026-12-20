@@ -284,7 +284,7 @@
     private async Task Open(Geopend g)
     {
         geopend = g;
-        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar((await Grootboek.Boekjaren(g.Wie, Id))[0]);
+        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar((await Grootboek.Jaren(g.Wie, Id)).Werkjaar);
         (uitgebreid, perMaand, vergelijk) = (Indeling == "rgs", WeergaveKeuze == "maand", VergelijkKeuze == "jaar");
         weergave = await Kantoor.Weergave();
         heel = weergave.HeleEuros;

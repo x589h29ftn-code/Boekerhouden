@@ -329,8 +329,7 @@
     {
         geopend = g;
         mag = g.Kop.Mag(Recht.Boekhouden);
-        jaren = await Grootboek.Boekjaren(g.Wie, Id);
-        jaar = jaren.FirstOrDefault(DateTime.Today.Year);
+        (jaren, jaar) = await Grootboek.Jaren(g.Wie, Id);
         (tot, frequentie) = (VorigeMaand, Afschrijvingsfrequentie.Maand);
         if (WeergaveKeuze == "staat")
         {

@@ -174,8 +174,7 @@
         open.Clear();
         schema = await Grootboek.Schema(g.Wie, Id);
         dagboeken = Dagboekoverzicht.Volgorde(await Grootboek.Dagboeken(g.Wie, Id));
-        var boekjaren = await Grootboek.Boekjaren(g.Wie, Id);
-        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar(boekjaren[0]);
+        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar((await Grootboek.Jaren(g.Wie, Id)).Werkjaar);
         gekozen = dagboeken.FirstOrDefault(d => string.Equals(d.Code, DagboekCode, StringComparison.OrdinalIgnoreCase)) ?? dagboeken.FirstOrDefault();
         await Laad();
     }

@@ -196,8 +196,7 @@
     private async Task Open(Geopend g)
     {
         geopend = g;
-        var boekjaren = await Grootboek.Boekjaren(g.Wie, Id);
-        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar(boekjaren[0]);
+        (van, tot) = Weergave.Periode(VanTekst, TotTekst) ?? Periode.Jaar((await Grootboek.Jaren(g.Wie, Id)).Werkjaar);
         await Laad();
     }
 

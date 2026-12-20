@@ -276,8 +276,8 @@
     private async Task Open(Geopend g)
     {
         geopend = g;
-        jaren = await Grootboek.Boekjaren(g.Wie, Id);
-        jaar = Jaar is { } j && jaren.Contains(j) ? j : jaren[0];
+        (jaren, var werkjaar) = await Grootboek.Jaren(g.Wie, Id);
+        jaar = Jaar is { } j && jaren.Contains(j) ? j : werkjaar;
         await Laad(kiesHuidig: true);
     }
 

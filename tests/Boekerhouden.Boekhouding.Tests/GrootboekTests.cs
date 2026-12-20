@@ -402,6 +402,16 @@ public sealed class PeriodeTests
     public void Vorige_en_volgende_periode(string van, string tot, int stappen, string nieuwVan, string nieuwTot) =>
         Assert.Equal((DateOnly.Parse(nieuwVan, CultureInfo.InvariantCulture), DateOnly.Parse(nieuwTot, CultureInfo.InvariantCulture)),
             Periode.Schuif(DateOnly.Parse(van, CultureInfo.InvariantCulture), DateOnly.Parse(tot, CultureInfo.InvariantCulture), stappen));
+
+    [Theory]
+    [InlineData(new int[0], 2026)]
+    [InlineData(new[] { 2025 }, 2025)]
+    [InlineData(new[] { 2023, 2024, 2025 }, 2025)]
+    [InlineData(new[] { 2025, 2026 }, 2026)]
+    [InlineData(new[] { 2025, 2027 }, 2025)]
+    [InlineData(new[] { 2027 }, 2026)]
+    public void Een_jaarkeuze_opent_op_het_jaar_met_de_laatste_boekingen(int[] geboekt, int werkjaar) =>
+        Assert.Equal(werkjaar, Periode.Werkjaar(geboekt, 2026));
 }
 
 public sealed class JaarvergelijkingTests

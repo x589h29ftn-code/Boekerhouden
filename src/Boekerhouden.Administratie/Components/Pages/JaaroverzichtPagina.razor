@@ -38,8 +38,7 @@
     private async Task Open(Geopend g)
     {
         geopend = g;
-        jaren = await Grootboek.Boekjaren(g.Wie, Id);
-        jaar = jaren[0];
+        (jaren, jaar) = await Grootboek.Jaren(g.Wie, Id);
         await Laad();
     }
 

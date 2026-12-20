@@ -160,8 +160,7 @@
         geopend = g;
         mag = g.Kop.Mag(Recht.Boekhouden);
         vandaag = DateOnly.FromDateTime(DateTime.Today);
-        jaren = await Grootboek.Boekjaren(g.Wie, Id);
-        jaar = jaren.FirstOrDefault(vandaag.Year);
+        (jaren, jaar) = await Grootboek.Jaren(g.Wie, Id);
         await Laad();
     }
 
