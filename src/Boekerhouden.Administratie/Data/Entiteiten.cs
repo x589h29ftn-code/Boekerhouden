@@ -121,6 +121,12 @@ public sealed class Administratie
     /// <summary>Kostenplaatsen staan aan: beheren en op boekingsregels kiezen. Uitzetten laat wat er al geboekt is staan.</summary>
     public bool Kostenplaatsen { get; set; }
 
+    /// <summary>
+    /// De bank als compacte tabel (één regel per mutatie, met kolommen); standaard uit: per dag, met naam en
+    /// omschrijving onder elkaar, zoals een afschrift bij internetbankieren.
+    /// </summary>
+    public bool CompacteBank { get; set; }
+
     /// <summary>Hoe vaak de administratie btw-aangifte doet (maand, kwartaal of jaar).</summary>
     public Boekhouding.Btw.Aangiftefrequentie Btwfrequentie { get; set; } = Boekhouding.Btw.Aangiftefrequentie.Kwartaal;
 

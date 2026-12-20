@@ -393,6 +393,9 @@ namespace Boekerhouden.Administratie.Data.Migraties
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Kwartaal");
 
+                    b.Property<bool>("CompacteBank")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Documentmap")
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");

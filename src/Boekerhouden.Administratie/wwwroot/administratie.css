@@ -2399,6 +2399,8 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 .bankrekeningen .tabteller { margin-left: .35rem; color: var(--bh-zacht); font-size: .8125rem; }
 .bankrekeningen .nav-link { background: none; }
 .bankaansluiting .let-op a { color: inherit; }
+.bankaansluiting .scheiding { margin: 0 .4rem; }
+.bankaansluiting .rekeningnummer { min-width: 0; margin-right: 0; }
 
 /* Tabbladen onder de titel (AdministratieKader): pagina's die onder één regel in het menu staan, bijv. Inkoop: te
    verwerken en geboekt. Rustig: grijze tekst, de actieve donker met een lijn in de accentkleur; geen lijn over de hele
@@ -2615,4 +2617,264 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 
 .openposten-extern td.text-truncate {
     max-width: 20rem;
+}
+
+/* ---------- Bank als afschrift (standaard; uit met Instellingen › Verwerken › Compacte weergave) ----------
+   Zoals bij internetbankieren: de rekening als kaart met het saldo, één zoekveld, per dag een kopregel en elke mutatie
+   met een rondje met de initialen, naam en omschrijving onder elkaar, rechts het bedrag met + (bij, groen) of − (af). */
+:root {
+    --bh-bij: #1d7a4e;
+}
+
+[data-bs-theme="dark"] {
+    --bh-bij: #6cc79c;
+}
+
+.afschrift {
+    overflow: hidden;
+}
+
+.card.afschrift-rekening {
+    flex-direction: row;
+    align-items: center;
+    gap: .85rem;
+    padding: 1rem 1.1rem;
+}
+
+.afschrift-rekeningnaam {
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.afschrift-saldo {
+    font-size: 1.35rem;
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+
+.afschrift-balk {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .7rem 1.1rem;
+    border-bottom: 1px solid var(--bh-lijn);
+}
+
+    .afschrift-balk .kiesalles {
+        margin: 0 .35rem 0 0;
+        flex: none;
+    }
+
+.afschrift-zoek {
+    position: relative;
+    flex: 1 1 14rem;
+    min-width: 9rem;
+    margin: 0;
+}
+
+    .afschrift-zoek > .icoon {
+        position: absolute;
+        top: 50%;
+        left: .8rem;
+        transform: translateY(-50%);
+        color: var(--bh-zacht);
+        pointer-events: none;
+    }
+
+    .afschrift-zoek > input {
+        width: 100%;
+        height: 2.2rem;
+        padding: 0 .9rem 0 2.3rem;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: var(--bh-vlak);
+        color: var(--bh-tekst);
+        font-size: .9rem;
+        outline: none;
+        transition: border-color var(--bh-snel) ease, background-color var(--bh-snel) ease;
+    }
+
+        .afschrift-zoek > input:focus {
+            border-color: var(--bh-accent);
+            background: var(--bh-oppervlak);
+        }
+
+.afschrift-filter {
+    flex: 0 1 6rem;
+    width: 6rem;
+    min-width: 4.5rem;
+    height: 2.2rem;
+    border-radius: 999px;
+}
+
+select.afschrift-filter {
+    flex-basis: 8.5rem;
+    width: 8.5rem;
+}
+
+.afschriftlijst {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+    .afschriftlijst col.k-kies {
+        width: 2.75rem;
+    }
+
+    .afschriftlijst col.k-stip {
+        width: 3.5rem;
+    }
+
+    .afschriftlijst col.k-bedrag {
+        width: 10rem;
+    }
+
+    .afschriftlijst .afschriftdag > th {
+        padding: .5rem 1.1rem;
+        background: var(--bh-kop);
+        border-bottom: 1px solid var(--bh-lijn);
+        color: var(--bh-zacht);
+        font-size: .8rem;
+        font-weight: 600;
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .afschriftlijst .afschriftdag > th::first-letter {
+        text-transform: uppercase;
+    }
+
+.afschriftregel {
+    cursor: pointer;
+    transition: background-color var(--bh-snel) ease;
+}
+
+    .afschriftregel > td {
+        padding: .7rem .6rem;
+        border-bottom: 1px solid var(--bh-lijn);
+        vertical-align: middle;
+    }
+
+        .afschriftregel > td:first-child {
+            padding-left: 1.1rem;
+        }
+
+        .afschriftregel > td:last-child {
+            padding-right: 1.1rem;
+        }
+
+        .afschriftregel > td.kiesvak + td.afschrift-stip {
+            padding-left: 0;
+        }
+
+    .afschriftregel:hover {
+        background: var(--bh-aanwijs);
+    }
+
+    .afschriftregel:focus-visible {
+        outline: 2px solid var(--bh-accent);
+        outline-offset: -2px;
+    }
+
+    .afschriftregel.gekozen {
+        background: var(--bh-accent-zacht);
+        box-shadow: inset 3px 0 0 var(--bh-accent);
+    }
+
+    /* Het vinkje pas bij aanwijzen, of als er al iets gekozen is. */
+    .afschriftregel .kiesvak .form-check-input {
+        opacity: 0;
+        transition: opacity var(--bh-snel) ease;
+    }
+
+    .afschriftregel:hover .kiesvak .form-check-input, .met-keuze .afschriftregel .kiesvak .form-check-input,
+    .afschriftregel .kiesvak .form-check-input:focus-visible {
+        opacity: 1;
+    }
+
+.naamrondje {
+    --tint: 212;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 50%;
+    background: hsl(var(--tint) 45% 93%);
+    color: hsl(var(--tint) 45% 32%);
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+}
+
+    .naamrondje.zonder-naam {
+        background: var(--bh-vlak);
+        color: var(--bh-zacht);
+    }
+
+    .naamrondje.groot {
+        width: 3rem;
+        height: 3rem;
+        font-size: .95rem;
+    }
+
+    .naamrondje > .icoon {
+        width: 1.15rem;
+        height: 1.15rem;
+    }
+
+[data-bs-theme="dark"] .naamrondje:not(.zonder-naam) {
+    background: hsl(var(--tint) 25% 24%);
+    color: hsl(var(--tint) 55% 80%);
+}
+
+.afschrift-tekst {
+    min-width: 0;
+}
+
+.afschrift-naam {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.afschrift-oms {
+    color: var(--bh-zacht);
+    font-size: .82rem;
+}
+
+td.afschrift-bedrag {
+    text-align: right;
+    white-space: nowrap;
+}
+
+    td.afschrift-bedrag > .bedrag {
+        font-weight: 500;
+    }
+
+.afschrift-bedrag > .bij, .paneelbedrag.bij {
+    color: var(--bh-bij);
+}
+
+.paneelbedrag {
+    font-size: 1.35rem;
+    font-weight: 600;
+}
+
+/* Terugdraaien op de plek van hoe het geboekt is, pas bij aanwijzen. */
+.afschriftregel .regelactie {
+    display: none;
+    font-size: inherit;
+}
+
+.afschriftregel:is(:hover, :focus-within) .regelactie {
+    display: inline;
+}
+
+.afschriftregel:is(:hover, :focus-within) .verwerkingsnaam {
+    display: none;
 }

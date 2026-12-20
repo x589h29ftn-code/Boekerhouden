@@ -383,6 +383,9 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                         .HasColumnType("TEXT")
                         .HasDefaultValue("Kwartaal");
 
+                    b.Property<bool>("CompacteBank")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Documentmap")
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");

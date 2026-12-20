@@ -32,19 +32,23 @@
         }
         @foreach (var b in stand.Where(b => b == Gekozenstand))
         {
-            <span title="@b.Dagboek">@b.Naam @(b.Iban is { } iban ? Iban.Toon(iban) : null)</span>
-            <span class="scheiding">·</span>
-            @if (b.Tot is { } tot)
+            @* Als afschrift staan naam, IBAN en saldo op de rekeningkaart eronder; hier alleen wat er te doen is. *@
+            @if (!Afschrift)
             {
-                <span>afschrift t/m @Weergave.Datum(tot)</span>
+                <span title="@b.Dagboek">@b.Naam @(b.Iban is { } iban ? Iban.Toon(iban) : null)</span>
                 <span class="scheiding">·</span>
-                <span>saldo <strong>@Weergave.Bedrag(b.Saldo ?? 0m)</strong></span>
+                @if (b.Tot is { } tot)
+                {
+                    <span>afschrift t/m @Weergave.Datum(tot)</span>
+                    <span class="scheiding">·</span>
+                    <span>saldo <strong>@Weergave.Bedrag(b.Saldo ?? 0m)</strong></span>
+                }
+                else
+                {
+                    <span>nog geen afschrift</span>
+                }
+                <span class="scheiding">·</span>
             }
-            else
-            {
-                <span>nog geen afschrift</span>
-            }
-            <span class="scheiding">·</span>
             <span>@(b.TeVerwerken == 0 ? "alles verwerkt" : $"{b.TeVerwerken} te verwerken")</span>
         }
     </Kenmerken>
@@ -158,35 +162,34 @@
     {
         @* Eén korte status in gewone taal; de bedragen (grootboek, afschrift, verschil) in de tooltip. Zolang er mutaties
            te verwerken zijn, loopt het grootboek vanzelf achter: dat is geen verschil om uit te zoeken. *@
-        <div class="small text-secondary mb-2 bankaansluiting" title="@Toelichting(gs)">
-            @if (magRegels)
-            {
-                <button class="btn btn-sm btn-link text-secondary p-0 me-2 bank-wijzigen" title="Naam, IBAN en grootboekrekening van @gs.Naam aanpassen" aria-label="Bankrekening aanpassen" @onclick="() => BewerkBank(gs)"><Icoon Naam="settings" /></button>
-            }
-            <a class="rekeningnummer" href="/a/@Id/grootboek?rekening=@gs.Rekening" title="Naar de grootboekkaart">@gs.Rekening</a>
-            <span class="scheiding">·</span>
-            @if (gs.Tot is not { } tot)
-            {
-                <span>nog geen afschrift</span>
-            }
-            else if (gs.Verschil is not { } verschil || verschil == 0)
-            {
-                <span>sluit aan op het afschrift t/m @Weergave.Datum(tot)</span>
-            }
-            else if (gs.TeVerwerken > 0)
-            {
-                <span>te vergelijken met het afschrift als alles verwerkt is</span>
-            }
-            else
-            {
-                <a class="let-op" href="/a/@Id/aansluitingen">verschil met het afschrift @Weergave.Bedrag(verschil)</a>
-            }
-            @if (gs.Beginverschil is { } bv && bv != 0)
-            {
-                <span class="scheiding">·</span>
-                <a class="let-op" href="/a/@Id/beginbalans">beginbalans wijkt @Weergave.Bedrag(bv) af</a>
-            }
-        </div>
+        @if (Afschrift)
+        {
+            @* Als afschrift: de rekening als kaart, met het saldo groot rechts. *@
+            <div class="card afschrift-rekening mb-3">
+                <span class="naamrondje groot zonder-naam" aria-hidden="true"><Icoon Naam="bank" /></span>
+                <div class="me-auto min-w-0">
+                    <div class="afschrift-rekeningnaam text-truncate" title="@gs.Dagboek">@gs.Naam</div>
+                    <div class="afschrift-oms bankaansluiting" title="@Toelichting(gs)">
+                        @if (gs.Iban is { } rekeningiban)
+                        {
+                            <span class="text-nowrap">@Iban.Toon(rekeningiban)</span><span class="scheiding">·</span>
+                        }
+                        @Aansluiting(gs)
+                    </div>
+                </div>
+                @if (gs.Tot is { } saldodatum)
+                {
+                    <div class="text-end text-nowrap">
+                        <div class="afschrift-saldo bedrag">@Weergave.Bedrag(gs.Saldo ?? 0m)</div>
+                        <div class="afschrift-oms">saldo op @Weergave.Datum(saldodatum)</div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="small text-secondary mb-2 bankaansluiting" title="@Toelichting(gs)">@Aansluiting(gs)</div>
+        }
     }
 
     <div class="d-flex align-items-center mb-2 werklijsten">
@@ -305,7 +308,7 @@
     }
     else if (mutaties is not null)
     {
-        var zichtbaar = mutatiesortering.Pas(mutaties.Where(PastFilter)).ToList();
+        var zichtbaar = Zichtbaar();
         var teKiezen = zichtbaar.Where(m => m.Status == Banktransactiestatus.TeVerwerken).ToList();
         <div class="row g-3 bankwerk @(gekozen is null ? null : "met-paneel")">
             <div class="@(gekozen is null ? "col-12" : "col-lg-5 banklijst")" data-groeit="@(gekozen is null ? null : "640")">
@@ -313,114 +316,220 @@
                 {
                     <Foutmeldingen Fouten="fouten" />
                 }
-                <div class="card">
-                    @* Met Ook geboekt een kolom meer: een nieuwe tabel (eigen kolombreedtes), anders klopt de verdeling van kolommen.js niet. *@
-                    <table @key="ookGeboekt" class="table table-sm table-hover align-middle mb-0 bankmutaties @(geselecteerd.Count > 0 ? "met-keuze" : null)" data-sleepbaar="@(ookGeboekt ? "bankmutaties-geboekt" : "bankmutaties")">
-                        <thead>
-                            <tr>
-                                @if (mag)
-                                {
-                                    <th class="kiesvak" data-breedte="24">
-                                        <input class="form-check-input" type="checkbox" aria-label="Alle zichtbare mutaties kiezen" title="Alle zichtbare mutaties"
-                                               checked="@(teKiezen.Count > 0 && teKiezen.All(m => geselecteerd.Contains(m.Id)))" @onchange="e => KiesAlles(teKiezen, e.Value is true)" />
-                                    </th>
-                                }
-                                <SorteerKop Sortering="mutatiesortering" Naam="Datum" Breedte="112" Gewijzigd="StateHasChanged" />
-                                @if (AlleBanken)
-                                {
-                                    <SorteerKop Sortering="mutatiesortering" Naam="Rekening" Breedte="140" Gewijzigd="StateHasChanged" />
-                                }
-                                <SorteerKop Sortering="mutatiesortering" Naam="Tegenpartij" Tekst="Tegenpartij en omschrijving" Klasse="rekt" Gewijzigd="StateHasChanged" />
-                                @if (ookGeboekt)
-                                {
-                                    <SorteerKop Sortering="mutatiesortering" Naam="Verwerking" Breedte="120" Gewijzigd="StateHasChanged" />
-                                }
-                                <SorteerKop Sortering="mutatiesortering" Naam="Bedrag" Klasse="text-end" Breedte="128" Gewijzigd="StateHasChanged" />
-                            </tr>
-                            <tr class="filterrij">
-                                @if (mag)
-                                {
-                                    <th></th>
-                                }
-                                <th><input class="form-control form-control-sm" placeholder="Filter" aria-label="Filter op datum" @bind="filterDatum" @bind:event="oninput" /></th>
-                                @if (AlleBanken)
-                                {
-                                    <th></th>
-                                }
-                                <th><input class="form-control form-control-sm" placeholder="Filter op naam of omschrijving" aria-label="Filter op naam of omschrijving" @bind="filterTekst" @bind:event="oninput" /></th>
-                                @if (ookGeboekt)
-                                {
-                                    <th>
-                                        <select class="form-select form-select-sm" aria-label="Filter op verwerking" @bind="filterVerwerking">
-                                            <option value="">Alles</option>
-                                            <option value="open">te verwerken</option>
-                                            @foreach (var w in new[] { Verwerkingswijze.Handmatig, Verwerkingswijze.Autocodering, Verwerkingswijze.Afgeletterd })
-                                            {
-                                                <option value="@w">@Automatisering.Naam(w)</option>
-                                            }
-                                        </select>
-                                    </th>
-                                }
-                                <th><input class="form-control form-control-sm text-end" placeholder="Filter" aria-label="Filter op bedrag" title="Een bedrag, een deel ervan (199) of van-tot (10-50); zonder minteken zowel af als bij" @bind="filterBedrag" @bind:event="oninput" /></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var m in zichtbaar)
+                @if (Afschrift)
+                {
+                    @* Als afschrift, zoals bij internetbankieren: een kop per dag, een rondje met de initialen, naam en
+                       omschrijving onder elkaar en het bedrag met + of −. Eén zoekveld in plaats van een filter per kolom;
+                       de volgorde is die van de lijst (nieuwste eerst), zonder kolommen om op te sorteren. *@
+                    <div class="card afschrift">
+                        <div class="afschrift-balk">
+                            @if (mag)
                             {
-                                var open = gekozen?.Mutatie.Id == m.Id;
-                                <tr class="@(m.Status == Banktransactiestatus.TeVerwerken ? "kiesbaar" : "geboekt") @(open ? "table-active" : null) @(verwerkt == m.Id ? "verwerkt" : null)" @onclick="() => Kies(m)"
-                                    tabindex="0" data-toetsrij @key="m.Id">
+                                <input class="form-check-input kiesalles" type="checkbox" aria-label="Alle zichtbare mutaties kiezen" title="Alle zichtbare mutaties"
+                                       checked="@(teKiezen.Count > 0 && teKiezen.All(m => geselecteerd.Contains(m.Id)))" @onchange="e => KiesAlles(teKiezen, e.Value is true)" />
+                            }
+                            <label class="afschrift-zoek">
+                                <Icoon Naam="magnifying-glass" />
+                                <input type="search" placeholder="Zoeken" aria-label="Filter op naam of omschrijving" @bind="filterTekst" @bind:event="oninput" />
+                            </label>
+                            <input class="form-control form-control-sm afschrift-filter" placeholder="Datum" aria-label="Filter op datum" @bind="filterDatum" @bind:event="oninput" />
+                            <input class="form-control form-control-sm afschrift-filter text-end" placeholder="Bedrag" aria-label="Filter op bedrag" title="Een bedrag, een deel ervan (199) of van-tot (10-50); zonder minteken zowel af als bij" @bind="filterBedrag" @bind:event="oninput" />
+                            @if (ookGeboekt)
+                            {
+                                <select class="form-select form-select-sm afschrift-filter" aria-label="Filter op verwerking" @bind="filterVerwerking">
+                                    <option value="">Alles</option>
+                                    <option value="open">te verwerken</option>
+                                    @foreach (var w in new[] { Verwerkingswijze.Handmatig, Verwerkingswijze.Autocodering, Verwerkingswijze.Afgeletterd })
+                                    {
+                                        <option value="@w">@Automatisering.Naam(w)</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                        <table @key="ookGeboekt" class="afschriftlijst @(geselecteerd.Count > 0 ? "met-keuze" : null)">
+                            <colgroup>
+                                @if (mag)
+                                {
+                                    <col class="k-kies" />
+                                }
+                                <col class="k-stip" />
+                                <col />
+                                <col class="k-bedrag" />
+                            </colgroup>
+                            <tbody>
+                                @{ DateOnly? vorigeDag = null; }
+                                @foreach (var m in zichtbaar)
+                                {
+                                    @if (m.Datum != vorigeDag)
+                                    {
+                                        vorigeDag = m.Datum;
+                                        <tr class="afschriftdag" @key="m.Datum">
+                                            <th colspan="@(mag ? 4 : 3)" scope="colgroup">@Afschriftweergave.Dagnaam(m.Datum, Vandaag)</th>
+                                        </tr>
+                                    }
+                                    var open = gekozen?.Mutatie.Id == m.Id;
+                                    <tr class="afschriftregel @(m.Status == Banktransactiestatus.TeVerwerken ? "kiesbaar" : "geboekt") @(open ? "gekozen" : null) @(verwerkt == m.Id ? "verwerkt" : null)" @onclick="() => Kies(m)"
+                                        tabindex="0" data-toetsrij @key="m.Id">
+                                        @if (mag)
+                                        {
+                                            <td class="kiesvak" @onclick:stopPropagation>
+                                                @if (m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <input class="form-check-input" type="checkbox" aria-label="Kiezen" checked="@geselecteerd.Contains(m.Id)" @onchange="e => KiesMutatie(m.Id, e.Value is true)" />
+                                                }
+                                            </td>
+                                        }
+                                        <td class="afschrift-stip">@Rondje(m.TegenNaam)</td>
+                                        <td class="afschrift-tekst" title="@string.Join(Environment.NewLine, new[] { m.TegenNaam, m.TegenIban is { } iban ? Iban.Toon(iban) : null, m.Omschrijving, m.Melding }.Where(t => !string.IsNullOrWhiteSpace(t)))"
+                                            @ondblclick="() => KiesPosten(m)" @ondblclick:stopPropagation>
+                                            <div class="afschrift-naam">
+                                                <span class="text-truncate">@Weergave.Tegenpartij(m.TegenNaam, m.Omschrijving)</span>
+                                                @if (m.MogelijkDubbel && m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <Statusstip Soort="Stipsoort.LetOp">dubbel?</Statusstip>
+                                                }
+                                                @if (metConcept.Contains(m.Id) && m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <span class="status concept-markering">bewaard</span>
+                                                }
+                                            </div>
+                                            <div class="afschrift-oms text-truncate">@(m.TegenNaam is { Length: > 0 } ? m.Omschrijving : m.TegenIban is { } tegen ? Iban.Toon(tegen) : null)</div>
+                                        </td>
+                                        <td class="afschrift-bedrag">
+                                            <div class="bedrag @(m.Bedrag > 0 ? "bij" : null)">@Afschriftweergave.Bedrag(m.Bedrag)</div>
+                                            @if (ookGeboekt && m.Status == Banktransactiestatus.Geboekt)
+                                            {
+                                                <div class="afschrift-oms" title="@Automatisering.Uitleg(m.Verwerking)">
+                                                    <span class="verwerkingsnaam">@Automatisering.Naam(m.Verwerking)</span>
+                                                    @if (mag)
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-link p-0 regelactie" disabled="@bezig" title="Tegenboeking maken; de mutatie komt terug in Te verwerken"
+                                                                @onclick="() => Terugdraaien(m)" @onclick:stopPropagation>Terugdraaien</button>
+                                                    }
+                                                </div>
+                                            }
+                                            else if (AlleBanken)
+                                            {
+                                                <div class="afschrift-oms text-truncate" title="@m.Dagboek">@stand.FirstOrDefault(b => b.Dagboek == m.Dagboek)?.Naam</div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="card">
+                        @* Met Ook geboekt een kolom meer: een nieuwe tabel (eigen kolombreedtes), anders klopt de verdeling van kolommen.js niet. *@
+                        <table @key="ookGeboekt" class="table table-sm table-hover align-middle mb-0 bankmutaties @(geselecteerd.Count > 0 ? "met-keuze" : null)" data-sleepbaar="@(ookGeboekt ? "bankmutaties-geboekt" : "bankmutaties")">
+                            <thead>
+                                <tr>
                                     @if (mag)
                                     {
-                                        <td class="kiesvak" @onclick:stopPropagation>
-                                            @if (m.Status == Banktransactiestatus.TeVerwerken)
-                                            {
-                                                <input class="form-check-input" type="checkbox" aria-label="Kiezen" checked="@geselecteerd.Contains(m.Id)" @onchange="e => KiesMutatie(m.Id, e.Value is true)" />
-                                            }
-                                        </td>
+                                        <th class="kiesvak" data-breedte="24">
+                                            <input class="form-check-input" type="checkbox" aria-label="Alle zichtbare mutaties kiezen" title="Alle zichtbare mutaties"
+                                                   checked="@(teKiezen.Count > 0 && teKiezen.All(m => geselecteerd.Contains(m.Id)))" @onchange="e => KiesAlles(teKiezen, e.Value is true)" />
+                                        </th>
                                     }
-                                    <td class="text-nowrap datum">@Weergave.Datum(m.Datum)</td>
+                                    <SorteerKop Sortering="mutatiesortering" Naam="Datum" Breedte="112" Gewijzigd="StateHasChanged" />
                                     @if (AlleBanken)
                                     {
-                                        <td class="text-truncate text-secondary small" title="@m.Dagboek">@stand.FirstOrDefault(b => b.Dagboek == m.Dagboek)?.Naam</td>
+                                        <SorteerKop Sortering="mutatiesortering" Naam="Rekening" Breedte="140" Gewijzigd="StateHasChanged" />
                                     }
-                                    <td class="omschrijving" title="@string.Join(Environment.NewLine, new[] { m.TegenNaam, m.TegenIban is { } iban ? Iban.Toon(iban) : null, m.Omschrijving, m.Melding }.Where(t => !string.IsNullOrWhiteSpace(t)))"
-                                        @ondblclick="() => KiesPosten(m)" @ondblclick:stopPropagation>
-                                        <span class="regeltekst">
-                                            <span class="regeltekst-tekst">@if (m.TegenNaam is { Length: > 0 })
-                                                {
-                                                    <span>@m.TegenNaam</span>
-                                                }<span class="small text-secondary ms-1">@m.Omschrijving</span></span>
-                                            @if (m.MogelijkDubbel && m.Status == Banktransactiestatus.TeVerwerken)
-                                            {
-                                                <Statusstip Soort="Stipsoort.LetOp">dubbel?</Statusstip>
-                                            }
-                                            @if (metConcept.Contains(m.Id) && m.Status == Banktransactiestatus.TeVerwerken)
-                                            {
-                                                <span class="status ms-1 concept-markering">bewaard</span>
-                                            }
-                                        </span>
-                                    </td>
+                                    <SorteerKop Sortering="mutatiesortering" Naam="Tegenpartij" Tekst="Tegenpartij en omschrijving" Klasse="rekt" Gewijzigd="StateHasChanged" />
                                     @if (ookGeboekt)
                                     {
-                                        <td class="small text-secondary text-nowrap" title="@(m.Status == Banktransactiestatus.Geboekt ? Automatisering.Uitleg(m.Verwerking) : null)">
-                                            @if (m.Status == Banktransactiestatus.Geboekt)
-                                            {
-                                                @Automatisering.Naam(m.Verwerking)
-                                                @if (mag)
-                                                {
-                                                    <button type="button" class="btn btn-sm btn-link p-0 ms-2 regelactie" disabled="@bezig" title="Tegenboeking maken; de mutatie komt terug in Te verwerken"
-                                                            @onclick="() => Terugdraaien(m)" @onclick:stopPropagation>Terugdraaien</button>
-                                                }
-                                            }
-                                        </td>
+                                        <SorteerKop Sortering="mutatiesortering" Naam="Verwerking" Breedte="120" Gewijzigd="StateHasChanged" />
                                     }
-                                    <td class="bedrag text-end text-nowrap"><Euro Waarde="m.Bedrag" /></td>
+                                    <SorteerKop Sortering="mutatiesortering" Naam="Bedrag" Klasse="text-end" Breedte="128" Gewijzigd="StateHasChanged" />
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                                <tr class="filterrij">
+                                    @if (mag)
+                                    {
+                                        <th></th>
+                                    }
+                                    <th><input class="form-control form-control-sm" placeholder="Filter" aria-label="Filter op datum" @bind="filterDatum" @bind:event="oninput" /></th>
+                                    @if (AlleBanken)
+                                    {
+                                        <th></th>
+                                    }
+                                    <th><input class="form-control form-control-sm" placeholder="Filter op naam of omschrijving" aria-label="Filter op naam of omschrijving" @bind="filterTekst" @bind:event="oninput" /></th>
+                                    @if (ookGeboekt)
+                                    {
+                                        <th>
+                                            <select class="form-select form-select-sm" aria-label="Filter op verwerking" @bind="filterVerwerking">
+                                                <option value="">Alles</option>
+                                                <option value="open">te verwerken</option>
+                                                @foreach (var w in new[] { Verwerkingswijze.Handmatig, Verwerkingswijze.Autocodering, Verwerkingswijze.Afgeletterd })
+                                                {
+                                                    <option value="@w">@Automatisering.Naam(w)</option>
+                                                }
+                                            </select>
+                                        </th>
+                                    }
+                                    <th><input class="form-control form-control-sm text-end" placeholder="Filter" aria-label="Filter op bedrag" title="Een bedrag, een deel ervan (199) of van-tot (10-50); zonder minteken zowel af als bij" @bind="filterBedrag" @bind:event="oninput" /></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var m in zichtbaar)
+                                {
+                                    var open = gekozen?.Mutatie.Id == m.Id;
+                                    <tr class="@(m.Status == Banktransactiestatus.TeVerwerken ? "kiesbaar" : "geboekt") @(open ? "table-active" : null) @(verwerkt == m.Id ? "verwerkt" : null)" @onclick="() => Kies(m)"
+                                        tabindex="0" data-toetsrij @key="m.Id">
+                                        @if (mag)
+                                        {
+                                            <td class="kiesvak" @onclick:stopPropagation>
+                                                @if (m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <input class="form-check-input" type="checkbox" aria-label="Kiezen" checked="@geselecteerd.Contains(m.Id)" @onchange="e => KiesMutatie(m.Id, e.Value is true)" />
+                                                }
+                                            </td>
+                                        }
+                                        <td class="text-nowrap datum">@Weergave.Datum(m.Datum)</td>
+                                        @if (AlleBanken)
+                                        {
+                                            <td class="text-truncate text-secondary small" title="@m.Dagboek">@stand.FirstOrDefault(b => b.Dagboek == m.Dagboek)?.Naam</td>
+                                        }
+                                        <td class="omschrijving" title="@string.Join(Environment.NewLine, new[] { m.TegenNaam, m.TegenIban is { } iban ? Iban.Toon(iban) : null, m.Omschrijving, m.Melding }.Where(t => !string.IsNullOrWhiteSpace(t)))"
+                                            @ondblclick="() => KiesPosten(m)" @ondblclick:stopPropagation>
+                                            <span class="regeltekst">
+                                                <span class="regeltekst-tekst">@if (m.TegenNaam is { Length: > 0 })
+                                                    {
+                                                        <span>@m.TegenNaam</span>
+                                                    }<span class="small text-secondary ms-1">@m.Omschrijving</span></span>
+                                                @if (m.MogelijkDubbel && m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <Statusstip Soort="Stipsoort.LetOp">dubbel?</Statusstip>
+                                                }
+                                                @if (metConcept.Contains(m.Id) && m.Status == Banktransactiestatus.TeVerwerken)
+                                                {
+                                                    <span class="status ms-1 concept-markering">bewaard</span>
+                                                }
+                                            </span>
+                                        </td>
+                                        @if (ookGeboekt)
+                                        {
+                                            <td class="small text-secondary text-nowrap" title="@(m.Status == Banktransactiestatus.Geboekt ? Automatisering.Uitleg(m.Verwerking) : null)">
+                                                @if (m.Status == Banktransactiestatus.Geboekt)
+                                                {
+                                                    @Automatisering.Naam(m.Verwerking)
+                                                    @if (mag)
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-link p-0 ms-2 regelactie" disabled="@bezig" title="Tegenboeking maken; de mutatie komt terug in Te verwerken"
+                                                                @onclick="() => Terugdraaien(m)" @onclick:stopPropagation>Terugdraaien</button>
+                                                    }
+                                                }
+                                            </td>
+                                        }
+                                        <td class="bedrag text-end text-nowrap"><Euro Waarde="m.Bedrag" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
                 @if (mag && Zichtbaargekozen.Count > 0)
                 {
                     var selectie = mutaties.Where(m => Zichtbaargekozen.Contains(m.Id)).ToList();
@@ -446,9 +555,21 @@
                 {
                     <div class="card card-body verwerkpaneel" @key="g.Mutatie.Id">
                         <div class="d-flex align-items-start gap-3 mb-3">
+                            @if (Afschrift)
+                            {
+                                @Rondje(g.Mutatie.TegenNaam, groot: true)
+                            }
                             <div class="me-auto min-w-0">
                                 <div class="paneelnaam text-truncate">@Weergave.Tegenpartij(g.Mutatie.TegenNaam, g.Mutatie.Omschrijving)</div>
-                                <div class="bedrag fs-5"><Euro Waarde="g.Mutatie.Bedrag" /></div>
+                                @if (Afschrift)
+                                {
+                                    <div class="paneelbedrag bedrag @(g.Mutatie.Bedrag > 0 ? "bij" : null)">@Afschriftweergave.Bedrag(g.Mutatie.Bedrag)</div>
+                                    <div class="small text-secondary paneeldag">@Afschriftweergave.Dagnaam(g.Mutatie.Datum, Vandaag)</div>
+                                }
+                                else
+                                {
+                                    <div class="bedrag fs-5"><Euro Waarde="g.Mutatie.Bedrag" /></div>
+                                }
                             </div>
                             @if (g.Saldo is { } saldo)
                             {
@@ -999,6 +1120,16 @@
         }
     }
 
+    /// <summary>
+    /// De mutaties die je ziet, in de volgorde van de lijst: compact zoals gesorteerd, als afschrift altijd nieuwste
+    /// eerst, zodat elke dag één kop heeft (de kop heeft de datum als <c>@key</c>).
+    /// </summary>
+    private List<BankmutatieRegel> Zichtbaar()
+    {
+        var gefilterd = (mutaties ?? []).Where(PastFilter);
+        return [.. Afschrift ? gefilterd.OrderByDescending(m => m.Datum) : mutatiesortering.Pas(gefilterd)];
+    }
+
     private readonly Sortering<BankmutatieRegel> mutatiesortering = new(
         new("Datum", m => m.Datum, EerstOplopend: false),
         new("Rekening", m => m.Dagboek),
@@ -1171,6 +1302,45 @@
     public string? Bankkeuze { get; set; }
 
     /// <summary>De stand van de gekozen bank, of van de enige bank.</summary>
+    /// <summary>
+    /// De aansluiting van het grootboek op het afschrift in één regel (in de compacte weergave onder de kop, als
+    /// afschrift op de rekeningkaart): rekening, en of het grootboek aansluit. De witruimte naast een @if valt weg,
+    /// dus de puntjes krijgen hun ruimte uit de opmaak (<c>.bankaansluiting .scheiding</c>), niet uit spaties.
+    /// </summary>
+    private RenderFragment Aansluiting(Bankstand gs) => @<text>
+        @if (magRegels)
+        {
+            <button class="btn btn-sm btn-link text-secondary p-0 me-2 bank-wijzigen" title="Naam, IBAN en grootboekrekening van @gs.Naam aanpassen" aria-label="Bankrekening aanpassen" @onclick="() => BewerkBank(gs)"><Icoon Naam="settings" /></button>
+        }
+        <a class="rekeningnummer" href="/a/@Id/grootboek?rekening=@gs.Rekening" title="Naar de grootboekkaart">@gs.Rekening</a><span class="scheiding">·</span>
+        @if (gs.Tot is not { } tot)
+        {
+            <span>nog geen afschrift</span>
+        }
+        else if (gs.Verschil is not { } verschil || verschil == 0)
+        {
+            <span>sluit aan op het afschrift t/m @Weergave.Datum(tot)</span>
+        }
+        else if (gs.TeVerwerken > 0)
+        {
+            <span>te vergelijken met het afschrift als alles verwerkt is</span>
+        }
+        else
+        {
+            <a class="let-op" href="/a/@Id/aansluitingen">verschil met het afschrift @Weergave.Bedrag(verschil)</a>
+        }
+        @if (gs.Beginverschil is { } bv && bv != 0)
+        {
+            <span class="scheiding">·</span>
+            <a class="let-op" href="/a/@Id/beginbalans">beginbalans wijkt @Weergave.Bedrag(bv) af</a>
+        }
+    </text>;
+
+    /// <summary>Het rondje voor een tegenpartij: de initialen in een eigen tint, of een bankicoon zonder naam.</summary>
+    private static RenderFragment Rondje(string? naam, bool groot = false) => Afschriftweergave.Initialen(naam) is { } initialen
+        ? @<span class="naamrondje @(groot ? "groot" : null)" style="--tint:@Afschriftweergave.Tint(naam!)" aria-hidden="true">@initialen</span>
+        : @<span class="naamrondje zonder-naam @(groot ? "groot" : null)" aria-hidden="true"><Icoon Naam="bank" /></span>;
+
     private Bankstand? Gekozenstand => stand.Count == 1 ? stand[0] : stand.FirstOrDefault(b => b.Dagboek == Bankkeuze);
 
     /// <summary>De gekozen bank als die bestaat (een oude of met de hand getypte <c>?bank=</c> toont gewoon alle rekeningen).</summary>
@@ -1180,6 +1350,9 @@
     private IReadOnlyList<string>? bankfouten;
 
     /// <summary>De lijst van alle rekeningen samen (meer dan één bank, geen gekozen): met een kolom voor de rekening.</summary>
+    /// <summary>De bank als afschrift (per dag, met rondjes); uit met de instelling Compacte weergave.</summary>
+    private bool Afschrift => geopend is { Kop.CompacteBank: false };
+
     private bool AlleBanken => stand.Count > 1 && Gekozenstand is null;
 
     private static string? Leeg(string? tekst) => string.IsNullOrWhiteSpace(tekst) ? null : tekst.Trim();
@@ -1762,7 +1935,7 @@
         if (uitkomst.IsGelukt)
         {
             // De volgende mutatie binnen het filter: wie op "Albert" filtert, krijgt de volgende van Albert.
-            var lijst = mutatiesortering.Pas((mutaties ?? []).Where(PastFilter)).ToList();
+            var lijst = Zichtbaar();
             var plek = lijst.FindIndex(m => m.Id == mutatie);
             verwerkt = mutatie;
             StateHasChanged();
@@ -1776,7 +1949,7 @@
 
             gekozen = null;
             await Laad();
-            var zichtbaar = mutatiesortering.Pas((mutaties ?? []).Where(PastFilter)).ToList();
+            var zichtbaar = Zichtbaar();
             var daarna = zichtbaar.Skip(Math.Max(plek, 0)).Concat(zichtbaar)
                 .FirstOrDefault(m => m.Status == Banktransactiestatus.TeVerwerken);
             if (plek >= 0 && daarna is not null && klik == klikken)

@@ -63,7 +63,7 @@ function auditfile() {
   await page.click('button:has-text("Toevoegen")'); await page.waitForTimeout(1500);
   await page.setInputFiles('#afschriften', `${fictief}/ing-2026-03.mt940`); await page.waitForTimeout(3500);
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1800);
-  await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1500);
+  await page.locator('table.bankmutaties tbody tr, table.afschriftlijst tr.afschriftregel').first().click(); await page.waitForTimeout(1500);
   const meet = async (naam, actie, klaar, grens = 1500) => {
     const t0 = Date.now(); await actie(); await klaar(); const ms = Date.now() - t0;
     console.log(`${naam}: ${ms} ms`); if (ms > grens) fouten.push(`${naam} duurt ${ms} ms (grens ${grens})`);

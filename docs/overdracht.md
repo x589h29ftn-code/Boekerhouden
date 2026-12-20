@@ -413,6 +413,18 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     *Afschrift inlezen* met *PDF omzetten* in het menu ernaast (zoals *Facturen inlezen*), *Nieuwe relatie*,
     *Nieuwe rekening* en *Nieuwe regel* rechtsboven (`Uitklapformulier ZonderKnop`, met dezelfde knop in de lege
     staat), en de tabbladen bij Bank grijs zoals bij Inkoop (`paginatabs`); controleer met `node scripts/ui/kopknoppen.js`.
+40. **Bank als afschrift** (20 december, op verzoek na een proef): de bank staat standaard zoals het afschrift bij
+    internetbankieren: bovenaan de rekening als kaart met naam, IBAN, de aansluiting en het saldo groot rechts (de kop
+    toont dan alleen wat er te verwerken is), één zoekveld met kleine filters voor datum, bedrag en verwerking, per dag
+    een kop ("Vandaag", "Gisteren", "vrijdag 30 oktober"), per mutatie een rondje met de initialen in een vaste tint
+    per naam, naam met de omschrijving eronder en het bedrag met + (bij, groen) of − (af); het paneel begint met
+    hetzelfde rondje en bedrag. De oude tabel blijft als **Compacte weergave van de bank** (Instellingen › Verwerken ›
+    Weergave, per administratie, `Administratie.CompacteBank`, migratie `CompacteBank`, in de kop als
+    `AdministratieKop.CompacteBank`, gelogd). Bewust afwijkend van de rustige regels (twee regels per mutatie, groene
+    bedragen, gekleurde rondjes): de gebruiker koos ervoor; compact past er twee keer zoveel op een scherm. Hulp bij
+    de rondjes en datums in `Components/Gedeeld/Afschriftweergave`; controleer met `node scripts/ui/bankweergave.js`
+    (beide weergaven, zoeken, toetsenbord, paneel, donker, de schakelaar). Meteen hersteld: de puntjes in de
+    aansluitingsregel (de spatie naast een `@if` viel weg).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

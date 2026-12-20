@@ -137,29 +137,31 @@ function totp(sleutel) {
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
   await page.setInputFiles('#afschriften', path.join(fictief, 'ing-2026-03.mt940')); await page.waitForTimeout(3000);
 
+  // De mutaties bij de bank: als afschrift (standaard) of als compacte tabel (Instellingen › Verwerken › Weergave).
+  const MUTATIES = 'table.bankmutaties tbody tr, table.afschriftlijst tr.afschriftregel';
   const schermen = [['bank', 'bank'], ['grootboek', 'grootboek?rekening=1600&van=2026-01-01&tot=2026-12-31'], ['kolommenbalans', 'kolommenbalans'],
     ['inkoop', 'inkoop'], ['journaal', 'journaal'], ['dagboeken-inkoop', 'dagboeken?dagboek=INK&van=2026-01-01&tot=2026-12-31'], ['dagboeken-bank', 'dagboeken?dagboek=BNK&van=2026-01-01&tot=2026-12-31'], ['aansluitingen', 'aansluitingen'], ['verkoop', 'verkoop'], ['verkoopboek', 'verkoopboek'],
     ['debiteuren', 'debiteuren']];
   for (const [naam, pad] of schermen) {
     await page.goto(`${basis}/a/${id}/${pad}`); await page.waitForTimeout(1800);
-    if (naam === 'bank' && await page.locator('table.bankmutaties tbody tr').count() > 0) {
-      await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1200);
+    if (naam === 'bank' && await page.locator(MUTATIES).count() > 0) {
+      await page.locator(MUTATIES).first().click(); await page.waitForTimeout(1200);
     }
     await page.screenshot({ path: `${uit}/${pre}-${naam}.png` });
   }
 
   // Bank met het toetsenbord: naar de tweede regel, spatie zet het vinkje, Enter opent het paneel.
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
-  await page.locator('table.bankmutaties tbody tr').first().focus();
+  await page.locator(MUTATIES).first().focus();
   await page.keyboard.press('ArrowDown'); await page.keyboard.press(' '); await page.waitForTimeout(300);
-  if (!(await page.locator('table.bankmutaties tbody tr').nth(1).locator('input[type=checkbox]').isChecked())) log.push('spatie zet geen vinkje');
+  if (!(await page.locator(MUTATIES).nth(1).locator('input[type=checkbox]').isChecked())) log.push('spatie zet geen vinkje');
   await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
   if (await page.locator('.verwerkpaneel').count() === 0) log.push('Enter opent het paneel niet');
 
   // Bank: filter op bedrag en twee mutaties kiezen om ze tegelijk te boeken.
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
   await page.fill('input[aria-label="Filter op bedrag"]', '-'); await page.waitForTimeout(400);
-  const vakjes = page.locator('table.bankmutaties tbody input[type=checkbox]');
+  const vakjes = page.locator(MUTATIES).locator('input[type=checkbox]');
   for (let i = 0; i < Math.min(2, await vakjes.count()); i++) await vakjes.nth(i).check();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${uit}/${pre}-bank-selectie.png` });
@@ -174,20 +176,25 @@ function totp(sleutel) {
   await page.setInputFiles('#afschriften', overlap); await page.waitForTimeout(3000);
   if (await page.locator('text=mogelijk dubbel').count() === 0) log.push('geen melding mogelijk dubbel');
   await page.screenshot({ path: `${uit}/${pre}-bank-overlap.png` });
-  await page.locator('table.bankmutaties tbody tr', { hasText: 'dubbel?' }).first().click(); await page.waitForTimeout(1200);
+  await page.locator(MUTATIES, { hasText: 'dubbel?' }).first().click(); await page.waitForTimeout(1200);
   await page.screenshot({ path: `${uit}/${pre}-bank-dubbel-paneel.png` });
   await page.click('button.dubbelbericht'); await page.waitForTimeout(400);
   await page.click('.actiebalk button:has-text("Verwijderen")'); await page.click('.actiebalk button:has-text("Ja, verwijderen")'); await page.waitForTimeout(1500);
-  if (await page.locator('table.bankmutaties tbody tr', { hasText: 'dubbel?' }).count() > 0) log.push('mogelijk dubbele mutaties niet verwijderd');
+  if (await page.locator(MUTATIES, { hasText: 'dubbel?' }).count() > 0) log.push('mogelijk dubbele mutaties niet verwijderd');
   await page.screenshot({ path: `${uit}/${pre}-bank-dubbel-verwijderd.png` });
 
   // Bank: kolommen breed gesleept (bewaard in deze browser) en een mutatie open: de lijst wordt breder, het paneel
-  // smaller, ze overlappen niet.
+  // smaller, ze overlappen niet. Kolommen heeft alleen de compacte tabel, dus daarvoor even compact.
+  const compact = async aan => {
+    await page.goto(`${basis}/a/${id}/instellingen/verwerken`); await page.waitForSelector('#compactebank'); await page.waitForTimeout(800);
+    if (await page.isChecked('#compactebank') !== aan) { await page.click('#compactebank'); await page.click('button.btn-primary:has-text("Opslaan")'); await page.waitForTimeout(1000); }
+  };
+  await compact(true);
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
   const kolommen = await page.locator('table.bankmutaties thead th').count();
   await page.evaluate(n => localStorage.setItem('kolommen:bankmutaties', JSON.stringify(Array(n).fill(170))), kolommen);
   await page.reload(); await page.waitForTimeout(1500);
-  await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1200);
+  await page.locator(MUTATIES).first().click(); await page.waitForTimeout(1200);
   const lijst = await page.locator('.banklijst').boundingBox(); const paneelvak = await page.locator('.bankpaneel .verwerkpaneel').boundingBox();
   if (!lijst || !paneelvak || lijst.x + lijst.width > paneelvak.x + 1) log.push('lijst en paneel overlappen');
   // Het paneel op zijn smalst: elke kolomkop en de gekozen btw passen in hun kolom (niet "Geen bt" of koppen door elkaar),
@@ -218,12 +225,13 @@ function totp(sleutel) {
   await page.goto(`${basis}/a/${id}/kostenplaatsen`); await page.waitForSelector('#kp-code'); await page.waitForTimeout(800);
   await page.fill('#kp-code', 'AUTO1'); await page.fill('#kp-naam', 'Auto AB-123-C'); await page.click('button:has-text("Toevoegen")'); await page.waitForTimeout(1000);
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
-  await page.locator('table.bankmutaties tbody tr').first().click(); await page.waitForTimeout(1200);
+  await page.locator(MUTATIES).first().click(); await page.waitForTimeout(1200);
   if (await page.locator('.bankregels.met-kostenplaats').count() === 0) log.push('bankpaneel zonder kolom kostenplaats');
   await paneelPast(' met kostenplaats');
   await page.screenshot({ path: `${uit}/${pre}-bank-breed-kostenplaats.png` });
   await kostenplaatsen(false);
   await page.evaluate(() => localStorage.removeItem('kolommen:bankmutaties'));
+  await compact(false);
 
   // Journaal: een boeking aanklikken opent de boeking (bekijken of aanpassen); de pijl brengt je terug.
   await page.goto(`${basis}/a/${id}/journaal`); await page.waitForTimeout(1500);

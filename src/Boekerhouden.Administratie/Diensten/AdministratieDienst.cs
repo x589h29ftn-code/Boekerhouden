@@ -11,8 +11,9 @@ public sealed record AdministratieInvoer(string Naam, Ondernemingsvorm Ondernemi
 /// <summary>Een administratie zoals de gebruiker hem ziet, met zijn eigen rol erin.</summary>
 /// <param name="Gearchiveerd">Gearchiveerd: alleen inzien (<see cref="Mag"/> geeft dan alleen Lezen).</param>
 /// <param name="Kostenplaatsen">De module kostenplaatsen staat aan (kantoorinstelling).</param>
+/// <param name="CompacteBank">De bank als compacte tabel in plaats van als afschrift (instelling van de administratie).</param>
 public sealed record AdministratieKop(Guid Id, string Naam, Ondernemingsvorm Ondernemingsvorm, string? KvkNummer, string? BtwNummer, Lidmaatschapsrol Rol,
-    DateTimeOffset? Gearchiveerd = null, bool BtwPlichtig = true, string? Klantnummer = null, bool Kostenplaatsen = false)
+    DateTimeOffset? Gearchiveerd = null, bool BtwPlichtig = true, string? Klantnummer = null, bool Kostenplaatsen = false, bool CompacteBank = false)
 {
     public bool Mag(Recht recht) => Toegang.Mag(Rol, recht) && (Gearchiveerd is null || recht == Recht.Lezen);
 }
@@ -59,7 +60,7 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var administratie = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == id);
-        return Kop(administratie, rol) with { Kostenplaatsen = administratie.Kostenplaatsen };
+        return Kop(administratie, rol) with { Kostenplaatsen = administratie.Kostenplaatsen, CompacteBank = administratie.CompacteBank };
     }
 
     /// <summary>

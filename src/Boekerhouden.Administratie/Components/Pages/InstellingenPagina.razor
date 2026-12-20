@@ -97,6 +97,12 @@
                         <label class="form-check-label" for="kostenplaatsen" title="Kostenplaatsen (bijv. per auto of afdeling) beheren en per regel kiezen bij inkoop, verkoop, bank en memoriaal, met een overzicht per kostenplaats. Uitzetten laat wat er al geboekt is staan.">Kostenplaatsen gebruiken</label>
                     </span>
                 </Formulierblok>
+                <Formulierblok Titel="Weergave">
+                    <span class="form-check form-switch mb-0">
+                        <input id="compactebank" class="form-check-input" type="checkbox" role="switch" @bind="gegevens.CompacteBank" />
+                        <label class="form-check-label" for="compactebank" title="Aan: de bankmutaties als tabel, één regel per mutatie met kolommen om op te sorteren. Uit: per dag, met naam en omschrijving onder elkaar, zoals een afschrift bij internetbankieren.">Compacte weergave van de bank</label>
+                    </span>
+                </Formulierblok>
             }
             <Opslaanbalk Gewijzigd="Gewijzigd" Opgeslagen="opgeslagen" Bezig="bezig" Opslaan="Bewaar" Herstel="Herstel" />
         </div>
@@ -171,7 +177,7 @@
         var vanBank = bankIbans.Select(b => b.Iban).ToHashSet(StringComparer.Ordinal);
         opgeslagenIbans = i.Ibans;
         var andere = i.Ibans.Where(x => !vanBank.Contains(Boekhouding.Relaties.Iban.Normaliseer(x)));
-        gegevens = new Gegevens { Klantnummer = i.Klantnummer, Naam = i.Naam, KvkNummer = i.KvkNummer, BtwNummer = i.BtwNummer, Ibans = string.Join(", ", andere), BtwPlichtig = i.BtwPlichtig, Kostenplaatsen = i.Kostenplaatsen == true };
+        gegevens = new Gegevens { Klantnummer = i.Klantnummer, Naam = i.Naam, KvkNummer = i.KvkNummer, BtwNummer = i.BtwNummer, Ibans = string.Join(", ", andere), BtwPlichtig = i.BtwPlichtig, Kostenplaatsen = i.Kostenplaatsen == true, CompacteBank = i.CompacteBank == true };
         if (i.Contact is { } c)
         {
             (gegevens.Straat, gegevens.Postcode, gegevens.Plaats, gegevens.Land) = (c.Straat, c.Postcode, c.Plaats, c.Land);
@@ -209,7 +215,7 @@
         bezig = true;
         var uitkomst = await Inrichting.WijzigInstellingen(geopend!.Wie, Id,
             new Instellingen(gegevens!.Naam, gegevens.KvkNummer, gegevens.BtwNummer, Ibans(), afwijkend,
-                Contact: new Contactgegevens(gegevens.Straat, gegevens.Postcode, gegevens.Plaats, gegevens.Land, gegevens.Email, gegevens.Telefoon, gegevens.Website), BtwPlichtig: gegevens.BtwPlichtig, Belasting: belasting.Naar(), Klantnummer: gegevens.Klantnummer, Kostenplaatsen: gegevens.Kostenplaatsen));
+                Contact: new Contactgegevens(gegevens.Straat, gegevens.Postcode, gegevens.Plaats, gegevens.Land, gegevens.Email, gegevens.Telefoon, gegevens.Website), BtwPlichtig: gegevens.BtwPlichtig, Belasting: belasting.Naar(), Klantnummer: gegevens.Klantnummer, Kostenplaatsen: gegevens.Kostenplaatsen, CompacteBank: gegevens.CompacteBank));
         bezig = false;
         (fouten, opgeslagen) = (uitkomst.Fouten, uitkomst.IsGelukt);
         if (uitkomst.IsGelukt)
@@ -223,6 +229,8 @@
                 await kader.VerversKop();
                 geopend = geopend with { Kop = geopend.Kop with { Kostenplaatsen = gegevens.Kostenplaatsen } };
             }
+
+            geopend = geopend with { Kop = geopend.Kop with { CompacteBank = gegevens.CompacteBank } };
         }
     }
 
@@ -291,6 +299,8 @@
     private sealed class Gegevens
     {
         public bool Kostenplaatsen { get; set; }
+
+        public bool CompacteBank { get; set; }
 
         public string? Klantnummer { get; set; }
 
