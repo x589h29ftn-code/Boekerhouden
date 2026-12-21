@@ -30,8 +30,8 @@
     --vlak: #f4f4f1;
     --kaart: #ffffff;
     --tekst: #1e2428;
-    --zacht: #66717a;
-    --zwak: #9aa3aa;
+    --zacht: #5b666f;
+    --zwak: #646e76;
     --lijn: #e4e6e7;
     --lijn-sterk: #cfd5d9;
     --druk: #eef0f1;
@@ -68,7 +68,7 @@
         --kaart: #1c2129;
         --tekst: #e4e8ec;
         --zacht: #9aa5b0;
-        --zwak: #6b7580;
+        --zwak: #8a95a1;
         --lijn: #2c333d;
         --lijn-sterk: #3c4550;
         --druk: #252b34;
@@ -1677,7 +1677,7 @@ a.regel:active, button.regel:active {
     margin-top: 8px;
     padding: 7px 10px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, .16);
+    background: rgba(0, 0, 0, .2);
     font-size: 14px;
 }
 
@@ -2854,17 +2854,13 @@ a.regel:active, button.regel:active {
     box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
     opacity: 0;
     pointer-events: none;
-    transform: translate(-50%, calc(-100% - 40px)) scale(.6);
+    transform: translate(-50%, -50%) scale(calc(var(--loep-schaal, 1) * .6));
     transition: opacity 150ms ease, transform 200ms var(--veer);
 }
 
 .loep.aan {
     opacity: 1;
-    transform: translate(-50%, calc(-100% - 40px));
-}
-
-.loep.onder.aan {
-    transform: translate(-50%, 40px);
+    transform: translate(-50%, -50%) scale(var(--loep-schaal, 1));
 }
 
 .loep::after {
@@ -2939,6 +2935,18 @@ a.regel:active, button.regel:active {
     background: var(--zacht);
     color: #ffffff;
     font-size: 12px;
+}
+
+/* De miniatuur gedraaid zoals bij het bijsnijden; een kwartslag past alleen kleiner in hetzelfde vak. */
+.paginatje .draai-1 { transform: rotate(90deg) scale(.72); }
+.paginatje .draai-2 { transform: rotate(180deg); }
+.paginatje .draai-3 { transform: rotate(270deg) scale(.72); }
+
+/* Een vinger is breder dan het kruisje: het raakvlak is 44 x 44. */
+.paginatje-weg::before {
+    content: "";
+    position: absolute;
+    inset: -12px;
 }
 
 .documentbeeld.filter-document img {

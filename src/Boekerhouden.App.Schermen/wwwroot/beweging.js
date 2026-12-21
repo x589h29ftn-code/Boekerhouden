@@ -116,9 +116,15 @@ function bijsnijden(vlak) {
     const toonLoep = ([x, y]) => {
         const w = vlak.offsetWidth, h = vlak.offsetHeight, straal = 48, zoom = 2.4;
         loep.classList.add('aan');
-        loep.classList.toggle('onder', y < 0.22);
-        loep.style.left = `${x * 100}%`;
-        loep.style.top = `${y * 100}%`;
+        // Boven de vinger zoals je naar het scherm kijkt, ook als de foto gedraaid is; alleen eronder als er boven op
+        // het scherm geen plaats is (onder de vinger zie je hem niet).
+        const r = vlak.getBoundingClientRect();
+        const n = Number((vlak.className.match(/draai-(\d)/) || [])[1] || 0), a = n * Math.PI / 2, schaal = n % 2 ? w / h : 1;
+        const vingerY = r.top + r.height / 2 + ((x - .5) * w * Math.sin(a) + (y - .5) * h * Math.cos(a)) * schaal;
+        const afstand = vingerY - 88 - straal > 4 ? -88 : 88;
+        loep.style.left = `${x * w + afstand * Math.sin(a) / schaal}px`;
+        loep.style.top = `${y * h + afstand * Math.cos(a) / schaal}px`;
+        loep.style.setProperty('--loep-schaal', 1 / schaal);
         kopie.className = foto.className.replace('bijsnij-foto', 'loep-foto');
         kopie.style.width = `${w * zoom}px`;
         kopie.style.height = `${h * zoom}px`;

@@ -30,7 +30,7 @@
         <figure class="paginatje" @key="(index, p.Naam)">
             @if (p.IsFoto)
             {
-                <a href="@($"scannen/bijsnijden?pagina={index}")" aria-label="@($"Pagina {index + 1} bijsnijden")"><Documentbeeld Bon="true" Klasse="@($"filter-{p.Filter.ToString().ToLowerInvariant()}")" /></a>
+                <a href="@($"scannen/bijsnijden?pagina={index}")" aria-label="@($"Pagina {index + 1} bijsnijden")"><Documentbeeld Bon="true" Klasse="@($"filter-{p.Filter.ToString().ToLowerInvariant()} draai-{p.Draaiing}")" /></a>
             }
             else
             {

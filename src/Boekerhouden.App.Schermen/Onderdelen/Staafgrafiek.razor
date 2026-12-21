@@ -1,7 +1,7 @@
 @* De omzet per maand van dit jaar (accentkleur) naast vorig jaar (licht), als SVG zonder script. De lopende maand is
    nog niet af en staat lichter. De staven groeien bij het openen één voor één omhoog (klasse m1..m12, app.css). *@
-<figure class="staven" aria-label="@Label">
-    <svg viewBox="0 0 336 100" role="img">
+<figure class="staven">
+    <svg viewBox="0 0 336 100" role="img" aria-label="@Label">
         <line x1="0" y1="99.5" x2="336" y2="99.5" class="staven-as" />
         @for (var i = 0; i < Maanden.Count && i < 12; i++)
         {

@@ -32,6 +32,50 @@ public sealed partial class BronTests
             actie => Assert.Contains(Boekerhouden.App.Schermen.Onderdelen.Veegweergave.Icoon(actie), iconen));
     }
 
+    /// <summary>
+    /// Kleine grijze tekst blijft leesbaar (WCAG AA, 4,5 op 1), licht en donker, op elk vlak waar hij op staat. De
+    /// tabbladen onderaan stonden eerder op 2,45.
+    /// </summary>
+    [Fact]
+    public void Grijze_tekst_heeft_genoeg_contrast_in_licht_en_donker()
+    {
+        var css = File.ReadAllText(Path.Combine(Repository(), "src", "Boekerhouden.App.Schermen", "wwwroot", "app.css"));
+        var blokken = Kleurwaarde().Matches(css).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.Select(m => m.Groups[2].Value).ToList(), StringComparer.Ordinal);
+
+        for (var thema = 0; thema < 2; thema++)
+        {
+            foreach (var tekst in new[] { "zacht", "zwak" })
+            {
+                foreach (var vlak in new[] { "vlak", "kaart" })
+                {
+                    var contrast = Contrast(blokken[tekst][thema], blokken[vlak][thema]);
+                    Assert.True(contrast >= 4.5, $"--{tekst} op --{vlak} ({(thema == 0 ? "licht" : "donker")}): {contrast:0.00}");
+                }
+            }
+        }
+    }
+
+    private static double Contrast(string a, string b)
+    {
+        var (x, y) = (Helderheid(a), Helderheid(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    private static double Helderheid(string kleur)
+    {
+        double Deel(int plek)
+        {
+            var v = Convert.ToInt32(kleur.Substring(plek, 2), 16) / 255.0;
+            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+
+        return (0.2126 * Deel(1)) + (0.7152 * Deel(3)) + (0.0722 * Deel(5));
+    }
+
+    // "--naam: #rrggbb;", eerst het lichte blok en dan het donkere.
+    [GeneratedRegex("--([a-z-]+): (#[0-9a-f]{6});")]
+    private static partial Regex Kleurwaarde();
+
     [Fact]
     public void Geen_inline_scripts_of_stijlen_in_de_schermen()
     {
