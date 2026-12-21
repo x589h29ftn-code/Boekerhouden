@@ -66,6 +66,62 @@ public sealed class VerborgenTekstTests
         Assert.Equal("", gelezen.Verborgen);
     }
 
+    [Fact]
+    public void Een_scan_met_een_ocr_laag_en_een_zichtbaar_stempel_verliest_zijn_tekst_niet()
+    {
+        var pdf = Bouw(pagina => pagina.Beeld().Regel(20, "Gescand door kantoor")
+            .Verborgen(800, "Belnet B.V. Laan 1 1234 AB Voorbeeld").Verborgen(786, $"IBAN {Zichtbaar}").Verborgen(772, "Totaal inclusief btw EUR 24,99"));
+
+        var gelezen = PdfTekst.Lees(pdf);
+
+        Assert.Contains(Zichtbaar, gelezen.Tekst, StringComparison.Ordinal);
+        Assert.Contains("24,99", gelezen.Tekst, StringComparison.Ordinal);
+        Assert.Equal("", gelezen.Verborgen);
+    }
+
+    /// <summary>
+    /// Een liggende pagina (Rotate 90) en een bijgesneden pagina (CropBox niet op 0,0): de plek van een woord telt vanaf de
+    /// pagina zoals je hem ziet. Tekst rechts of onderaan mag niet als "buiten de pagina" wegvallen.
+    /// </summary>
+    [Theory]
+    [InlineData("/MediaBox [0 0 595 842] /Rotate 90", "BT /F1 10 Tf 0 1 -1 0 100 50 Tm (Links) Tj ET BT /F1 10 Tf 0 1 -1 0 100 750 Tm (Rechts) Tj ET")]
+    [InlineData("/MediaBox [0 0 595 842] /Rotate 270", "BT /F1 10 Tf 0 -1 1 0 100 800 Tm (Links) Tj ET BT /F1 10 Tf 0 -1 1 0 100 60 Tm (Rechts) Tj ET")]
+    [InlineData("/MediaBox [0 0 1000 1200] /CropBox [300 300 895 1142]", "BT /F1 10 Tf 320 320 Td (Links) Tj ET BT /F1 10 Tf 800 1100 Td (Rechts) Tj ET BT /F1 10 Tf 50 50 Td (Buiten) Tj ET")]
+    public void Op_een_gedraaide_of_bijgesneden_pagina_blijft_alle_zichtbare_tekst(string pagina, string inhoud)
+    {
+        var gelezen = PdfTekst.Lees(Rauw(pagina, inhoud));
+
+        Assert.Contains("Links", gelezen.Tekst, StringComparison.Ordinal);
+        Assert.Contains("Rechts", gelezen.Tekst, StringComparison.Ordinal);
+        Assert.DoesNotContain("Buiten", gelezen.Tekst, StringComparison.Ordinal);
+    }
+
+    /// <summary>Een PDF met de hand, voor paginavormen die de bouwer niet kan maken.</summary>
+    private static byte[] Rauw(string pagina, string inhoud)
+    {
+        string[] objecten =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            $"<< /Type /Page /Parent 2 0 R {pagina} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {inhoud.Length} >>\nstream\n{inhoud}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ];
+        var pdf = new System.Text.StringBuilder("%PDF-1.4\n");
+        var plekken = new List<int>();
+        for (var i = 0; i < objecten.Length; i++)
+        {
+            plekken.Add(pdf.Length);
+            pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"{i + 1} 0 obj\n{objecten[i]}\nendobj\n");
+        }
+
+        var tabel = pdf.Length;
+        pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objecten.Length + 1}\n0000000000 65535 f \n");
+        plekken.ForEach(plek => pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"{plek:0000000000} 00000 n \n"));
+        pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer << /Size {objecten.Length + 1} /Root 1 0 R >>\nstartxref\n{tabel}\n%%EOF");
+        return System.Text.Encoding.Latin1.GetBytes(pdf.ToString());
+    }
+
     private static byte[] Factuur(Verstopping hoe) => Bouw(pagina =>
     {
         pagina.Regel(800, "Belnet B.V.").Regel(786, $"IBAN {Zichtbaar}").Regel(772, "Factuurnummer: B-1").Regel(758, "Totaal: EUR 24,99");
@@ -98,6 +154,13 @@ public sealed class VerborgenTekstTests
             pagina.SetTextRenderingMode(TextRenderingMode.Neither);
             pagina.AddText(tekst, 10, new PdfPoint(40, y), font);
             pagina.SetTextRenderingMode(TextRenderingMode.Fill);
+            return this;
+        }
+
+        /// <summary>Een beeld over de hele pagina, zoals een scan.</summary>
+        public Pagina Beeld()
+        {
+            pagina.AddPng(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), new PdfRectangle(0, 0, 595, 842));
             return this;
         }
 

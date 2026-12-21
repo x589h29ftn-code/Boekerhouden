@@ -26,9 +26,9 @@ public sealed record Tekstwoord(int Pagina, string Tekst, double X0, double Y0, 
 /// <summary>De tekst van een PDF als regels (per pagina van boven naar beneden), en de ingesloten bestanden.</summary>
 /// <param name="Woorden">Alle woorden met hun plek (zoals <see cref="PdfTekst.Woorden(byte[])"/>), waar de regels van komen.</param>
 /// <param name="Verborgen">
-/// Tekst die in de PDF staat maar niet te zien is (onzichtbaar, piepklein of buiten de pagina) op een pagina met
-/// gewone tekst. Die telt niet mee voor de herkenning: zo kan een factuur geen ander IBAN onder het zichtbare
-/// verstoppen (beveiliging §4.14). Een scan met alleen een onzichtbare OCR-laag leest gewoon.
+/// Tekst die in de PDF staat maar niet te zien is (onzichtbaar, piepklein of buiten de pagina). Die telt niet mee voor
+/// de herkenning: zo kan een factuur geen ander IBAN onder het zichtbare verstoppen (beveiliging §4.14). De
+/// onzichtbare OCR-laag van een scan is wel gewone tekst (<see cref="PdfTekst.Splits"/>).
 /// </param>
 public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden, string Verborgen = "")
 {
@@ -234,26 +234,58 @@ public static class PdfTekst
 
     /// <summary>
     /// De woorden van een pagina, zichtbaar en verborgen. Verborgen is een woord dat niet getekend wordt (tekenmodus
-    /// "geen", zoals een OCR-laag over een scan), kleiner dan een punt, of buiten de pagina. Heeft de pagina geen
-    /// zichtbare tekst (een scan met een OCR-laag), dan telt alles als zichtbaar: dat is dan de tekst van de pagina.
-    /// Witte tekst telt niet als verborgen: zonder de pagina te tekenen is niet te zien of hij op een donkere balk staat.
+    /// "geen"), kleiner dan <see cref="Leesbaar"/> punt, of buiten de pagina.
+    /// <para>
+    /// Een scan is de uitzondering: daar is de tekst juist niet getekend, want de OCR-laag ligt onzichtbaar over het
+    /// beeld. Dat is een pagina zonder getekende tekst, of een pagina die grotendeels uit beeld bestaat en meer
+    /// onzichtbare dan getekende tekst heeft (de scanner zet er vaak zelf een regel of stempel bij). Dan is die laag de
+    /// tekst van de pagina.
+    /// </para>
+    /// <para>
+    /// Niet te zien zonder de pagina te tekenen, en dus niet opgemerkt: witte tekst (kan op een donkere balk staan),
+    /// tekst onder een afbeelding of vlak, en een OCR-laag die iets anders zegt dan het beeld van de scan.
+    /// </para>
     /// </summary>
     internal static (List<Tekstwoord> Zichtbaar, List<Tekstwoord> Verborgen) Splits(Page pagina)
     {
         var zichtbaar = new List<Tekstwoord>();
+        var ongetekend = new List<Tekstwoord>();
         var verborgen = new List<Tekstwoord>();
-        var vlak = pagina.CropBox.Bounds;
         foreach (var w in pagina.GetWords().Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.TextOrientation == TextOrientation.Horizontal))
         {
-            var woord = new Tekstwoord(pagina.Number, w.Text, w.BoundingBox.Left, w.BoundingBox.Bottom, w.BoundingBox.Right, w.BoundingBox.Top);
-            var weg = w.Letters.All(l => l.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip)
-                      || w.Letters.All(l => l.PointSize < 1.5)
-                      || w.BoundingBox.Right < vlak.Left || w.BoundingBox.Left > vlak.Right || w.BoundingBox.Top < vlak.Bottom || w.BoundingBox.Bottom > vlak.Top;
-            (weg ? verborgen : zichtbaar).Add(woord);
+            var vak = w.BoundingBox;
+            var woord = new Tekstwoord(pagina.Number, w.Text, vak.Left, vak.Bottom, vak.Right, vak.Top);
+
+            // De plek van een woord telt vanaf de linkeronderhoek van de pagina zoals je hem ziet (gedraaid en
+            // bijgesneden); de CropBox zelf niet, dus vergelijken met breedte en hoogte. Te klein: ook het woord zelf,
+            // want bij sommige lettertypen zegt de lettergrootte alleen niets.
+            var buiten = vak.Right < 0 || vak.Left > pagina.Width || vak.Top < 0 || vak.Bottom > pagina.Height;
+            var klein = vak.Height < Leesbaar && w.Letters.All(l => l.PointSize < Leesbaar);
+            var nietGetekend = w.Letters.All(l => l.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip);
+            (buiten || klein ? verborgen : nietGetekend ? ongetekend : zichtbaar).Add(woord);
         }
 
+        if (ongetekend.Count > 0 && (zichtbaar.Count == 0 || (Tekens(ongetekend) > Tekens(zichtbaar) && IsVooralBeeld(pagina))))
+        {
+            zichtbaar.AddRange(ongetekend);
+        }
+        else
+        {
+            verborgen.AddRange(ongetekend);
+        }
+
+        // Alles klein of buiten de pagina: liever die tekst dan niets.
         return zichtbaar.Count == 0 ? (verborgen, []) : (zichtbaar, verborgen);
+
+        static int Tekens(List<Tekstwoord> woorden) => woorden.Sum(w => w.Tekst.Length);
     }
+
+    /// <summary>Tekst kleiner dan dit aantal punten is niet te lezen (en dus niet bedoeld om te lezen).</summary>
+    private const double Leesbaar = 1.5;
+
+    /// <summary>Beslaat het beeld (een scan, soms in stroken) minstens de helft van de pagina?</summary>
+    private static bool IsVooralBeeld(Page pagina) =>
+        pagina.GetImages().Sum(b => b.BoundingBox.Area) >= pagina.Width * pagina.Height / 2;
 
     /// <summary>
     /// De woorden als regels: per pagina van boven naar beneden, en binnen een regel met een grotere tussenruimte als er
