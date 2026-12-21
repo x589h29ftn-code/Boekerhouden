@@ -47,9 +47,27 @@ const smal = 'zijbalk-smal';
 try { if (localStorage.getItem(smal) === '1') document.documentElement.classList.add(smal); } catch { /* geen opslag */ }
 document.addEventListener('click', e => {
   if (!(e.target instanceof Element) || !e.target.closest('[data-zijbalk]')) return;
-  const aan = document.documentElement.classList.toggle(smal);
+  const aan = !document.documentElement.classList.contains(smal);
+  window.vloeiend(() => document.documentElement.classList.toggle(smal, aan));
   try { localStorage.setItem(smal, aan ? '1' : '0'); } catch { /* geen opslag */ }
 });
+
+// Een open menu (Nieuw, Downloaden, de gebruiker) sluit bij een klik ernaast en met Escape; dan staat de focus weer op
+// de knop. Een menu dat Blazor tekent, gaat dicht via zijn eigen knop, zodat de pagina het ook weet.
+function sluitMenus(behalve, metFocus) {
+  let gesloten = false;
+  document.querySelectorAll('details.uitklapmenu[open], .knopmenu > button[aria-expanded="true"]').forEach(m => {
+    const kader = m.matches('details') ? m : m.parentElement;
+    if (behalve && kader.contains(behalve)) return;
+    if (m === kader) m.open = false; else m.click();
+    if (metFocus) (m === kader ? m.querySelector('summary') : m).focus();
+    gesloten = true;
+  });
+  return gesloten;
+}
+
+document.addEventListener('pointerdown', e => { if (e.target instanceof Element) sluitMenus(e.target, false); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sluitMenus(null, true)) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 // In een keuzelijst met zoekveld (relatie, rekening): de gemarkeerde regel in beeld houden bij pijltje omhoog of omlaag.
 document.addEventListener('keydown', e => {

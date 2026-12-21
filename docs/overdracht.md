@@ -502,6 +502,18 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     plaats en e-mail (`RelatieRegel.Past`). Niets gevonden = één regel *Geen relaties gevonden.* zonder lege tabel.
     Controleer met `node scripts/ui/relaties.js <auditfile.xaf>`. Daarmee is de rij *Uitstraling: vervolg* in §2 af.
 
+51. **Uiterlijk en beweging met een frisse blik** (21 december): de hele app doorlopen alsof je hem voor het eerst
+    ziet, en getoetst aan hoe moderne pakketten eruitzien en bewegen. Bijna elke paginawissel toonde 1 tot 8 beelden
+    een leeg venster (tot 133 ms) en laadde zijn gegevens 3 tot 8 keer; nu blijven zijbalk en titel staan
+    (`Zijbalkstand.Vorige`) en laadt een pagina één keer (`AdministratieKader`, bewaakt in `PaginakaderTests`). Het
+    zoekvenster stond rechts van het midden; open menu's sloten niet bij een klik ernaast of met Escape. Vormgeving:
+    één reeks voor hoeken en schaduwen, zijbalk op de ondergrond, dashboard als losse tegels, witte kolomkoppen,
+    grafieken op maat met een kaartje bij aanwijzen, donker thema nagelopen (README: *Uitstraling*, *Grafieken*,
+    *Menu's*). Beweging: `beweging.css` en `beweging.js`, met `scripts/ui/beweging.js` als controle (ook met "minder
+    beweging"). Een pagina zelf beweegt nog steeds niet, en er is nog steeds niets vet. Bij het nalopen gevonden: bij
+    openstaande posten deed kolommen slepen niets en liepen bedragen vanaf tien miljoen over elkaar (vaste maten in
+    een `colgroup` gingen vóór `kolommen.js`); opgelost, en de tabellen per klant gaan samen mee.
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 

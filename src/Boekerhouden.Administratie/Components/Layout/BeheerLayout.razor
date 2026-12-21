@@ -4,22 +4,23 @@
 @inject IServiceProvider Diensten
 
 <div class="beheer">
+    @* Dezelfde regels als in de zijbalk van een administratie. *@
     <nav class="beheermenu" aria-label="Beheer">
         <div class="groep">Beheer</div>
         @if (!Omgeving.Lokaal)
         {
-            <NavLink href="/beheer/gebruikers">Gebruikers en toegang</NavLink>
+            <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/gebruikers"><Icoon Naam="user" /><span class="zijmenu-naam">Gebruikers en toegang</span></NavLink>
         }
-        <NavLink href="/beheer/instellingen">Kantoorinstellingen</NavLink>
-        <NavLink href="/beheer/btw">Btw-tabel</NavLink>
-        <NavLink href="/beheer/wijzigingslog">Wijzigingslog</NavLink>
+        <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/instellingen"><Icoon Naam="buildings" /><span class="zijmenu-naam">Kantoorinstellingen</span></NavLink>
+        <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/btw"><Icoon Naam="percent" /><span class="zijmenu-naam">Btw-tabel</span></NavLink>
+        <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/wijzigingslog"><Icoon Naam="history" /><span class="zijmenu-naam">Wijzigingslog</span></NavLink>
         @if (Diensten.GetService<Lokaal.Reservekopieen>() is not null)
         {
-            <NavLink href="/beheer/reservekopieen">Reservekopieën</NavLink>
+            <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/reservekopieen"><Icoon Naam="copy" /><span class="zijmenu-naam">Reservekopieën</span></NavLink>
         }
         @if (Diensten.GetService<Lokaal.Werkwijzebeheer>() is { Wijzigbaar: true })
         {
-            <NavLink href="/beheer/delen">Delen</NavLink>
+            <NavLink class="zijmenu-link" ActiveClass="actief" href="/beheer/delen"><Icoon Naam="tree-structure" /><span class="zijmenu-naam">Delen</span></NavLink>
         }
     </nav>
     @* Op hetzelfde witte vlak als de startpagina (startinhoud), met dezelfde paginakop. *@

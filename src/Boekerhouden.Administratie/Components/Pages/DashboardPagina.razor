@@ -365,22 +365,22 @@
     {
         Widget.Liquide when dashboard!.Liquide is { } rekeningen => @<div>
             <a class="kerngetal" href="@Pad("/bank")">@Weergave.BedragHeel(rekeningen.Sum(r => r.Getoond))</a>
-            <table class="widgettabel">
+            <table class="widgettabel rekeningtabel">
                 @foreach (var (r, heel) in rekeningen.Zip(Weergave.HeleEuros(rekeningen.Select(r => r.Getoond))))
                 {
                     <tr title="@(r.Afschrift is { } a ? $"Laatste afschrift t/m {Weergave.Datum(a.Datum)}: {Weergave.BedragHeel(a.Saldo)}; grootboek {Weergave.BedragHeel(r.Saldo)}" : $"Rekening {r.Rekening}")">
-                        <td><a href="@Grootboekkaart(r.Rekening, Nieuwjaar, Vandaag)">@r.Naam</a></td>
-                        <td class="text-end">
+                        <td>
+                            <a href="@Grootboekkaart(r.Rekening, Nieuwjaar, Vandaag)">@r.Naam</a>
                             @if (r.TeVerwerken > 0)
                             {
-                                <a class="zacht me-2" href="@Pad("/bank")">nog @r.TeVerwerken te verwerken</a>
+                                <a class="zacht" href="@Pad("/bank")">nog @r.TeVerwerken te verwerken</a>
                             }
                             else if (r.Afschrift is { } afschrift && afschrift.Saldo != r.Saldo)
                             {
-                                <a class="let-op me-2" href="@Pad("/aansluitingen")">afschrift @Weergave.BedragHeel(afschrift.Saldo)</a>
+                                <a class="let-op" href="@Pad("/aansluitingen")">afschrift @Weergave.BedragHeel(afschrift.Saldo)</a>
                             }
-                            @Weergave.BedragHeel(heel)
                         </td>
+                        <td class="text-end">@Weergave.BedragHeel(heel)</td>
                     </tr>
                 }
             </table>
@@ -413,9 +413,9 @@
         </div>,
         Widget.Debiteuren when dashboard!.Debiteuren is { } open => Openstaand(open, Pad("/debiteuren")),
         Widget.Crediteuren when dashboard!.Crediteuren is { } open => Openstaand(open, Pad("/crediteuren")),
-        Widget.Maandgrafiek when dashboard!.Maandgrafiek is { } grafiek => @<Maandgrafiek Maanden="grafiek.Maanden" AlleKosten="@(keuze.Geldig == Widgetkeuze.Kosten)" Tot="Vandaag"
+        Widget.Maandgrafiek when dashboard!.Maandgrafiek is { } grafiek => @<Maandgrafiek Maanden="grafiek.Maanden" Breed="keuze.GeldigeBreedte" AlleKosten="@(keuze.Geldig == Widgetkeuze.Kosten)" Tot="Vandaag"
             Adres="@(m => Kolommenbalans(m, m.AddMonths(1).AddDays(-1)))" />,
-        Widget.Liquiditeit when dashboard!.Liquiditeit is { } maanden => @<Liquiditeitsgrafiek Maanden="maanden" Adres="@(m => Kolommenbalans(m.Maand, m.Tot))" />,
+        Widget.Liquiditeit when dashboard!.Liquiditeit is { } maanden => @<Liquiditeitsgrafiek Maanden="maanden" Breed="keuze.GeldigeBreedte" Adres="@(m => Kolommenbalans(m.Maand, m.Tot))" />,
         Widget.Kerncijfers when dashboard!.Kerncijfers is { } k => @<table class="widgettabel">
             <thead>
                 <tr>

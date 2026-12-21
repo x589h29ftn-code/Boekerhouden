@@ -75,10 +75,12 @@ function totp(sleutel) {
           uit.kopknoppen = new Set(knoppen.map(e => e.closest('.btn-group, .periodekeuze, .bladeren') ?? e)).size;
           uit.primair = new Set(knoppen.filter(e => e.classList.contains('btn-primary')).map(e => e.closest('.splitsknop') ?? e)).size;
           // Alle knoppen (met rand) en velden in de kop even hoog; pijltjes en andere knoppen zonder rand tellen niet mee.
+          // Van een groep (Totaal | Per maand) telt de bak eromheen: die is zo hoog als een knop.
+          const hoog = e => Math.round((e.closest('.btn-group') ?? e).getBoundingClientRect().height);
           const velden = [...kop.querySelectorAll('.btn:not(.btn-link), select, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden])')]
             .filter(e => zichtbaar(e) && e.getBoundingClientRect().height >= 10 && !e.closest('.paginakop') && !e.closest('.menu'));
-          uit.kophoogtes = [...new Set(velden.map(e => Math.round(e.getBoundingClientRect().height)))].sort((x, y) => x - y);
-          uit.kophoogteVan = velden.map(e => `${(e.textContent || e.getAttribute('aria-label') || e.placeholder || e.type || '').trim().replace(/\s+/g, ' ').slice(0, 20)} ${Math.round(e.getBoundingClientRect().height)}`);
+          uit.kophoogtes = [...new Set(velden.map(hoog))].sort((x, y) => x - y);
+          uit.kophoogteVan = velden.map(e => `${(e.textContent || e.getAttribute('aria-label') || e.placeholder || e.type || '').trim().replace(/\s+/g, ' ').slice(0, 20)} ${hoog(e)}`);
         }
         uit.los = [...document.querySelectorAll('button, a')].filter(e => zichtbaar(e) && los.test(e.textContent.trim())).map(e => e.textContent.trim()).slice(0, 3);
         const tekst = document.querySelector('main')?.innerText ?? document.body.innerText;

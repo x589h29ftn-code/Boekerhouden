@@ -32,12 +32,13 @@
     --kleur-zacht: var(--bh-zacht);
     --kleur-lijn: var(--bh-lijn);
     /* vormgeving.css */
-    --bh-zijbalk: #181d24;
+    --bh-zijbalk: var(--bh-vlak);
     --bh-aanwijs: rgba(255, 255, 255, .05);
     --bh-teller: #2b323c;
     --bh-teller-tekst: #c3cad3;
+    --bh-schaduw-knop: none;
     --bh-schaduw: 0 1px 2px rgba(0, 0, 0, .3);
-    --bh-schaduw-hoog: 0 12px 30px rgba(0, 0, 0, .45);
+    --bh-schaduw-hoog: 0 16px 38px -8px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .3);
 }
 
 [data-bs-theme="dark"] :is(html, body) {
@@ -48,7 +49,7 @@
 /* Vlakken die licht waren: kaarten, tabellen, panelen, menu's en vensters. */
 [data-bs-theme="dark"] :is(.card, .widget, .werkitem, .wisselaar-knop, .wisselaar-paneel, .zoekvenster, .actiebalk,
     .gebruikersmenu .menu, .toevoegmenu .menu, .kolom-knop, .hulp-knop, .paginahulp, .rapport-paneel, .rubriceren .card-header,
-    .zijmenu-link.actief, .toetshint kbd, .paginasleep-rand span, .variabele-lijst, .wp-stap .afvinken, .verwerkpaneel,
+    .toetshint kbd, .paginasleep-rand span, .variabele-lijst, .wp-stap .afvinken, .verwerkpaneel,
     .modal-content, .dropdown-menu, .list-group-item, .table, .overzichtstabel) {
     background-color: var(--bh-oppervlak);
     color: var(--bh-tekst);
@@ -62,24 +63,22 @@
     --bs-table-border-color: var(--bh-lijn);
 }
 
-[data-bs-theme="dark"] :is(.table, .card > .table, .overzichtstabel) > thead th,
+[data-bs-theme="dark"] :is(.table, .card > .table, .overzichtstabel) > thead > tr > th {
+    background: var(--bh-oppervlak);
+}
+
+[data-bs-theme="dark"] .dashboard {
+    --grafiek-1: #5f92dc;
+    --grafiek-2: #c98a3a;
+    --grafiek-3: #2fa384;
+}
+
 [data-bs-theme="dark"] :is(.bericht, .correctie-detail, .uitsplitsing, .wp-afronden, .sjabloon-onderdeel .wp-stap-regel.kop) {
     background: var(--bh-kop);
 }
 
-[data-bs-theme="dark"] .zijbalk,
 [data-bs-theme="dark"] .statusbalk {
     background: #181d24;
-}
-
-[data-bs-theme="dark"] .zijbalk {
-    box-shadow: 0 3rem 0 0 #181d24, 1px 3rem 0 0 var(--bh-lijn);
-}
-
-@media (max-width: 900px) {
-    [data-bs-theme="dark"] .zijbalk {
-        box-shadow: none;
-    }
 }
 
 [data-bs-theme="dark"] .opslaanbalk {
@@ -98,7 +97,7 @@
 }
 
 [data-bs-theme="dark"] :is(.gebruikersmenu .menu a:hover, .gebruikersmenu .menu button:hover, .toevoegmenu .menu button:hover,
-    .beheermenu a:hover, .beheermenu a.active, .variabele:hover, a.terug:hover, .zijmenu-link:hover) {
+    .variabele:hover, a.terug:hover) {
     background: rgba(255, 255, 255, .06);
 }
 
@@ -166,10 +165,32 @@
     --bs-btn-color: #fff;
 }
 
-[data-bs-theme="dark"] .btn-group > .btn-check:checked + .btn,
-[data-bs-theme="dark"] .btn-group > .btn.active {
-    background: var(--bh-accent-zacht);
-    color: var(--bh-accent-donker);
+/* De knoppen boven de factuur (zoomen, draaien, Extern): een tint lichter dan de balk, niet wit. */
+[data-bs-theme="dark"] .btn-light {
+    --bs-btn-bg: rgba(255, 255, 255, .07);
+    --bs-btn-border-color: transparent;
+    --bs-btn-color: var(--bh-tekst);
+    --bs-btn-hover-bg: rgba(255, 255, 255, .13);
+    --bs-btn-hover-border-color: transparent;
+    --bs-btn-hover-color: var(--bh-tekst);
+    --bs-btn-active-bg: rgba(255, 255, 255, .17);
+    --bs-btn-active-border-color: transparent;
+    --bs-btn-active-color: var(--bh-tekst);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: transparent;
+    --bs-btn-disabled-color: var(--bh-zacht);
+}
+
+/* De keuze in een bak (Grootboek of Uitgebreid): iets lichter dan de bak, zoals het witte vlakje in licht. */
+[data-bs-theme="dark"] .btn-group.btn-group > .btn-check:checked + .btn.btn,
+[data-bs-theme="dark"] .btn-group.btn-group > .btn.btn.active,
+[data-bs-theme="dark"] .weergavewissel button.gekozen {
+    background: #323b47;
+    color: var(--bh-tekst);
+}
+
+[data-bs-theme="dark"] :is(.form-control, .form-select):hover:not(:disabled, :focus) {
+    border-color: #566270;
 }
 
 [data-bs-theme="dark"] .overzichtstabel :is(td.bedrag + td.bedrag, th.text-end + th.text-end) {
@@ -181,22 +202,18 @@
 }
 
 [data-bs-theme="dark"] .alert-warning {
-    background: var(--bh-warm-zacht);
-    border-color: #5a3b2c;
+    background: var(--bh-kop);
     color: var(--bh-tekst);
 }
 
-[data-bs-theme="dark"] .zijmenu-link.actief {
-    background: var(--bh-accent-zacht);
-    box-shadow: none;
+[data-bs-theme="dark"] .alert-danger {
+    border-color: #59353a;
+    background: var(--bh-warm-zacht);
+    color: #f0c9cb;
 }
 
 [data-bs-theme="dark"] .zijmenu-link > .icoon {
     color: #8a949f;
-}
-
-[data-bs-theme="dark"] .widget {
-    background: #20262e;
 }
 
 [data-bs-theme="dark"] .status.stip-open::before {
@@ -211,8 +228,8 @@
     color: var(--bh-zacht);
 }
 
-[data-bs-theme="dark"] .zoekvenster-achter {
-    background: rgba(0, 0, 0, .45);
+[data-bs-theme="dark"] :is(.zoekvenster-achter, .venster-achtergrond) {
+    background: rgba(0, 0, 0, .5);
 }
 
 /* Wat op papier hoort, blijft wit: de factuur in de viewer, het factuurontwerp en het voorbeeld. */
@@ -241,22 +258,53 @@ html.ruim .zijmenu-link {
     padding-bottom: .35rem;
 }
 
-/* De keuzes in het gebruikersmenu: klein kopje, de gekozen keuze met een vinkje-achtig streepje. */
+/* De keuzes in het gebruikersmenu: een klein kopje met de keuzes naast elkaar in een bak, de gekozen als wit vlakje. */
 .gebruikersmenu .menukeuze {
-    padding: .25rem 0;
-    border-bottom: 1px solid var(--bh-lijn);
+    display: flex;
+    gap: 2px;
+    margin: 0 .4rem .5rem;
+    padding: 2px;
+    border-radius: var(--bh-rond-klein);
+    background: var(--bh-vlak);
+    box-shadow: inset 0 0 0 1px var(--bh-lijn);
 }
 
-.gebruikersmenu .menukop {
+.gebruikersmenu .menukeuzekop {
     display: block;
-    padding: .2rem .9rem 0;
+    padding: .2rem .65rem .25rem;
     color: var(--bh-zacht);
-    font-size: .75rem;
+    font-size: .78rem;
 }
 
-.gebruikersmenu .menu button.gekozen {
-    box-shadow: inset 2px 0 0 var(--bh-accent);
-    font-weight: 600;
+.gebruikersmenu .menu .menukeuze button {
+    flex: 1;
+    padding: .2rem .4rem;
+    border-radius: 4px;
+    color: var(--bh-zacht);
+    font-size: .85rem;
+    text-align: center;
+}
+
+    .gebruikersmenu .menu .menukeuze button:hover {
+        background: none;
+        color: var(--bh-tekst);
+    }
+
+    .gebruikersmenu .menu .menukeuze button.gekozen {
+        background: var(--bh-oppervlak);
+        box-shadow: 0 1px 2px rgba(20, 30, 50, .16);
+        color: var(--bh-tekst);
+        font-weight: 600;
+    }
+
+[data-bs-theme="dark"] .gebruikersmenu .menu .menukeuze button.gekozen {
+    background: #323b47;
+}
+
+.gebruikersmenu .menukeuze + a {
+    margin-top: .25rem;
+    border-top: 1px solid var(--bh-lijn);
+    border-radius: 0 0 var(--bs-border-radius-sm) var(--bs-border-radius-sm);
 }
 
 /* Stapel splitsen: de tegels en het paneel donker; de pagina's zelf blijven wit (papier). */

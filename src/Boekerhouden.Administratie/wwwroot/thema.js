@@ -26,6 +26,13 @@
     }
   }
 
+  // Een andere stand (thema, dichtheid, zijbalk smal) vloeit over in plaats van te verspringen; ook voor toetsen.js.
+  // Niet voor een andere pagina: die staat er meteen.
+  window.vloeiend = function (stap) {
+    var rustig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (document.startViewTransition && !rustig) { document.startViewTransition(stap); } else { stap(); }
+  };
+
   pas();
   if (donkerSysteem && donkerSysteem.addEventListener) { donkerSysteem.addEventListener('change', pas); }
   document.addEventListener('click', function (e) {
@@ -33,7 +40,7 @@
     if (!knop) { return; }
     if (knop.hasAttribute('data-thema')) { bewaar('thema', knop.getAttribute('data-thema')); }
     else { bewaar('dichtheid', knop.getAttribute('data-dichtheid')); }
-    pas();
+    window.vloeiend(pas);
   });
   // Afdrukken altijd zwart op wit: de donkere weergave tijdens het afdrukken uit, daarna weer zoals gekozen.
   // Het moment in de afdrukkop (AdministratieKader) is dat van afdrukken, niet dat van openen.

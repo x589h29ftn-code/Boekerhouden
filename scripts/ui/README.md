@@ -12,6 +12,7 @@ scripts/ui/herstart.sh && node scripts/ui/schakelaars.js /tmp/schermen   # alle 
 scripts/ui/herstart.sh && node scripts/ui/druk.js        # dubbelklikken, twee tabbladen, terugknop, trage verbinding
 scripts/ui/herstart.sh && node scripts/ui/snelwisselen.js 15   # snel heen en weer tussen pagina's (150 ms, WACHT=60 sneller): geen fout in beeld
 scripts/ui/herstart.sh && node scripts/ui/overgangen.js /tmp/schermen voor   # vensters, menu's, panelen zacht; paginawissel zonder beweging; laadschets en melding licht en donker
+scripts/ui/herstart.sh && node scripts/ui/beweging.js    # paginawissel zonder leeg beeld, schuivend menu-item en tabblad, menu's sluiten (klik ernaast, Escape), zoekvenster in het midden, "minder beweging"
 scripts/ui/herstart.sh && BREEDTE=1400 node scripts/ui/verwerkbreedte.js /tmp/schermen   # verwerkscherm op 1600/1920/2560 breed: nooit breder dan het venster
 scripts/ui/herstart.sh && node scripts/ui/verkoopvoorbeeld.js [/tmp/schermen]   # nieuwe verkoopfactuur van 1200 tot 1920 breed: het voorbeeld in beeld, de regels houden hun breedte
 scripts/ui/herstart.sh && node scripts/ui/relaties.js <auditfile.xaf> [/tmp/schermen]   # Relaties: zoeken op naam en IBAN, niets gevonden, leegmaken, zelfde plek als het verkoopboek

@@ -30,11 +30,12 @@ function totp(sleutel) {
   await page.fill('#naam', 'Voorbeeld Handel B.V.'); await page.selectOption('#schema', 'Sifer'); await page.click('text=Aanmaken');
   await page.waitForURL(/\/a\/[0-9a-f-]+\/instellingen$/); const id = page.url().split('/a/')[1].split('/')[0];
 
-  // De knoppen rechts in de kop (naast de titel), zonder de knoppen in een menu dat openstaat.
+  // De knoppen rechts in de kop (naast de titel), zonder de knoppen in een menu dat openstaat. Van een paar (Activa,
+  // Activastaat) telt de bak eromheen: die is zo hoog als een knop.
   const kopknoppen = () => page.evaluate(() => {
     const kop = document.querySelector('.paginakop')?.parentElement; if (!kop) return null;
     return [...kop.querySelectorAll('.btn')].filter(b => !b.closest('.menu') && b.offsetParent)
-      .map(b => ({ tekst: (b.textContent || b.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 30), hoogte: Math.round(b.getBoundingClientRect().height) }));
+      .map(b => ({ tekst: (b.textContent || b.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 30), hoogte: Math.round((b.closest('.btn-group') || b).getBoundingClientRect().height) }));
   });
   // Even hoog als Facturen inlezen bij inkoop en Nieuw bij de vaste activa.
   await page.goto(`${basis}/a/${id}/inkoop`); await page.waitForTimeout(1300);

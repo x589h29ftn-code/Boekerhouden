@@ -10,15 +10,20 @@
 
 @* Op een wit vlak, zoals de startpagina. *@
 <div class="startinhoud">
-<nav aria-label="kruimelpad">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/">Administraties</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Nieuw</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-3">Nieuwe administratie</h1>
+@* De kop zoals op een detailscherm in een administratie: de pijl terug, het kruimelpad en de titel. *@
+<div class="d-flex align-items-center flex-wrap gap-3 mb-3">
+    <a class="terug" href="/" title="Terug" aria-label="Terug"><Icoon Naam="arrow-left" /></a>
+    <div class="me-auto paginakop">
+        <nav class="kruimel" aria-label="Kruimelpad">
+            <a href="/">Administraties</a>
+            <Icoon Naam="caret-right" />
+            <span>Nieuwe administratie</span>
+        </nav>
+        <h1 class="h3 mb-0">Nieuwe administratie</h1>
+    </div>
+</div>
 <Foutmeldingen Fouten="fouten" />
-<div class="card card-body" style="max-width: 36rem">
+<div class="nieuwe-administratie">
     <div class="row g-2 mb-2">
         <div class="col-4">
             <label class="form-label" for="klantnummer" title="Het nummer van de klant bij het kantoor; staat vooraan in de lijst met administraties">Klantnummer</label>

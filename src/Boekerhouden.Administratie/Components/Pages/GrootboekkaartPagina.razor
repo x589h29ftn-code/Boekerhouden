@@ -9,14 +9,10 @@
     <Kenmerken>
         @if (Alle && kaarten is not null)
         {
-            <span>@Weergave.Datum(van) t/m @Weergave.Datum(tot)</span>
-            <span class="scheiding">·</span>
             <span>@kaarten.Count @(kaarten.Count == 1 ? "rekening" : "rekeningen")</span>
         }
         else if (kaart is { } k)
         {
-            <span>@Weergave.Datum(k.Van) t/m @Weergave.Datum(k.Tot)</span>
-            <span class="scheiding">·</span>
             <span>begin @Weergave.Bedrag(k.Beginsaldo)</span>
             <span class="scheiding">·</span>
             <span>@k.Mutaties.Count @(k.Mutaties.Count == 1 ? "mutatie" : "mutaties")</span>

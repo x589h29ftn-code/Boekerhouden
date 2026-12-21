@@ -68,7 +68,7 @@ public sealed class StartpaginaTests
     {
         var pagina = Bron("Components", "Pages", "Administraties.razor");
         Assert.DoesNotContain("regelacties", pagina, StringComparison.Ordinal);
-        Assert.Contains(@"<span class=""knopmenu regelmenu"" @onkeydown=""SluitMetEscape"">", pagina, StringComparison.Ordinal);
+        Assert.Contains(@"<span class=""knopmenu regelmenu"">", pagina, StringComparison.Ordinal);
         Assert.Contains(@"aria-haspopup=""menu""", pagina, StringComparison.Ordinal);
         Assert.Contains(@"<Icoon Naam=""ellipsis"" />", pagina, StringComparison.Ordinal);
         Assert.Contains(@"<span class=""menu"" role=""menu"">", pagina, StringComparison.Ordinal);

@@ -9,22 +9,31 @@ namespace Boekerhouden.Administratie.Components.Gedeeld;
 /// </summary>
 public sealed class Grafiek
 {
-    public const double Breedte = 720;
-    public const double Hoogte = 240;
-    public const double Links = 64;
-    public const double Rechts = 8;
+    public const double Links = 56;
+    public const double Rechts = 6;
     public const double Boven = 10;
-    public const double Onder = 26;
+    public const double Onder = 24;
 
     private static readonly CultureInfo Nederlands = CultureInfo.GetCultureInfo("nl-NL");
 
-    /// <summary>Een as over alle waarden, met 0 erin: 4 tot 6 stappen van 1, 2, 2,5 of 5 maal een macht van tien.</summary>
-    public Grafiek(IEnumerable<decimal> waarden, int kolommen)
+    private static readonly string[] Maandenkort = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+
+    /// <summary>
+    /// Een as over alle waarden, met 0 erin: 4 tot 6 stappen van 1, 2, 2,5 of 5 maal een macht van tien. Het vlak is
+    /// ongeveer zo breed als de tegel (<paramref name="breed"/> kolommen in het raster van het dashboard), zodat lijnen
+    /// en staafjes in een smalle tegel niet klein worden en in een brede niet grof.
+    /// </summary>
+    public Grafiek(IEnumerable<decimal> waarden, int kolommen, int breed = 2)
     {
+        (Breedte, Hoogte) = breed switch { <= 1 => (300d, 200d), 2 => (600d, 212d), 3 => (900d, 224d), _ => (1200d, 240d) };
         var lijst = waarden.Select(w => (double)w).Append(0).ToList();
         (Min, Max, Stap) = Schaal(lijst.Min(), lijst.Max());
         Kolommen = Math.Max(kolommen, 1);
     }
+
+    public double Breedte { get; }
+
+    public double Hoogte { get; }
 
     public double Min { get; }
 
@@ -36,6 +45,12 @@ public sealed class Grafiek
 
     /// <summary>De breedte van één maand.</summary>
     public double Band => (Breedte - Links - Rechts) / Kolommen;
+
+    /// <summary>De breedte van één staafje als er twee naast elkaar staan, met lucht tussen de maanden.</summary>
+    public double Staafbreedte => Math.Min(16, Band * .3);
+
+    /// <summary>Of deze maand een naam onder de as krijgt: in een smalle tegel om de drie maanden.</summary>
+    public bool MetNaam(int kolom) => Band >= 26 || kolom % 3 == 0;
 
     public double Midden(int kolom) => Links + ((kolom + .5) * Band);
 
@@ -88,6 +103,13 @@ public sealed class Grafiek
     public static MarkupString Label(double x, double y, string anker, string tekst) =>
         new($"<text class=\"as\" x=\"{G(x)}\" y=\"{G(y)}\" text-anchor=\"{anker}\">{System.Net.WebUtility.HtmlEncode(tekst)}</text>");
 
+    /// <summary>De plek van het aanwijsvlak van één maand over de grafiek, in procenten van het vlak.</summary>
+    public string Raakplek(int kolom) => string.Create(CultureInfo.InvariantCulture,
+        $"left:{(Links + (kolom * Band)) / Breedte * 100:0.###}%;width:{Band / Breedte * 100:0.###}%;bottom:{Onder / Hoogte * 100:0.###}%");
+
+    /// <summary>De uitleg bij een maand komt aan de kant waar ruimte is: in de tweede helft links.</summary>
+    public string? Tipkant(int kolom) => kolom >= (Kolommen + 1) / 2 ? "links" : null;
+
     /// <summary>Een getal in een SVG-attribuut.</summary>
     public static string G(double getal) => getal.ToString("0.#", CultureInfo.InvariantCulture);
 
@@ -99,6 +121,7 @@ public sealed class Grafiek
     public static string Maandnaam(DateOnly maand) => maand.ToString("MMMM", Nederlands);
 
     /// <summary>Kort onder de as: "jan", of "jan 26" als de grafiek over twee jaren loopt.</summary>
-    public static string Maandkort(DateOnly maand, bool metJaar) =>
-        metJaar && maand.Month == 1 ? maand.ToString("MMM yy", Nederlands).Replace(".", "", StringComparison.Ordinal) : Maandnaam(maand)[..3];
+    public static string Maandkort(DateOnly maand, bool metJaar) => metJaar && maand.Month == 1
+        ? $"jan {maand.Year % 100:00}"
+        : Maandenkort[maand.Month - 1];
 }

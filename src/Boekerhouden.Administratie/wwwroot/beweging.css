@@ -1,0 +1,91 @@
+/* Beweging: wat binnenkomt, gaat ook zacht weer weg. Hoort bij beweging.js en wordt als laatste geladen (vóór
+   afdrukken.css). Geen beweging van de pagina zelf: een andere pagina staat er meteen.
+
+   - Alles duurt hoogstens een kwart seconde en houdt niemand op: tijdens het verdwijnen kun je er al doorheen klikken.
+   - Met "minder beweging" in het besturingssysteem valt alles weg (onderaan, en in beweging.js). */
+
+/* ---------- Menu's met een uitklapper (gebruiker, Weergave) ----------
+   Openen doet de animatie van het menu zelf; bij het sluiten vervaagt de inhoud in plaats van weg te springen. */
+.gebruikersmenu[open] .menu {
+    transform-origin: top right;
+    animation: bh-menu 160ms var(--bh-curve) both;
+}
+
+.uitklapmenu::details-content {
+    opacity: 0;
+    transition: opacity 110ms ease, content-visibility 110ms allow-discrete;
+}
+
+.uitklapmenu[open]::details-content {
+    opacity: 1;
+}
+
+/* ---------- Aan de slag: open en dicht schuiven ---------- */
+details.aandeslag {
+    interpolate-size: allow-keywords;
+}
+
+    details.aandeslag::details-content {
+        height: 0;
+        overflow: clip;
+        transition: height 240ms var(--bh-curve), content-visibility 240ms allow-discrete;
+    }
+
+    details.aandeslag[open]::details-content {
+        height: auto;
+    }
+
+/* ---------- De uitleg bij het vraagteken ---------- */
+.paginahulp {
+    opacity: 0;
+    transform: translateY(.25rem) scale(.985);
+    transform-origin: bottom right;
+    transition: opacity 120ms ease, transform 160ms var(--bh-curve), display 120ms allow-discrete, overlay 120ms allow-discrete;
+}
+
+    .paginahulp:popover-open {
+        opacity: 1;
+        transform: none;
+    }
+
+@starting-style {
+    .paginahulp:popover-open {
+        opacity: 0;
+        transform: translateY(.25rem) scale(.985);
+    }
+}
+
+/* ---------- De balk bij een selectie komt van onderen omhoog ---------- */
+.actiebalk {
+    animation: bh-balk 180ms var(--bh-curve) backwards;
+}
+
+@keyframes bh-balk {
+    from {
+        opacity: 0;
+        transform: translateY(.6rem);
+    }
+}
+
+/* ---------- Wat verdwijnt (beweging.js zet het nog even terug) ----------
+   Niet meer aan te klikken, en de animatie van het binnenkomen begint niet opnieuw. */
+.gaat-weg, .gaat-weg * {
+    animation: none !important;
+    pointer-events: none !important;
+}
+
+/* ---------- De zijbalk smaller of breder, en licht of donker: de hele pagina vloeit over ---------- */
+::view-transition-old(root), ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gebruikersmenu[open] .menu, .actiebalk {
+        animation: none;
+    }
+
+    .uitklapmenu::details-content, details.aandeslag::details-content, .paginahulp {
+        transition: none;
+    }
+}

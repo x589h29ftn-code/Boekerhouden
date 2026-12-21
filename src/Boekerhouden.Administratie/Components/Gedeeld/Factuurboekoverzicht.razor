@@ -80,8 +80,8 @@
                             <tr class="klikbaar" title="@(r.Document is null ? "Naar de boeking" : "Naar de factuur")" @onclick="() => Open(r)">
                                 <td class="text-nowrap">@Weergave.Datum(r.Datum)</td>
                                 <td class="text-nowrap text-secondary">@r.Dagboek @r.Boekstuk</td>
-                                <td title="@r.Relatie">@r.Leverancier</td>
-                                <td>@r.Factuurnummer</td>
+                                <td class="relatienaam" title="@r.Relatie">@r.Leverancier</td>
+                                <td class="text-nowrap">@r.Factuurnummer</td>
                                 <td class="omschrijving" title="@r.Omschrijving">@r.Omschrijving</td>
                                 <td class="small text-secondary text-nowrap" title="@Automatisering.Uitleg(r.Verwerking)">@Automatisering.Naam(r.Verwerking)</td>
                                 <td class="bedrag text-end">@Weergave.Bedrag(r.Exclusief)</td>

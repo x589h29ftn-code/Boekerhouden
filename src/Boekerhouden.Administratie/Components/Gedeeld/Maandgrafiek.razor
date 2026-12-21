@@ -1,5 +1,6 @@
 @* Omzet en inkoop (of alle kosten) per maand als staafjes, het resultaat als lijn; één as in euro's. Als SVG zonder
-   script (CSP): per maand een vlak met een tooltip met alle bedragen, dat naar de kolommenbalans van die maand gaat.
+   script (CSP), met daaroverheen per maand een link naar de kolommenbalans van die maand; bij aanwijzen staan de
+   bedragen van die maand ernaast.
    Kleuren: --grafiek-1..3 in administratie.css (gecontroleerd op kleurenblindheid en contrast). Met Tabel dezelfde
    cijfers als tabel (zonder legenda: de kolommen zeggen het). *@
 @using Boekerhouden.Boekhouding.Grootboek
@@ -43,44 +44,50 @@
     }
     else
     {
-        <svg viewBox="0 0 @Breedte @Hoogte" role="img" aria-label="@($"Omzet, {KostenNaam.ToLowerInvariant()} en resultaat per maand")">
-            @foreach (var t in vlak.Ticks)
-            {
-                <line class="raster @(t == 0 ? "nul" : null)" x1="@G(Links)" x2="@G(Breedte - Rechts)" y1="@G(vlak.Y(t))" y2="@G(vlak.Y(t))" />
-                @Label(Links - 8, vlak.Y(t) + 4, "end", Asgetal(t))
-            }
+        <div class="grafiekvlak">
+            <svg viewBox="0 0 @G(vlak.Breedte) @G(vlak.Hoogte)" style="--vb:@G(vlak.Breedte)" role="img" aria-label="@($"Omzet, {KostenNaam.ToLowerInvariant()} en resultaat per maand")">
+                @foreach (var t in vlak.Ticks)
+                {
+                    <line class="raster @(t == 0 ? "nul" : null)" x1="@G(Links)" x2="@G(vlak.Breedte - Rechts)" y1="@G(vlak.Y(t))" y2="@G(vlak.Y(t))" />
+                    @Label(Links - 8, vlak.Y(t) + 4, "end", Asgetal(t))
+                }
+                @for (var i = 0; i < Maanden.Count; i++)
+                {
+                    var m = Maanden[i];
+                    var midden = vlak.Midden(i);
+                    @if (vlak.MetNaam(i))
+                    {
+                        @Label(midden, vlak.Hoogte - 6, "middle", Maandkort(m.Maand, false))
+                    }
+                    <path class="staaf omzet" d="@vlak.Staaf(midden - vlak.Staafbreedte - 1, vlak.Staafbreedte, m.Omzet)" />
+                    <path class="staaf kosten" d="@vlak.Staaf(midden + 1, vlak.Staafbreedte, Kosten(m))" />
+                }
+                @if (Lijnpunten.Count > 1)
+                {
+                    <polyline class="lijn" points="@string.Join(' ', Lijnpunten.Select(p => $"{G(p.X)},{G(p.Y)}"))" />
+                }
+                @foreach (var p in Lijnpunten)
+                {
+                    <circle class="punt" cx="@G(p.X)" cy="@G(p.Y)" r="3.5" />
+                }
+            </svg>
             @for (var i = 0; i < Maanden.Count; i++)
             {
                 var m = Maanden[i];
-                var midden = vlak.Midden(i);
-                @Label(midden, Hoogte - 6, "middle", Maandkort(m.Maand, false))
-                <path class="staaf omzet" d="@vlak.Staaf(midden - Staafbreedte - 1, Staafbreedte, m.Omzet)" />
-                <path class="staaf kosten" d="@vlak.Staaf(midden + 1, Staafbreedte, Kosten(m))" />
-            }
-            @if (Lijnpunten.Count > 1)
-            {
-                <polyline class="lijn" points="@string.Join(' ', Lijnpunten.Select(p => $"{G(p.X)},{G(p.Y)}"))" />
-            }
-            @foreach (var p in Lijnpunten)
-            {
-                <circle class="punt" cx="@G(p.X)" cy="@G(p.Y)" r="4" />
-            }
-            @for (var i = 0; i < Maanden.Count; i++)
-            {
-                var m = Maanden[i];
-                <a href="@Adres(m.Maand)">
-                    <rect class="raakvlak" x="@G(Links + i * vlak.Band)" y="0" width="@G(vlak.Band)" height="@G(Hoogte - Onder)">
-                        <title>@Maandnaam(m.Maand)&#10;Omzet: @Weergave.BedragHeel(m.Omzet)&#10;@KostenNaam: @Weergave.BedragHeel(Kosten(m))&#10;Resultaat: @Weergave.BedragHeel(m.Resultaat)</title>
-                    </rect>
+                <a class="raakvlak" href="@Adres(m.Maand)" style="@vlak.Raakplek(i)" aria-label="@($"{Maandnaam(m.Maand)}: omzet {Weergave.BedragHeel(m.Omzet)}, {KostenNaam.ToLowerInvariant()} {Weergave.BedragHeel(Kosten(m))}, resultaat {Weergave.BedragHeel(m.Resultaat)}")">
+                    <span class="grafiektip @vlak.Tipkant(i)">
+                        <span class="tipkop">@Maandnaam(m.Maand)</span>
+                        <span><span class="sleutel staaf omzet"></span>Omzet</span><span class="tipbedrag">@Weergave.BedragHeel(m.Omzet)</span>
+                        <span><span class="sleutel staaf kosten"></span>@KostenNaam</span><span class="tipbedrag">@Weergave.BedragHeel(Kosten(m))</span>
+                        <span><span class="sleutel lijn"></span>Resultaat</span><span class="tipbedrag">@Weergave.BedragHeel(m.Resultaat)</span>
+                    </span>
                 </a>
             }
-        </svg>
+        </div>
     }
 </div>
 
 @code {
-    private const double Staafbreedte = 16;
-
     private bool tabel;
     private Grafiek vlak = new([], 12);
 
@@ -95,6 +102,10 @@
     [Parameter]
     public DateOnly Tot { get; set; } = DateOnly.MaxValue;
 
+    /// <summary>Hoeveel kolommen van het dashboard de tegel breed is.</summary>
+    [Parameter]
+    public int Breed { get; set; } = 2;
+
     /// <summary>Waar een maand naartoe gaat (de kolommenbalans van die maand).</summary>
     [Parameter, EditorRequired]
     public Func<DateOnly, string> Adres { get; set; } = _ => "";
@@ -107,5 +118,5 @@
         [.. Maanden.Select((m, i) => (m, i)).Where(x => x.m.Maand <= Tot).Select(x => (vlak.Midden(x.i), vlak.Y(x.m.Resultaat)))];
 
     protected override void OnParametersSet() =>
-        vlak = new Grafiek(Maanden.SelectMany(m => new[] { m.Omzet, Kosten(m), m.Resultaat }), Maanden.Count);
+        vlak = new Grafiek(Maanden.SelectMany(m => new[] { m.Omzet, Kosten(m), m.Resultaat }), Maanden.Count, Breed);
 }

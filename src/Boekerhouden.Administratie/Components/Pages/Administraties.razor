@@ -120,7 +120,7 @@ else
                             }
                             @if (a.Rol == Lidmaatschapsrol.Kantoor || beheerder)
                             {
-                                <span class="knopmenu regelmenu" @onkeydown="SluitMetEscape">
+                                <span class="knopmenu regelmenu">
                                     <button type="button" class="icoonknop" aria-haspopup="menu" aria-expanded="@(menuVoor == a.Id ? "true" : "false")" aria-label="@($"Acties voor {a.Naam}")" title="Archiveren of verwijderen" @onclick="() => menuVoor = menuVoor == a.Id ? null : a.Id"><Icoon Naam="ellipsis" /></button>
                                     @if (menuVoor == a.Id)
                                     {
@@ -238,14 +238,6 @@ else
 
     private static string? Kenmerken(AdministratieKop a) =>
         string.Join(" · ", new[] { a.KvkNummer is { } k ? $"KvK {k}" : null, a.BtwNummer is { } b ? $"btw {b}" : null }.Where(t => t is not null)) is { Length: > 0 } t ? t : null;
-
-    private void SluitMetEscape(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            menuVoor = null;
-        }
-    }
 
     /// <summary>Een keuze uit het menu van een regel: eerst het menu dicht, dan de actie.</summary>
     private Task Kies(Func<Task> actie)

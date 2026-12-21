@@ -149,7 +149,7 @@
                 <div class="actiebalk">
                     <span>@gekozen.Count gekozen</span>
                     <button class="btn btn-sm btn-primary" disabled="@bezig" @onclick="MaakDefinitief">@(Maken ? "Definitief maken" : "Boeken")</button>
-                    <VerwijderKnop Bezig="bezig" Bevestigd="VerwijderGekozen" />
+                    <VerwijderKnop Klasse="" Bezig="bezig" Bevestigd="VerwijderGekozen" />
                     <button class="btn btn-sm btn-link text-secondary ms-auto" @onclick="() => gekozen.Clear()">Niets kiezen</button>
                 </div>
             }

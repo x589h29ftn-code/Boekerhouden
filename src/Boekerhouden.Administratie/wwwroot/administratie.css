@@ -1164,7 +1164,7 @@ body.scheiding-slepen {
 }
 
 /* Inkoopboek: een lange omschrijving op één regel, de rest in de tooltip. */
-.overzichtstabel td.omschrijving {
+.overzichtstabel td.omschrijving, .overzichtstabel td.relatienaam {
     max-width: 24rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1556,9 +1556,9 @@ body *:not(#geen):not(.factuurvoorbeeld-pagina *, .ontwerpvlak-pagina *)::after 
 /* Dashboard: widgets in een raster van vier (twee op een smal scherm, één op een telefoon); de grafiek is twee breed.
    Rustig: grijze kop, één kerngetal, verder gewone tekst; de pijl naar de pagina pas bij aanwijzen. */
 .dashboard {
-    --grafiek-1: #3168b8; /* omzet */
-    --grafiek-2: #c9622c; /* inkoop of kosten */
-    --grafiek-3: #17946a; /* resultaat */
+    --grafiek-1: #2c5aa0; /* omzet */
+    --grafiek-2: #b8791a; /* inkoop of kosten */
+    --grafiek-3: #0a8f73; /* resultaat */
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--r3); align-items: stretch;
 }
 @media (max-width: 1199.98px) { .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1586,8 +1586,8 @@ body *:not(#geen):not(.factuurvoorbeeld-pagina *, .ontwerpvlak-pagina *)::after 
 .widgetacties .icoonknop:hover:not(:disabled) { color: var(--bh-accent); background: var(--bh-accent-zacht); }
 .widgetacties .icoonknop:disabled { opacity: .35; }
 .dashboard.aanpassen .widget:not(.toevoegen) { border-style: dashed; border-color: var(--bh-lijn-sterk); }
-.dashboard.aanpassen .widget.b1 .widgetkop { flex-wrap: wrap; }
-.dashboard.aanpassen .widget.b1 .widgetkop h2 { flex-basis: 100%; }
+.dashboard.aanpassen .widgetkop { flex-wrap: wrap; }
+.dashboard.aanpassen .widgetkop h2 { flex-basis: 100%; }
 .dashboard .widget.toevoegen { background: transparent; border-style: dashed; }
 a.kerngetal { display: inline-block; text-decoration: none; }
 a.kerngetal:hover { color: var(--bh-accent); }
@@ -1602,6 +1602,10 @@ a.kerngetal:hover { color: var(--bh-accent); }
 .widgettabel td, .widgettabel th { padding: .1875rem 0; border-top: 1px solid #eceeef; }
 .widgettabel thead th { border-top: 0; font-weight: 400; color: var(--bh-zacht); font-size: .8125rem; }
 .widgettabel td + td, .widgettabel th + th { padding-left: var(--r2); white-space: nowrap; }
+/* De naam van de rekening met erachter wat er nog te doen is; in een smalle tegel komt dat eronder. */
+.rekeningtabel td { vertical-align: baseline; }
+.rekeningtabel td:first-child { width: 100%; max-width: 0; }
+.rekeningtabel td:first-child > a { display: inline-block; max-width: 100%; margin-right: .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .widgettabel tr.totaal td { border-top-color: var(--bh-lijn-sterk); }
 .margetabel td.procent { padding-left: var(--r1); font-size: .8125rem; }
 .margetabel .procent { width: 3.75rem; min-width: 3.75rem; }
@@ -1615,17 +1619,30 @@ a.kerngetal:hover { color: var(--bh-accent); }
 .maandgrafiek .sleutel.omzet { background: var(--grafiek-1); }
 .maandgrafiek .sleutel.kosten { background: var(--grafiek-2); }
 .maandgrafiek .sleutel.lijn { width: 14px; height: 2px; background: var(--grafiek-3); border-radius: 1px; }
-.maandgrafiek svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grafiekvlak > svg { display: block; width: 100%; height: auto; overflow: visible; }
 .maandgrafiek .raster { stroke: var(--bh-lijn); stroke-width: 1; shape-rendering: crispEdges; }
 .maandgrafiek .raster.nul { stroke: var(--bh-zacht); stroke-opacity: .6; }
 .maandgrafiek .as { fill: var(--bh-zacht); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* De tekst op de as is altijd 11 pixels op het scherm, ook als de grafiek voor een brede tegel wordt uitvergroot. */
+.maandgrafiek .grafiekvlak { position: relative; container-type: inline-size; }
+@supports (font-size: calc(11px * (100cqw / 1px))) {
+    .maandgrafiek .as { font-size: clamp(7px, calc(11px * var(--vb) / (100cqw / 1px)), 15px); }
+}
 .maandgrafiek .staaf.omzet { fill: var(--grafiek-1); }
 .maandgrafiek .staaf.kosten { fill: var(--grafiek-2); }
 .maandgrafiek .lijn { fill: none; stroke: var(--grafiek-3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .maandgrafiek .punt { fill: var(--grafiek-3); stroke: var(--bh-oppervlak, #fff); stroke-width: 2; }
-.maandgrafiek .raakvlak { fill: transparent; }
-.maandgrafiek .raakvlak:hover { fill: rgba(36, 66, 110, .05); }
-.maandgrafiek a { cursor: pointer; }
+/* Per maand een link over de grafiek; bij aanwijzen licht de maand op en staan de bedragen ernaast. */
+.maandgrafiek .raakvlak { position: absolute; top: 0; border-radius: var(--bh-rond-klein); color: inherit; text-decoration: none; }
+.maandgrafiek .raakvlak:is(:hover, :focus-visible) { background: var(--bh-aanwijs); outline: none; }
+.grafiektip { position: absolute; z-index: 20; top: 0; left: calc(100% + .4rem); display: grid; grid-template-columns: auto auto; gap: .2rem 1rem; width: max-content; padding: .55rem .75rem .6rem; border: 1px solid var(--bh-lijn); border-radius: var(--bh-rond-midden); background: var(--bh-oppervlak); box-shadow: var(--bh-schaduw-hoog); color: var(--bh-tekst); font-size: .8125rem; line-height: 1.35; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--bh-snel) ease, visibility var(--bh-snel); }
+.grafiektip.links { right: calc(100% + .4rem); left: auto; }
+.raakvlak:is(:hover, :focus-visible) > .grafiektip { opacity: 1; visibility: visible; }
+.grafiektip .tipkop { grid-column: 1 / -1; margin-bottom: .1rem; }
+.grafiektip .tipkop::first-letter { text-transform: uppercase; }
+.grafiektip .tipbedrag { text-align: right; font-variant-numeric: tabular-nums; }
+.grafiektip .sleutel { display: inline-block; margin-right: .45rem; }
+.grafiektip .sleutel.lijn { vertical-align: middle; }
 .liquiditeitsgrafiek .lijn { stroke: var(--grafiek-1); }
 .liquiditeitsgrafiek .punt { fill: var(--grafiek-1); }
 .grafiektabel a { color: inherit; }
@@ -2270,6 +2287,10 @@ a.kerngetal:hover { color: var(--bh-accent); }
     margin-left: 0;
 }
 
+.nieuwe-administratie {
+    max-width: 36rem;
+}
+
 /* Activakaart: de wijzigingen van de afschrijving, één per regel; Verwijderen pas bij aanwijzen. */
 .herzieningen .herziening {
     font-size: .875rem;
@@ -2729,7 +2750,7 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
         height: 2.2rem;
         padding: 0 .9rem 0 2.3rem;
         border: 1px solid transparent;
-        border-radius: 999px;
+        border-radius: var(--bh-rond-klein);
         background: var(--bh-vlak);
         color: var(--bh-tekst);
         font-size: .9rem;
@@ -2747,7 +2768,7 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
     width: 6rem;
     min-width: 4.5rem;
     height: 2.2rem;
-    border-radius: 999px;
+    border-radius: var(--bh-rond-klein);
 }
 
 select.afschrift-filter {

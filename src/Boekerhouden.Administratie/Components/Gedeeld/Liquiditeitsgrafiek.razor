@@ -1,7 +1,7 @@
 @* Het saldo van alle bank- en kasrekeningen samen aan het eind van elke maand, als lijn; de nullijn duidelijker dan de
    rest van het raster, zodat een negatief saldo meteen opvalt (zonder vlak eronder, dat las als een staaf).
-   Eén reeks, dus geen legenda (de titel zegt wat het is). Per maand een tooltip met de saldi per rekening; aanklikken
-   gaat naar de kolommenbalans van die maand. Met Tabel dezelfde cijfers als tabel. *@
+   Eén reeks, dus geen legenda (de titel zegt wat het is). Bij het aanwijzen van een maand de saldi per rekening ernaast;
+   aanklikken gaat naar de kolommenbalans van die maand. Met Tabel dezelfde cijfers als tabel. *@
 @using static Boekerhouden.Administratie.Components.Gedeeld.Grafiek
 
 <div class="maandgrafiek liquiditeitsgrafiek">
@@ -28,34 +28,47 @@
     }
     else
     {
-        <svg viewBox="0 0 @Breedte @Hoogte" role="img" aria-label="Saldo van bank en kas aan het eind van elke maand">
-            @foreach (var t in vlak.Ticks)
-            {
-                <line class="raster @(t == 0 ? "nul" : null)" x1="@G(Links)" x2="@G(Breedte - Rechts)" y1="@G(vlak.Y(t))" y2="@G(vlak.Y(t))" />
-                @Label(Links - 8, vlak.Y(t) + 4, "end", Asgetal(t))
-            }
-            @for (var i = 0; i < Maanden.Count; i++)
-            {
-                @Label(vlak.Midden(i), Hoogte - 6, "middle", Maandkort(Maanden[i].Maand, OverJaren))
-            }
-            @if (Maanden.Count > 1)
-            {
-                <polyline class="lijn" points="@string.Join(' ', Maanden.Select((m, i) => $"{G(vlak.Midden(i))},{G(vlak.Y(m.Saldo))}"))" />
-            }
-            @for (var i = 0; i < Maanden.Count; i++)
-            {
-                <circle class="punt" cx="@G(vlak.Midden(i))" cy="@G(vlak.Y(Maanden[i].Saldo))" r="4" />
-            }
+        <div class="grafiekvlak">
+            <svg viewBox="0 0 @G(vlak.Breedte) @G(vlak.Hoogte)" style="--vb:@G(vlak.Breedte)" role="img" aria-label="Saldo van bank en kas aan het eind van elke maand">
+                @foreach (var t in vlak.Ticks)
+                {
+                    <line class="raster @(t == 0 ? "nul" : null)" x1="@G(Links)" x2="@G(vlak.Breedte - Rechts)" y1="@G(vlak.Y(t))" y2="@G(vlak.Y(t))" />
+                    @Label(Links - 8, vlak.Y(t) + 4, "end", Asgetal(t))
+                }
+                @for (var i = 0; i < Maanden.Count; i++)
+                {
+                    @if (vlak.MetNaam(i))
+                    {
+                        @Label(vlak.Midden(i), vlak.Hoogte - 6, "middle", Maandkort(Maanden[i].Maand, OverJaren))
+                    }
+                }
+                @if (Maanden.Count > 1)
+                {
+                    <polyline class="lijn" points="@string.Join(' ', Maanden.Select((m, i) => $"{G(vlak.Midden(i))},{G(vlak.Y(m.Saldo))}"))" />
+                }
+                @for (var i = 0; i < Maanden.Count; i++)
+                {
+                    <circle class="punt" cx="@G(vlak.Midden(i))" cy="@G(vlak.Y(Maanden[i].Saldo))" r="3.5" />
+                }
+            </svg>
             @for (var i = 0; i < Maanden.Count; i++)
             {
                 var m = Maanden[i];
-                <a href="@Adres(m)">
-                    <rect class="raakvlak" x="@G(Links + i * vlak.Band)" y="0" width="@G(vlak.Band)" height="@G(Hoogte - Onder)">
-                        <title>@Tooltip(m)</title>
-                    </rect>
+                <a class="raakvlak" href="@Adres(m)" style="@vlak.Raakplek(i)" aria-label="@Uitleg(m)">
+                    <span class="grafiektip @vlak.Tipkant(i)">
+                        <span class="tipkop">@Maandnaam(m.Maand) @m.Maand.Year</span>
+                        <span>Saldo t/m @Weergave.Datum(m.Tot)</span><span class="tipbedrag">@Weergave.BedragHeel(m.Saldo)</span>
+                        @if (m.PerRekening.Count > 1)
+                        {
+                            @foreach (var r in m.PerRekening)
+                            {
+                                <span class="zacht">@r.Naam</span><span class="tipbedrag zacht">@Weergave.BedragHeel(r.Saldo)</span>
+                            }
+                        }
+                    </span>
                 </a>
             }
-        </svg>
+        </div>
     }
 </div>
 
@@ -66,15 +79,19 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<Diensten.Liquiditeitsmaand> Maanden { get; set; } = [];
 
+    /// <summary>Hoeveel kolommen van het dashboard de tegel breed is.</summary>
+    [Parameter]
+    public int Breed { get; set; } = 2;
+
     /// <summary>Waar een maand naartoe gaat (de kolommenbalans van die maand).</summary>
     [Parameter, EditorRequired]
     public Func<Diensten.Liquiditeitsmaand, string> Adres { get; set; } = _ => "";
 
     private bool OverJaren => Maanden.Select(m => m.Maand.Year).Distinct().Count() > 1;
 
-    private static string Tooltip(Diensten.Liquiditeitsmaand m) =>
+    private static string Uitleg(Diensten.Liquiditeitsmaand m) =>
         $"{Maandnaam(m.Maand)} {m.Maand.Year} (t/m {Weergave.Datum(m.Tot)}): {Weergave.BedragHeel(m.Saldo)}" +
-        string.Concat(m.PerRekening.Select(r => $"\n{r.Naam}: {Weergave.BedragHeel(r.Saldo)}"));
+        string.Concat(m.PerRekening.Select(r => $", {r.Naam} {Weergave.BedragHeel(r.Saldo)}"));
 
-    protected override void OnParametersSet() => vlak = new Grafiek(Maanden.Select(m => m.Saldo), Maanden.Count);
+    protected override void OnParametersSet() => vlak = new Grafiek(Maanden.Select(m => m.Saldo), Maanden.Count, Breed);
 }

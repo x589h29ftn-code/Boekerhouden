@@ -10,38 +10,95 @@
 :root {
     /* Koel grijs en inktblauw, geen crème en geen terracotta: zakelijke kantoorsoftware. De warme kleur is nu een
        gedempt petrol (logo, de lijn onder het actieve menu); "let op" is donkere tekst, geen oranje. */
+    --bh-tekst: #1a2230;
+    --bh-zacht: #5f6b7a;
+    --bh-lijn: #e5e8ed;
+    --bh-lijn-sterk: #d2d8e0;
     --bh-oppervlak: #fff;
-    --bh-vlak: #f3f4f6;
-    --bh-kop: #f8f9fa;
-    --bh-zijbalk: #f8f9fa;
-    --bh-aanwijs: rgba(23, 34, 56, .05);
+    --bh-vlak: #f3f5f8;
+    --bh-kop: #f8f9fb;
+    /* De zijbalk ligt op dezelfde ondergrond als de pagina: het witte vlak is het enige dat naar voren komt. */
+    --bh-zijbalk: var(--bh-vlak);
+    --bh-aanwijs: rgba(23, 34, 56, .055);
     --bh-teller-tekst: #5b6470;
     --bh-warm: #2c6e8f;
     --bh-warm-zacht: #fbeaea;
-    --bh-schaduw: 0 1px 2px rgba(20, 30, 50, .04);
-    --bh-schaduw-hoog: 0 8px 22px rgba(20, 30, 50, .12), 0 1px 4px rgba(20, 30, 50, .06);
-    --bh-rond: 6px;
-    --bh-rond-klein: 4px;
+    /* Diepte in drie stappen: een knop of veld, een vlak of tegel, en wat zweeft (menu, venster, melding). */
+    --bh-schaduw-knop: 0 1px 1.5px rgba(20, 30, 50, .07);
+    --bh-schaduw: 0 1px 2px rgba(20, 30, 50, .05), 0 6px 18px -14px rgba(20, 30, 50, .18);
+    --bh-schaduw-hoog: 0 14px 34px -10px rgba(20, 30, 50, .24), 0 2px 8px rgba(20, 30, 50, .07);
+    /* Eén reeks voor de hoeken: knoppen en velden 6, tegels en menu's 8, het vlak en vensters 10 pixels. */
+    --bh-rond-klein: 6px;
+    --bh-rond-midden: 8px;
+    --bh-rond: 10px;
+    --bs-border-radius-sm: 5px;
+    --bs-border-radius: 6px;
+    --bs-border-radius-lg: 8px;
+    /* Snel weg van de start en zacht uitlopen: zo voelt een beweging direct. */
+    --bh-curve: cubic-bezier(.16, 1, .3, 1);
+    --bh-gewoon: 200ms;
 }
 
 body {
     background: var(--bh-vlak);
 }
 
+/* Titels in de grotere snit van Segoe UI (Windows 11), iets dichter op elkaar. */
+:is(h1, .h1, h2, .h2, h3, .h3) {
+    font-family: "Segoe UI Variable Display", var(--bs-body-font-family);
+}
+
+/* Een sleutel, adres of kenmerk in de tekst: gewone tekstkleur op een lichte ondergrond, geen roze. */
+code {
+    padding: .1em .35em;
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bh-vlak);
+    color: var(--bh-tekst);
+}
+
 /* ---------- Zijbalk ---------- */
 
+.administratie {
+    column-gap: .9rem;
+}
+
 .zijbalk {
+    padding-top: 1rem;
+    border-right: 0;
     background: var(--bh-zijbalk);
-    box-shadow: 0 3rem 0 0 var(--bh-zijbalk), 1px 3rem 0 0 var(--bh-lijn);
+    box-shadow: 0 3rem 0 0 var(--bh-zijbalk);
+}
+
+.zijmenu {
+    /* Een eigen laag, zodat het vlak achter het actieve item (z-index -1) achter alle namen langs schuift. */
+    isolation: isolate;
+}
+
+/* Smaller of breder: onderaan, op de lijn van de iconen, in plaats van los boven de naam van de administratie. */
+.zijbalk-wissel {
+    position: static;
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.1rem;
+    height: 2rem;
+    margin-top: .35rem;
+    padding: 0;
+    border-radius: var(--bh-rond-klein);
+    transition: background-color var(--bh-snel) ease, color var(--bh-snel) ease;
 }
 
 .zijmenu-link {
+    position: relative;
     display: flex;
     align-items: center;
     gap: .65rem;
     min-width: 0;
     padding: .34rem .6rem;
     border-radius: var(--bh-rond-klein);
+    overflow: visible;
+    text-decoration: none;
     transition: background-color var(--bh-snel) ease, color var(--bh-snel) ease;
 }
 
@@ -54,6 +111,7 @@ body {
     }
 
     .zijmenu-link:hover, .zijmenu-link:focus-visible {
+        text-decoration: none;
         background: var(--bh-aanwijs);
     }
 
@@ -61,8 +119,18 @@ body {
             color: var(--bh-tekst);
         }
 
-    .zijmenu-link.actief {
+    /* Het vlak van het actieve item is een eigen laag: beweging.js laat het van het vorige item hierheen schuiven. */
+    .zijmenu-link.actief::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        border-radius: inherit;
         background: var(--bh-accent-zacht);
+    }
+
+    .zijmenu-link.actief {
+        background: none;
         box-shadow: none;
         color: var(--bh-accent);
         font-weight: 600;
@@ -148,8 +216,10 @@ body {
 }
 
 .wisselaar-knop {
-    border-radius: var(--bh-rond-klein);
-    box-shadow: var(--bh-schaduw);
+    padding: .45rem .65rem;
+    border-color: var(--bh-lijn);
+    border-radius: var(--bh-rond-midden);
+    box-shadow: var(--bh-schaduw-knop);
 }
 
 /* Smal (de knop linksboven): alleen de iconen, de naam in de tooltip; een aantal als stipje op het icoon. */
@@ -159,7 +229,10 @@ html.zijbalk-smal .administratie {
 
 html.zijbalk-smal .zijbalk > .zijmenu {
     display: flex;
-    margin-top: 1.6rem;
+}
+
+html.zijbalk-smal .zijbalk-wissel {
+    align-self: center;
 }
 
 html.zijbalk-smal .zijmenu-link {
@@ -202,6 +275,13 @@ html.zijbalk-smal .zijmenu::after {
     min-height: calc(100vh - 6.75rem);
 }
 
+/* Het dashboard: de tegels liggen los op de ondergrond, geen kaders in een kader. De titel blijft op dezelfde plek. */
+.administratie-inhoud.op-kaarten {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+}
+
     /* Wat bij het scrollen blijft staan, krijgt de kleur van het vlak. */
     .administratie-inhoud.kop-vast > .d-flex:first-child,
     .administratie-inhoud.kop-vast > .onderkop {
@@ -209,8 +289,14 @@ html.zijbalk-smal .zijmenu::after {
     }
 
 .paginakop h1 {
+    font-size: 1.6rem;
     font-weight: 600;
-    letter-spacing: -.012em;
+    letter-spacing: -.02em;
+}
+
+/* De titel met zijn kenmerken geeft mee; de knoppen blijven rechts op de regel van de titel staan. */
+.administratie-inhoud > .afdrukkop + .d-flex > .paginakop {
+    flex: 1 1 16rem;
 }
 
 /* De schermen die het hele venster vullen (factuur met viewer, werkvoorraad, bank): wat lager, voor de rand van het
@@ -231,13 +317,64 @@ html.zijbalk-smal .zijmenu::after {
     max-height: calc(100vh - 4rem);
 }
 
-/* Kaarten op het witte vlak: een dunne rand, ronde hoeken, een zweem van schaduw. */
-.administratie-inhoud .card, .administratie-inhoud .widget {
-    border-radius: var(--bh-rond-klein);
+/* Kaarten en tegels: een dunne rand en ronde hoeken; op het dashboard ook een zweem van schaduw. Een lijst zonder kaart
+   eromheen blijft recht (daar is de lijn boven en onder de tabel zelf). */
+:is(.administratie-inhoud, .startinhoud) .card:not(.overzichtskaart, :has(> .table), :has(> .table-responsive)), .widget {
+    --bs-card-border-radius: var(--bh-rond-midden);
+    --bs-card-inner-border-radius: calc(var(--bh-rond-midden) - 1px);
+    border-radius: var(--bh-rond-midden);
 }
 
 .widget {
+    padding: .7rem 1rem 1rem;
     background: var(--bh-oppervlak);
+    box-shadow: var(--bh-schaduw);
+    transition: border-color var(--bh-snel) ease;
+}
+
+.dashboard:not(.aanpassen) .widget:hover {
+    border-color: var(--bh-lijn-sterk);
+}
+
+.widgetkop h2 {
+    color: var(--bh-tekst);
+    font-size: .9rem;
+}
+
+.kerngetal {
+    font-size: 1.9rem;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+}
+
+.widgetregel {
+    color: var(--bh-zacht);
+}
+
+/* De naam van een kaart (Beheer, Beveiliging) op het vlak zelf, geen grijze band. */
+.card > .card-header {
+    padding: .7rem 1rem;
+    border-bottom-color: var(--bh-lijn);
+    background: none;
+}
+
+/* Aanpassen: de keuzes en de pijltjes even groot als elders, en in de tegel (ze vielen er bij een smalle uit). */
+.widgetacties {
+    flex-wrap: wrap;
+}
+
+    .widgetacties .icoonknop {
+        padding: .3rem;
+    }
+
+    .widgetacties .icoon {
+        display: block;
+        width: 1rem;
+        height: 1rem;
+    }
+
+.dashboard.aanpassen .widget:not(.toevoegen) {
+    box-shadow: none;
 }
 
 /* De brutomarge per kwartaal heeft veel kolommen: wat dichter op elkaar, en schuiven in plaats van uit het vak lopen. */
@@ -282,7 +419,7 @@ html.zijbalk-smal .zijmenu::after {
         opacity: .7;
     }
 
-/* ---------- Tabbladen: de lijn onder het actieve tabblad schuift er vloeiend onder ---------- */
+/* ---------- Tabbladen: de lijn onder het actieve tabblad (beweging.js laat hem van het vorige hierheen schuiven) ---------- */
 
 .paginatabs .nav-link {
     position: relative;
@@ -298,18 +435,44 @@ html.zijbalk-smal .zijmenu::after {
         height: 2px;
         border-radius: 2px;
         background: var(--bh-accent);
-        transform: scaleX(0);
-        transition: transform var(--bh-gewoon) var(--bh-curve);
+        opacity: 0;
+        transition: opacity var(--bh-snel) ease;
     }
 
     .paginatabs .nav-link.active::after {
-        transform: scaleX(1);
+        opacity: 1;
     }
 
     .paginatabs .nav-link:hover:not(.active)::after {
         background: var(--bh-lijn-sterk);
-        transform: scaleX(1);
+        opacity: 1;
     }
+
+/* Een rij keuzes met een plus erachter (bankrekeningen, memorialen): de gekozen zoals in de zijbalk, geen mapjes met
+   randen. De tabbladen van de pagina houden de streep; zo zie je het verschil tussen "welke" en "wat". */
+.administratie-inhoud .nav-tabs {
+    gap: var(--r1);
+    border-bottom: 0;
+}
+
+    .administratie-inhoud .nav-tabs .nav-link {
+        margin: 0;
+        padding: .32rem .7rem;
+        border: 0;
+        border-radius: var(--bh-rond-klein);
+        color: var(--bh-zacht);
+        transition: background-color var(--bh-snel) ease, color var(--bh-snel) ease;
+    }
+
+        .administratie-inhoud .nav-tabs .nav-link:hover {
+            background: var(--bh-aanwijs);
+            color: var(--bh-tekst);
+        }
+
+        .administratie-inhoud .nav-tabs .nav-link.active {
+            background: var(--bh-accent-zacht);
+            color: var(--bh-accent);
+        }
 
 /* ---------- Knoppen en menu's ---------- */
 
@@ -319,19 +482,117 @@ html.zijbalk-smal .zijmenu::after {
 }
 
     .btn:active:not(:disabled) {
-        transform: translateY(1px);
+        transform: scale(.98);
     }
 
+.btn-primary, .btn-outline-secondary {
+    box-shadow: var(--bh-schaduw-knop);
+}
+
+    /* De focusring blijft (die staat ook in box-shadow). */
+    :is(.btn-primary, .btn-outline-secondary):focus-visible {
+        box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+    }
+
+    :is(.btn-primary, .btn-outline-secondary):is(:disabled, .disabled) {
+        box-shadow: none;
+    }
+
+/* Een van een paar (Grootboek of Uitgebreid, grafiek of tabel): een lichte bak met de keuze als wit vlakje erin. */
+.btn-group, .weergavewissel {
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--bh-rond-klein);
+    background: var(--bh-vlak);
+    box-shadow: inset 0 0 0 1px var(--bh-lijn);
+}
+
+.btn-group.btn-group > .btn.btn {
+    --bs-btn-hover-bg: transparent;
+    margin: 0;
+    min-height: calc(var(--bh-hoogte) - 4px);
+    padding-block: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--bh-zacht);
+}
+
+    .btn-group.btn-group > .btn.btn:hover {
+        color: var(--bh-tekst);
+    }
+
+    .btn-group.btn-group > .btn.btn.active, .btn-group.btn-group > .btn-check:checked + .btn.btn, .weergavewissel button.gekozen {
+        background: var(--bh-oppervlak);
+        box-shadow: 0 1px 2px rgba(20, 30, 50, .16);
+        color: var(--bh-tekst);
+    }
+
+.weergavewissel button {
+    border-radius: 4px;
+}
 
 :is(.form-control, .form-select) {
     border-radius: var(--bh-rond-klein);
     transition: border-color var(--bh-snel) ease, box-shadow var(--bh-snel) ease;
 }
 
+    :is(.form-control, .form-select):hover:not(:disabled, :focus) {
+        border-color: #b4bcc7;
+    }
+
+/* Vinkvakjes: iets ronder; het vinkje groeit bij aankruisen (geen animatie bij het openen van een pagina). */
+.form-check-input[type="checkbox"]:not([role="switch"]) {
+    border-radius: 4px;
+    background-size: 55% 55%;
+    transition: background-color var(--bh-snel) ease, border-color var(--bh-snel) ease, background-size 180ms var(--bh-curve);
+}
+
+    .form-check-input[type="checkbox"]:not([role="switch"]):is(:checked, :indeterminate) {
+        background-size: 100% 100%;
+    }
+
 /* Het menu van een knop (Nieuw, Facturen inlezen): zweeft boven de pagina en komt zacht binnen. */
-.knopmenu .menu, .dropdown-menu, .wisselaar-paneel, .gebruikersmenu .menu {
-    border-radius: var(--bh-rond-klein);
+.knopmenu .menu, .dropdown-menu, .wisselaar-paneel, .gebruikersmenu .menu, .weergavemenu .menu {
+    border: 1px solid var(--bh-lijn);
+    border-radius: var(--bh-rond-midden);
+    background: var(--bh-oppervlak);
     box-shadow: var(--bh-schaduw-hoog);
+}
+
+/* De regels in een menu staan los van de rand, met eigen ronde hoeken bij het aanwijzen. */
+.knopmenu .menu, .gebruikersmenu .menu {
+    padding: var(--r1);
+}
+
+    .knopmenu > .menu > :is(button, a, label), .gebruikersmenu .menu :is(a, button) {
+        padding-inline: .65rem;
+        border-radius: var(--bs-border-radius-sm);
+        transition: background-color var(--bh-snel) ease;
+    }
+
+        .knopmenu > .menu > :is(button, a, label):hover, .gebruikersmenu .menu :is(a, button):hover {
+            background: var(--bh-aanwijs);
+        }
+
+.gebruikersmenu .menu {
+    min-width: 15rem;
+}
+
+    .gebruikersmenu .menu .naam {
+        margin: 0 calc(-1 * var(--r1)) var(--r1);
+        padding-inline: .9rem;
+        border-bottom-color: var(--bh-lijn);
+    }
+
+.wisselaar-lijst {
+    margin-inline: 0;
+}
+
+.wisselaar-item {
+    padding-inline: .5rem;
+    border-radius: var(--bs-border-radius-sm);
 }
 
 .knopmenu .menu {
@@ -374,7 +635,7 @@ html.zijbalk-smal .zijmenu::after {
 
 /* Menuregel met een tweede regel uitleg in het klein (bijv. "één PDF met veel facturen"). */
 .knopmenu > .menu > .menuregel {
-    padding: .45rem .9rem;
+    padding: .45rem .65rem;
     white-space: normal;
     transition: background-color var(--bh-snel) ease;
 }
@@ -395,23 +656,35 @@ html.zijbalk-smal .zijmenu::after {
     transition: background-color var(--bh-snel) ease;
 }
 
+/* De kolomkoppen wit, met alleen de lijn eronder: een grijze band boven elke lijst maakte de pagina zwaar. */
+:is(.administratie-inhoud, .startinhoud) :is(.table, .card > .table, .overzichtstabel) > thead > tr > th {
+    background: var(--bh-oppervlak);
+    border-bottom-color: var(--bh-lijn-sterk);
+}
+
+/* De totalen die onderaan blijven staan (kolommenbalans), in de kleur van het vlak waar ze op liggen. */
+.kolommenbalans > tfoot td, .maandoverzicht > tfoot td {
+    background: var(--bh-oppervlak);
+}
+
 /* ---------- Aan de slag (dashboard van een nieuwe administratie) ----------
    Zakelijk: een lijst met vinkvakjes zoals een checklist op papier, geen pillen of verlopen kleuren. */
 
 .aandeslag {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.25rem;
     border: 1px solid var(--bh-lijn);
-    border-radius: var(--bh-rond-klein);
+    border-radius: var(--bh-rond-midden);
     background: var(--bh-oppervlak);
+    box-shadow: var(--bh-schaduw);
+    overflow: hidden;
 }
 
 .aandeslag-kop {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    padding: .6rem .9rem;
+    padding: .7rem 1rem;
     border-bottom: 1px solid var(--bh-lijn);
-    background: var(--bh-kop);
     font-weight: 600;
 }
 
@@ -589,10 +862,12 @@ html.zijbalk-smal .zijmenu::after {
 }
 
 .tedoen {
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--r3);
     border: 1px solid var(--bh-lijn);
-    border-radius: var(--bh-rond-klein);
+    border-radius: var(--bh-rond-midden);
     background: var(--bh-oppervlak);
+    box-shadow: var(--bh-schaduw);
+    overflow: hidden;
 }
 
     .tedoen > a {
@@ -600,8 +875,9 @@ html.zijbalk-smal .zijmenu::after {
         grid-template-columns: 3.5rem minmax(0, 1fr) auto;
         align-items: baseline;
         column-gap: .75rem;
-        padding: .45rem .9rem;
+        padding: .6rem 1rem;
         color: inherit;
+        transition: background-color var(--bh-snel) ease;
         text-decoration: none;
     }
 
@@ -632,6 +908,11 @@ html.zijbalk-smal .zijmenu::after {
         .tedoen .tedoen-verder .icoon {
             width: .75rem;
             height: .75rem;
+            transition: transform var(--bh-gewoon) var(--bh-curve);
+        }
+
+        .tedoen > a:is(:hover, :focus-visible) .tedoen-verder .icoon {
+            transform: translateX(3px);
         }
 
 /* Alles gedaan: één rustige regel. */
@@ -817,19 +1098,34 @@ html.zijbalk-smal .zijmenu::after {
     padding-bottom: 1.25rem;
 }
 
-.opslaanbalk {
+.opslaanbalk, .actiebalk {
     bottom: .75rem;
-    /* Rechts ruimte voor het vraagteken, dat ernaast vast in beeld staat (anders valt het op een smal scherm over Opslaan). */
-    padding-right: 3rem;
+    border-radius: var(--bh-rond-midden);
 }
 
-.actiebalk {
-    bottom: .75rem;
-    padding-right: 3rem;
+/* Niets gewijzigd: alleen de knop, geen leeg kader eromheen. Met wijzigingen komt de balk naar voren. */
+.opslaanbalk:not(.gewijzigd) {
+    border-color: transparent;
+    padding-inline: 0;
+}
+
+.opslaanbalk.gewijzigd, .actiebalk {
+    border-color: var(--bh-lijn-sterk);
+    box-shadow: var(--bh-schaduw-hoog);
+}
+
+@media (max-width: 900px) {
+    /* Rechts ruimte voor het vraagteken, dat ernaast vast in beeld staat (anders valt het over Opslaan). */
+    .opslaanbalk.opslaanbalk, .actiebalk {
+        padding-right: 3rem;
+    }
 }
 
 .melding-kort {
     bottom: 1rem;
+    padding: .6rem .95rem;
+    border-radius: var(--bh-rond-midden);
+    box-shadow: var(--bh-schaduw-hoog);
 }
 
 .hulp-knop {
@@ -988,6 +1284,67 @@ details.aandeslag[open] .aandeslag-teller .icoon {
 /* ---------- Vensters, menu's en panelen komen zacht binnen ---------- */
 
 .venster-achtergrond, .zoekvenster-achter {
+    background: rgba(17, 25, 42, .34);
+}
+
+.venster, .zoekvenster {
+    border-radius: var(--bh-rond);
+    box-shadow: 0 24px 60px -16px rgba(17, 25, 42, .38), 0 4px 14px rgba(17, 25, 42, .1);
+}
+
+/* In het midden met marges en niet met een verschuiving: die liet de animatie los, waardoor het venster rechts stond. */
+.zoekvenster {
+    right: 0;
+    left: 0;
+    margin-inline: auto;
+    transform: none;
+}
+
+.zoekvenster-lijst {
+    padding: .25rem .4rem .5rem;
+}
+
+.zoekvenster-groep {
+    padding-inline: .6rem;
+    font-size: .78rem;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.zoekvenster-item {
+    padding: .42rem .6rem;
+    border-radius: var(--bh-rond-klein);
+}
+
+    .zoekvenster-item.gekozen {
+        box-shadow: none;
+    }
+
+/* De zoekknop in de kopbalk leest als een zoekveld. */
+.zoekknop {
+    min-width: 13rem;
+    border-color: transparent;
+    background: rgba(255, 255, 255, .1);
+}
+
+    .zoekknop:hover {
+        background: rgba(255, 255, 255, .16);
+    }
+
+    .zoekknop kbd {
+        margin-left: auto;
+        border-color: transparent;
+        background: rgba(255, 255, 255, .12);
+        box-shadow: none;
+    }
+
+@media (max-width: 900px) {
+    .zoekknop {
+        min-width: 0;
+    }
+}
+
+.venster-achtergrond, .zoekvenster-achter {
     animation: bh-vervagen var(--bh-gewoon) ease both;
 }
 
@@ -1025,17 +1382,19 @@ details.aandeslag[open] .aandeslag-teller .icoon {
     max-height: calc(100vh - 7rem);
     overflow-y: auto;
     padding: .9rem 1rem .8rem;
-    border: 1px solid var(--kleur-lijn);
-    border-radius: .5rem;
-    background: var(--bs-body-bg);
-    color: var(--bs-body-color);
-    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .12);
+    border: 1px solid var(--bh-lijn);
+    border-radius: var(--bh-rond);
+    background: var(--bh-oppervlak);
+    color: var(--bh-tekst);
+    box-shadow: var(--bh-schaduw-hoog);
     font-size: .875rem;
     line-height: 1.45;
 }
 
-    .paginahulp:popover-open {
-        animation: paginahulp-in .12s ease-out;
+    .paginahulp .btn:focus-visible, .paginahulp a:focus-visible {
+        outline: 2px solid var(--bh-accent);
+        outline-offset: 1px;
+        box-shadow: none;
     }
 
     .paginahulp-kop {
@@ -1070,15 +1429,53 @@ details.aandeslag[open] .aandeslag-teller .icoon {
         font-size: .8125rem;
     }
 
-@keyframes paginahulp-in {
-    from {
-        opacity: 0;
-        transform: translateY(.25rem);
-    }
+/* ---------- Meldingen op de pagina ----------
+   Een mededeling (geen toegang, bestaat niet) in rustig grijs; alleen wat echt fout ging, houdt een zweem rood. */
+.alert {
+    padding: .7rem .95rem;
+    border: 1px solid var(--bh-lijn);
+    border-radius: var(--bh-rond-midden);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .paginahulp:popover-open {
-        animation: none;
-    }
+.alert-warning {
+    background: var(--bh-vlak);
+    color: var(--bh-tekst);
 }
+
+.alert-danger {
+    border-color: #f0d3d3;
+    background: #fdf5f5;
+    color: #7d2323;
+}
+
+/* ---------- Beheer: hetzelfde menu als in een administratie ---------- */
+.beheer {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: .9rem;
+}
+
+.beheermenu {
+    top: 0;
+    margin: -.5rem 0 0 -.9rem;
+    isolation: isolate;
+}
+
+    .beheermenu .groep {
+        margin: 0 .6rem .35rem;
+        padding-top: .35rem;
+    }
+
+    .beheermenu a.zijmenu-link {
+        padding: .34rem .6rem;
+        border-left: 0;
+        color: var(--bh-tekst);
+    }
+
+        .beheermenu a.zijmenu-link:hover {
+            background: var(--bh-aanwijs);
+        }
+
+        .beheermenu a.zijmenu-link.actief {
+            background: none;
+            color: var(--bh-accent);
+        }

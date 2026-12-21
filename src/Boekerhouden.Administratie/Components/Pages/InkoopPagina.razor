@@ -119,7 +119,7 @@
             {
                 <div class="actiebalk">
                     <span>@gekozen.Count @(gekozen.Count == 1 ? "document" : "documenten") gekozen</span>
-                    <VerwijderKnop Bezig="bezig" Titel="De gekozen documenten verdwijnen uit Te verwerken" Bevestigd="VerwijderGekozen" />
+                    <VerwijderKnop Klasse="" Bezig="bezig" Titel="De gekozen documenten verdwijnen uit Te verwerken" Bevestigd="VerwijderGekozen" />
                     <button class="btn btn-sm btn-link text-secondary ms-auto" @onclick="() => gekozen.Clear()">Niets kiezen</button>
                 </div>
             }
