@@ -32,10 +32,19 @@ public sealed class Verborgenpaden(RequestDelegate volgende, IConfiguration conf
         return volgende(context);
     }
 
-    /// <summary>Een map of bestand dat met een punt begint (behalve <c>.well-known</c>), of een achtergebleven kopie.</summary>
+    /// <summary>
+    /// Een map of bestand dat met een punt begint (behalve <c>.well-known</c>), of een achtergebleven kopie. Niet onder
+    /// <c>/a/</c>: dat zijn de pagina's van een administratie, met codes en boekstuknummers uit de boekhouding in het
+    /// adres (bijv. een relatie "KLANT.OLD"); daar staan nooit bestanden.
+    /// </summary>
     public static bool IsVerborgen(string pad)
     {
         ArgumentNullException.ThrowIfNull(pad);
+        if (pad.StartsWith("/a/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         var delen = pad.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return delen.Any(d => d.StartsWith('.') && !d.Equals(".well-known", StringComparison.OrdinalIgnoreCase))
                || (delen.Length > 0 && Achtergebleven.Any(a => delen[^1].EndsWith(a, StringComparison.OrdinalIgnoreCase)));

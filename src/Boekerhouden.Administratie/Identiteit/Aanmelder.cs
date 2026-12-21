@@ -28,13 +28,16 @@ public sealed class Aanmelder(
     public override async Task<SignInResult> PasswordSignInAsync(Gebruiker user, string password, bool isPersistent, bool lockoutOnFailure)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (!await passkeys.MoetPasskey(user))
+        var geweigerd = await passkeys.MoetPasskey(user) ? PasskeyNodig.Resultaat
+            : await passkeys.EerstHerstellen(user) ? PasskeyNodig.Geen
+            : null;
+        if (geweigerd is null)
         {
             return await base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
         }
 
         var controle = await CheckPasswordSignInAsync(user, password, lockoutOnFailure);
-        return controle.Succeeded ? PasskeyNodig.Resultaat : controle;
+        return controle.Succeeded ? geweigerd : controle;
     }
 
     public override async Task<bool> CanSignInAsync(Gebruiker user)

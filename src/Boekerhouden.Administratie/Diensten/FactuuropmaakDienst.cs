@@ -25,7 +25,7 @@ public sealed record Factuurbestand(byte[] Inhoud, string Naam, string Inhoudsty
 /// in dat ontwerp: de PDF, de e-factuur (UBL) en een e-mail met beide als bijlage, klaar om te versturen vanuit het
 /// eigen e-mailprogramma.
 /// </summary>
-public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, TimeProvider tijd, PdfDienst pdf, IEnumerable<IVirusscanner> virusscanners)
+public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, TimeProvider tijd, PdfDienst pdf, IEnumerable<IVirusscanner> virusscanners, Inzagelog inzage)
 {
     private static readonly JsonSerializerOptions Json = new();
 
@@ -214,8 +214,11 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
     public async Task<string?> Html(Uitvoerder wie, Guid administratie, Guid factuur) =>
         await Beeld(wie, administratie, factuur) is { } b ? FactuurHtml.Document(b.Beeld, b.Ontwerp, b.Logo) : null;
 
-    /// <summary>De factuur als PDF (een concept met "CONCEPT" erover).</summary>
-    public async Task<Uitkomst<Factuurbestand>> Pdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen = default)
+    /// <summary>De factuur als PDF (een concept met "CONCEPT" erover), voor de download: vastgelegd als inzage.</summary>
+    public Task<Uitkomst<Factuurbestand>> Pdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen = default) =>
+        inzage.Export(wie, administratie, "Verkoopfactuur (PDF)", () => MaakPdf(wie, administratie, factuur, stoppen));
+
+    private async Task<Uitkomst<Factuurbestand>> MaakPdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen)
     {
         if (await Beeld(wie, administratie, factuur) is not { } b)
         {
@@ -254,7 +257,7 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
         }
 
         var onderwerp = Bestandsnaam(beeld);
-        var bestand = await Pdf(wie, administratie, factuur, stoppen);
+        var bestand = await MaakPdf(wie, administratie, factuur, stoppen);
         if (!bestand.IsGelukt)
         {
             await audit.Log(wie, AuditActies.DocumentNietOpgeslagen, onderwerp, string.Join(" ", bestand.Fouten), administratie);
@@ -282,8 +285,11 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
     public async Task<Uitkomst<byte[]>> VoorbeeldPdf(Verkoopbeeld beeld, Factuurontwerp ontwerp, Logo? logo, CancellationToken stoppen = default) =>
         await pdf.Maak(FactuurHtml.Document(beeld, ontwerp, logo), stoppen);
 
-    /// <summary>De e-factuur (UBL, Peppol BIS 3); alleen van een definitieve factuur.</summary>
-    public async Task<Uitkomst<Factuurbestand>> Ubl(Uitvoerder wie, Guid administratie, Guid factuur)
+    /// <summary>De e-factuur (UBL, Peppol BIS 3); alleen van een definitieve factuur. Vastgelegd als inzage.</summary>
+    public Task<Uitkomst<Factuurbestand>> Ubl(Uitvoerder wie, Guid administratie, Guid factuur) =>
+        inzage.Export(wie, administratie, "Verkoopfactuur (e-factuur)", () => MaakUbl(wie, administratie, factuur));
+
+    private async Task<Uitkomst<Factuurbestand>> MaakUbl(Uitvoerder wie, Guid administratie, Guid factuur)
     {
         if (await Beeld(wie, administratie, factuur) is not { } b)
         {
@@ -303,7 +309,10 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
     /// Een e-mail aan de klant met de PDF en de e-factuur als bijlage (een .eml-bestand dat als concept opent in Outlook of
     /// een ander e-mailprogramma, om na te lezen en te versturen). Alleen van een definitieve factuur.
     /// </summary>
-    public async Task<Uitkomst<Factuurbestand>> Email(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen = default)
+    public Task<Uitkomst<Factuurbestand>> Email(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen = default) =>
+        inzage.Export(wie, administratie, "Verkoopfactuur (e-mail)", () => MaakEmail(wie, administratie, factuur, stoppen));
+
+    private async Task<Uitkomst<Factuurbestand>> MaakEmail(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen)
     {
         if (await Beeld(wie, administratie, factuur) is not { } b)
         {
@@ -315,13 +324,13 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
             return Uitkomst<Factuurbestand>.Mislukt("De factuur versturen kan pas als hij definitief is.");
         }
 
-        var pdfBestand = await Pdf(wie, administratie, factuur, stoppen);
+        var pdfBestand = await MaakPdf(wie, administratie, factuur, stoppen);
         if (!pdfBestand.IsGelukt)
         {
             return Uitkomst<Factuurbestand>.Mislukt([.. pdfBestand.Fouten]);
         }
 
-        var ubl = (await Ubl(wie, administratie, factuur)).Waarde!;
+        var ubl = (await MaakUbl(wie, administratie, factuur)).Waarde!;
         var f = b.Beeld.Factuur;
         var afzender = b.Beeld.Afzender;
         var soort = f.IsCredit ? "Creditfactuur" : "Factuur";

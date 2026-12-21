@@ -170,6 +170,64 @@ public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDien
         return Uitkomst.Gelukt;
     }
 
+    /// <summary>
+    /// Herstelt de toegang van een gebruiker die zijn telefoon, passkey of wachtwoord kwijt is (docs procedures.md §1):
+    /// zijn passkeys en tweestapsverificatie gaan weg, hij krijgt een tijdelijk wachtwoord en een blokkade vervalt. Zijn
+    /// lopende sessies eindigen. Alleen een beheerder, met zijn eigen wachtwoord erbij: anders kan wie een openstaande
+    /// sessie van een beheerder te pakken krijgt, elk account overnemen. Niet voor jezelf (dat gaat bij Beveiliging).
+    /// </summary>
+    public async Task<Uitkomst<string>> HerstelToegang(Guid gebruiker, string eigenWachtwoord, Uitvoerder wie)
+    {
+        ArgumentNullException.ThrowIfNull(wie);
+        await AlleenBeheerder(wie);
+        if (wie.Id == gebruiker)
+        {
+            return Uitkomst<string>.Mislukt("Je eigen inlogmethoden wijzig je bij Beveiliging.");
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
+        var beheerder = (await users.FindByIdAsync(wie.Id!.Value.ToString()))!;
+        if (await users.IsLockedOutAsync(beheerder) || string.IsNullOrEmpty(eigenWachtwoord) || !await users.CheckPasswordAsync(beheerder, eigenWachtwoord))
+        {
+            // Telt mee voor de blokkade, net als bij het inloggen: hier is het wachtwoord niet uit te proberen.
+            await users.AccessFailedAsync(beheerder);
+            return Uitkomst<string>.Mislukt("Bevestig met je eigen wachtwoord; het ingevulde wachtwoord klopt niet.");
+        }
+
+        if (await users.FindByIdAsync(gebruiker.ToString()) is not { Actief: true } persoon)
+        {
+            return Uitkomst<string>.Mislukt("Deze gebruiker bestaat niet (meer) of staat uit.");
+        }
+
+        // Alles of niets: een half herstelde gebruiker kan er nergens meer in.
+        await using var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
+        await using var transactie = await db.Database.BeginTransactionAsync();
+        var passkeys = await users.GetPasskeysAsync(persoon);
+        foreach (var passkey in passkeys)
+        {
+            await users.RemovePasskeyAsync(persoon, passkey.CredentialId);
+        }
+
+        await users.SetTwoFactorEnabledAsync(persoon, false);
+        await users.ResetAuthenticatorKeyAsync(persoon);
+        await users.SetLockoutEndDateAsync(persoon, null);
+        await users.ResetAccessFailedCountAsync(persoon);
+        var wachtwoord = TijdelijkWachtwoord();
+        await users.RemovePasswordAsync(persoon);
+        var resultaat = await users.AddPasswordAsync(persoon, wachtwoord);
+        if (!resultaat.Succeeded)
+        {
+            return Uitkomst<string>.Mislukt([.. resultaat.Errors.Select(e => e.Description)]);
+        }
+
+        persoon.MoetWachtwoordWijzigen = true;
+        await users.UpdateSecurityStampAsync(persoon);
+        await transactie.CommitAsync();
+        await audit.Log(wie, AuditActies.ToegangHersteld, persoon.Email, $"{passkeys.Count} passkey(s) en tweestap weg, tijdelijk wachtwoord");
+        return Uitkomst<string>.Met(wachtwoord);
+    }
+
     public async Task<IReadOnlyList<GebruikerRegel>> Lijst()
     {
         await using var scope = scopeFactory.CreateAsyncScope();

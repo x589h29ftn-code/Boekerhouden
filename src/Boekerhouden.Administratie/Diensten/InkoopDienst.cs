@@ -134,7 +134,8 @@ public sealed class InkoopDienst(
     TimeProvider tijd,
     IEnumerable<IVirusscanner> virusscanners,
     BankDienst bank,
-    IEnumerable<IOcrMotor> ocrMotoren)
+    IEnumerable<IOcrMotor> ocrMotoren,
+    Inzagelog inzage)
 {
     private static readonly JsonSerializerOptions Json = new();
 
@@ -902,13 +903,20 @@ public sealed class InkoopDienst(
         await audit.Log(wie, AuditActies.ZoektemplateBijgewerkt, relatie, string.Join(", ", aanwijzingen.Select(a => a.Veld).Distinct()), administratie);
     }
 
-    /// <summary>De inhoud van een document, om te bekijken of te downloaden.</summary>
     /// <summary>
-    /// Wat de viewer toont: de PDF zelf, bij een e-factuur de meegestuurde PDF; leeg als er niets te bekijken is (een
+    /// Wat de viewer in een eigen venster toont (de viewer in de pagina haalt het document via zijn adres op): de PDF zelf, bij een e-factuur de meegestuurde PDF; leeg als er niets te bekijken is (een
     /// e-factuur zonder PDF: dan toont het scherm de gegevens van de e-factuur).
     /// </summary>
-    public async Task<byte[]?> Beeld(Uitvoerder wie, Guid administratie, Guid document) =>
-        await Inhoud(wie, administratie, document) is { } bestand ? Beeldvan(bestand.Inhoud) : null;
+    public async Task<byte[]?> Beeld(Uitvoerder wie, Guid administratie, Guid document)
+    {
+        if (await Inhoud(wie, administratie, document) is not { } bestand || Beeldvan(bestand.Inhoud) is not { } beeld)
+        {
+            return null;
+        }
+
+        await inzage.Document(wie, administratie, document, bestand.Bestandsnaam);
+        return beeld;
+    }
 
     internal static byte[]? Beeldvan(byte[] inhoud)
     {
@@ -921,6 +929,7 @@ public sealed class InkoopDienst(
         return UblFactuurLezer.IsUbl(stroom) ? UblFactuurLezer.Pdfbijlage(stroom) : null;
     }
 
+    /// <summary>De inhoud van een document. Wie hem aan een gebruiker geeft, legt dat vast (<see cref="Inzagelog"/>).</summary>
     public async Task<(byte[] Inhoud, string Inhoudstype, string Bestandsnaam)?> Inhoud(Uitvoerder wie, Guid administratie, Guid document)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);

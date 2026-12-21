@@ -1,4 +1,5 @@
 using Boekerhouden.Administratie.Data;
+using Microsoft.AspNetCore.StaticAssets;
 
 namespace Boekerhouden.Administratie.Identiteit;
 
@@ -21,7 +22,7 @@ public sealed class TweestapVerplicht(RequestDelegate volgende)
                         && ((gebruiker.IsInRole(Rollen.Beheerder) && !gebruiker.HasClaim(AdministratieClaims.TweestapAan, "true"))
                             || gebruiker.HasClaim(AdministratieClaims.PasskeyOntbreekt, "true"));
         var pad = context.Request.Path;
-        if (verplicht && !Path.HasExtension(pad.Value) && HttpMethods.IsGet(context.Request.Method)
+        if (verplicht && !IsStatisch(context) && HttpMethods.IsGet(context.Request.Method)
             && !Vrij.Any(v => pad.StartsWithSegments(v, StringComparison.OrdinalIgnoreCase)))
         {
             context.Response.Redirect(Pad);
@@ -30,4 +31,11 @@ public sealed class TweestapVerplicht(RequestDelegate volgende)
 
         return volgende(context);
     }
+
+    /// <summary>
+    /// Een statisch bestand (stijl, script), herkend aan het eindpunt en niet aan een punt in het adres: een relatie
+    /// "x.y" of een boekstuk "2026.1" is gewoon een pagina, en die mag er hier niet tussendoor.
+    /// </summary>
+    internal static bool IsStatisch(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<StaticAssetDescriptor>() is not null;
 }

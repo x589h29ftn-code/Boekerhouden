@@ -425,9 +425,9 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     gestuurd; niet in git, omdat er namen van bedrijven in staan) staat samengevat in `docs/administratie/beveiliging.md` §4.14, met wat al goed is en wat er vóór online nog moet. Meteen
     gerepareerd: de Data Protection-sleutels zijn buiten Windows versleuteld met een certificaat (`Sleutelbescherming`;
     een server zonder `Sleutels:Certificaat` start niet), de CI mag alleen lezen met actions op een commit, en NuGet
-    werkt met lockbestanden en alleen nuget.org. Valkuilen: na een nieuw of ander pakket het bijgewerkte
-    `packages.lock.json` meecommitten (de CI herstelt in locked mode); publiceren met `-r` gebruikt een lockbestand in
-    `obj/`; een nieuwere versie van een action: de SHA uit "Download action repository" in het log van een run.
+    werkt met lockbestanden en alleen nuget.org. Valkuilen: na een nieuw of ander pakket
+    `scripts/lockbestanden.sh` draaien en de lockbestanden meecommitten, ook `packages.win-x64.lock.json` (CI en
+    Windows-app herstellen in locked mode); een nieuwere versie van een action: de SHA uit "Download action repository" in het log van een run.
     Daarna in plakjes gebouwd (§4.14): inlogmethoden alleen wijzigen binnen 10 minuten na inloggen (`Inlogmoment`;
     een wijziging logt de andere sessies uit), *alleen passkeys* voor beheerders en kantoor (`Passkeybeleid`,
     kantoorinstelling), inzage en downloads in het wijzigingslog met een signaal en een grens per uur (`Inzagelog`),
@@ -439,6 +439,16 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     om over administraties heen moet, zet `Systeemtaak` (bewust en met een reden); de testrol mag geen superuser zijn
     (de CI maakt de rol `sifer`). Nog open in §4.14: aparte databaserollen, documenten lezen in een apart proces, de
     toegangstest per route voor de API, de tweede back-uplocatie, ondertekenen van de apps.
+
+41. **Externe review van punt 39 en 40** (21 december): kritisch nagelopen, ook door een lezer zonder voorkennis. Gevonden
+    en gerepareerd: een adres met een punt (`/relaties/x.y`) omzeilde de verplichte tweestap (nu herkend aan het eindpunt,
+    ook in het samenstelpakket); een passkey kwijt was voorgoed buitengesloten (*Toegang herstellen*, nooduitgang op de
+    server); gedraaide of bijgesneden PDF's en scans met een stempel verloren tekst (`PdfTekst.Splits`); documenten waren
+    ongemerkt op te halen met `Range: bytes=1-`; het kantooroverzicht was door de rijbeveiliging 60 keer zo traag;
+    `pg_dump` faalde (eigen rol, procedures.md §4); migraties die gegevens bijwerken deden niets (`Opstart.Migreer`);
+    oude leesbare sleutels bleven geldig; de Windows-app werd zonder controle van de lockbestanden gemaakt. In de app:
+    contrast (WCAG AA, bewaakt in `BronTests`), de loep altijd boven de vinger, ook gedraaid. Les: bij elke controle ook
+    proberen hem te omzeilen, en bij elke beperking nagaan hoe iemand er weer in komt.
 
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste

@@ -130,6 +130,58 @@ public sealed class RijbeveiligingTests(AdministratieFixture app) : IClassFixtur
         Assert.Equal([b], daarna);
     }
 
+    [Fact]
+    public async Task Na_een_teruggedraaide_transactie_geldt_de_opgave_gewoon_weer()
+    {
+        if (AdministratieFixture.IsSqlite)
+        {
+            return;
+        }
+
+        var (a, _) = await TweeAdministraties();
+        await using var db = await Fabriek().CreateDbContextAsync();
+        await db.Database.OpenConnectionAsync();
+        await using (var transactie = await db.Database.BeginTransactionAsync())
+        {
+            // De opgave komt binnen de transactie, en PostgreSQL draait hem met de transactie terug.
+            db.Geopend = a;
+            Assert.NotEmpty(await db.Boekingen.ToListAsync());
+            await transactie.RollbackAsync();
+        }
+
+        Assert.NotEmpty(await db.Boekingen.AsNoTracking().ToListAsync());
+
+        await using var tweede = await db.Database.BeginTransactionAsync();
+        await tweede.CreateSavepointAsync("voor");
+        db.Geopend = null;
+        Assert.Empty(await db.Boekingen.IgnoreQueryFilters().AsNoTracking().ToListAsync());
+        db.Geopend = a;
+        await tweede.RollbackToSavepointAsync("voor");
+        Assert.NotEmpty(await db.Boekingen.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Een_migratie_die_gegevens_bijwerkt_raakt_de_rijen_alleen_als_systeemtaak()
+    {
+        if (AdministratieFixture.IsSqlite)
+        {
+            return;
+        }
+
+        await TweeAdministraties();
+        const string bijwerken = "UPDATE \"Rekeningen\" SET \"Naam\" = \"Naam\"";
+        await using var db = await Fabriek().CreateDbContextAsync();
+        Assert.Equal(0, await db.Database.ExecuteSqlRawAsync(bijwerken));
+
+        db.Systeemtaak = true;
+        Assert.True(await db.Database.ExecuteSqlRawAsync(bijwerken) > 0);
+
+        // Na het migreren staat de systeemtaak weer uit.
+        await Opstart.Migreer(db);
+        Assert.False(db.Systeemtaak);
+        Assert.Equal(0, await db.Database.ExecuteSqlRawAsync(bijwerken));
+    }
+
     private IDbContextFactory<AdministratieDbContext> Fabriek() => app.Services.GetRequiredService<IDbContextFactory<AdministratieDbContext>>();
 
     private async Task<(Guid A, Guid B)> TweeAdministraties()

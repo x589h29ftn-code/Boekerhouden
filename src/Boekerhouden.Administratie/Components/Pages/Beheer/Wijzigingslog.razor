@@ -3,11 +3,16 @@
 @attribute [Authorize(Roles = Rollen.Beheerder)]
 @inject AuditDienst Audit
 @inject Inzagelog Inzage
+@inject AdministratieDienst Administraties
 
 <PageTitle>Wijzigingslog - Sifer</PageTitle>
 
 <div class="d-flex align-items-center mb-3 gap-2">
     <h1 class="h3 mb-0 me-auto">Wijzigingslog</h1>
+    <span class="form-check form-switch mb-0 small text-nowrap">
+        <input id="inzage" class="form-check-input" type="checkbox" role="switch" @bind="inzage" @bind:after="Laad" />
+        <label class="form-check-label" for="inzage" title="Wie welk document opende en wat er gedownload is">Ook inzage</label>
+    </span>
     <input class="form-control w-auto" type="search" placeholder="Zoeken op gebruiker, actie of onderwerp" aria-label="Zoeken"
            @bind="zoek" @bind:event="oninput" @bind:after="Laad" />
 </div>
@@ -21,7 +26,7 @@
     <div class="card">
         <table class="table table-sm align-middle mb-0 wijzigingslog" data-sleepbaar="wijzigingslog">
             <thead>
-                <tr><th style="width:10rem">Tijdstip</th><th>Gebruiker</th><th>Actie</th><th>Onderwerp</th><th>Details</th></tr>
+                <tr><th style="width:10rem">Tijdstip</th><th>Gebruiker</th><th>Actie</th><th>Administratie</th><th>Onderwerp</th><th>Details</th></tr>
             </thead>
             <tbody>
                 @foreach (var r in regels)
@@ -30,6 +35,7 @@
                         <td class="text-nowrap" title="@Weergave.DatumTijd(r.Tijdstip)">@Weergave.Moment(r.Tijdstip)</td>
                         <td class="text-nowrap">@r.Gebruiker</td>
                         <td class="text-nowrap">@r.Actie</td>
+                        <td class="enkel small" title="@Naam(r)">@Naam(r)</td>
                         <td class="enkel" title="@r.Onderwerp">@r.Onderwerp</td>
                         <td class="small text-secondary enkel" title="@r.Details">@r.Details</td>
                     </tr>
@@ -37,19 +43,48 @@
             </tbody>
         </table>
     </div>
-    <p class="small text-secondary mt-2">De laatste @regels.Count regels.</p>
+    <p class="small text-secondary mt-2">
+        De laatste @regels.Count regels.
+        @if (meer)
+        {
+            <button type="button" class="btn btn-sm btn-link p-0 ms-1 align-baseline" @onclick="Verder">Meer tonen</button>
+        }
+    </p>
 }
 
 @code {
-    private IReadOnlyList<AuditRegel>? regels;
+    private const int Bladzijde = 500;
+
+    private List<AuditRegel>? regels;
+    private bool meer;
+    private Dictionary<Guid, string> namen = [];
     private IReadOnlyList<AuditRegel> signalen = [];
     private string? zoek;
+    private bool inzage;
 
     protected override async Task OnInitializedAsync()
     {
+        namen = (await Administraties.AlleMetLeden((await Authenticatie).User.AlsUitvoerder())).ToDictionary(a => a.Id, a => a.Naam);
         signalen = await Inzage.Signalen();
         await Laad();
     }
 
-    private async Task Laad() => regels = await Audit.Recent(zoek);
+    [CascadingParameter]
+    private Task<AuthenticationState> Authenticatie { get; set; } = default!;
+
+    private async Task Laad()
+    {
+        regels = [.. await Audit.Recent(zoek, Bladzijde, inzage)];
+        meer = regels.Count == Bladzijde;
+    }
+
+    /// <summary>Verder terug in het log: bij een incident gaat het om alles van een periode, niet om de laatste 500.</summary>
+    private async Task Verder()
+    {
+        var volgende = await Audit.Recent(zoek, Bladzijde, inzage, voor: regels![^1].Id);
+        regels.AddRange(volgende);
+        meer = volgende.Count == Bladzijde;
+    }
+
+    private string? Naam(AuditRegel r) => r.AdministratieId is { } id ? namen.GetValueOrDefault(id, "verwijderd") : null;
 }

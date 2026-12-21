@@ -25,7 +25,7 @@
                     @foreach (var g in gebruikers)
                     {
                         <tr class="@(g.Actief ? null : "text-secondary")">
-                            <td title="@(g.Email.EndsWith("@werkplek.sifer.local", StringComparison.Ordinal) ? null : g.Email)">@g.Naam</td>
+                            <td class="text-nowrap" title="@(g.Email.EndsWith("@werkplek.sifer.local", StringComparison.Ordinal) ? null : g.Email)">@g.Naam</td>
                             <td class="small text-secondary">@string.Join(", ", g.Rollen)</td>
                             <td class="text-end text-nowrap">
                                 @if (!g.Actief)
@@ -36,6 +36,10 @@
                                 {
                                     <Statusstip Soort="Stipsoort.Open">tijdelijk wachtwoord</Statusstip>
                                 }
+                                @if (g.Actief && !Omgeving.ZonderWachtwoord && g.Id != ikzelf)
+                                {
+                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="Toegang herstellen: telefoon, passkey of wachtwoord kwijt" @onclick="() => herstel = g">Herstellen</button>
+                                }
                                 <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="@(g.Actief ? "Geen toegang meer; de naam blijft in het log staan" : "Weer toegang geven")"
                                         @onclick="() => ZetActief(g)">@(g.Actief ? "Uitzetten" : "Aanzetten")</button>
                             </td>
@@ -43,6 +47,17 @@
                     }
                 </tbody>
             </table>
+            @if (herstel is not null)
+            {
+                <form class="card-body border-top herstel" @onsubmit="Herstel" @onsubmit:preventDefault>
+                    <div class="small mb-2">Toegang van <strong>@herstel.Naam</strong> herstellen: passkeys en tweestap weg, nieuw tijdelijk wachtwoord. Bel eerst terug op het nummer dat je al had.</div>
+                    <div class="d-flex gap-2">
+                        <input type="password" class="form-control form-control-sm" placeholder="Je eigen wachtwoord" aria-label="Je eigen wachtwoord" autocomplete="current-password" @bind="eigenWachtwoord" />
+                        <button type="submit" class="btn btn-sm btn-primary text-nowrap">Herstellen</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="SluitHerstel">Annuleren</button>
+                    </div>
+                </form>
+            }
             <div class="card-body border-top">
                 <Uitklapformulier Tekst="Nieuwe gebruiker">
                 <div class="row g-2">
@@ -220,6 +235,9 @@
     private Guid? toegangVan;
     private string? zoek;
     private string alleRol = "";
+    private Guid? ikzelf;
+    private GebruikerRegel? herstel;
+    private string eigenWachtwoord = "";
 
     [CascadingParameter]
     private Task<AuthenticationState> Authenticatie { get; set; } = default!;
@@ -230,6 +248,7 @@
 
     private async Task Laad()
     {
+        ikzelf = (await Wie()).Id;
         gebruikers = await GebruikerDienst.Lijst();
         administraties = await AdministratieDienst.AlleMetLeden(await Wie());
         werkplekken = Omgeving.Kantoorserver ? await Apparaten.Lijst() : [];
@@ -292,6 +311,21 @@
 
         await Laad();
     }
+
+    private async Task Herstel()
+    {
+        var uitkomst = await GebruikerDienst.HerstelToegang(herstel!.Id, eigenWachtwoord, await Wie());
+        fouten = uitkomst.Fouten;
+        eigenWachtwoord = "";
+        if (uitkomst.IsGelukt)
+        {
+            tijdelijk = (herstel.Email, uitkomst.Waarde!);
+            herstel = null;
+            await Laad();
+        }
+    }
+
+    private void SluitHerstel() => (herstel, eigenWachtwoord) = (null, "");
 
     /// <summary>Een aangemelde werkplek aan een gebruiker koppelen; "nieuwe gebruiker" maakt hem eerst aan met de Windows-naam.</summary>
     private async Task Koppel(Werkplekregel w)

@@ -114,10 +114,10 @@
 
             Doorverwijzer.NaarLokaal(TerugNaar);
         }
-        else if (resultaat is PasskeyNodig)
+        else if (resultaat is PasskeyNodig geweigerd)
         {
             await Audit.Log(wie, AuditActies.WachtwoordGeweigerdPasskey);
-            fouten = ["Log in met je passkey."];
+            fouten = [geweigerd.Melding];
         }
         else if (resultaat.RequiresTwoFactor)
         {

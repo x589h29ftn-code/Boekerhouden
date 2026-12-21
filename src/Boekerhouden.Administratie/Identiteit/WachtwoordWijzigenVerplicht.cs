@@ -16,8 +16,7 @@ public sealed class WachtwoordWijzigenVerplicht(RequestDelegate volgende)
         var verplicht = context.User.Identity?.IsAuthenticated == true
                         && context.User.HasClaim(AdministratieClaims.MoetWachtwoordWijzigen, "true");
         var pad = context.Request.Path;
-        var isStatisch = Path.HasExtension(pad.Value);
-        if (verplicht && !isStatisch && HttpMethods.IsGet(context.Request.Method)
+        if (verplicht && !TweestapVerplicht.IsStatisch(context) && HttpMethods.IsGet(context.Request.Method)
             && !Vrij.Any(v => pad.StartsWithSegments(v, StringComparison.OrdinalIgnoreCase)))
         {
             context.Response.Redirect(Pad);

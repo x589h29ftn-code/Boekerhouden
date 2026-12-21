@@ -33,7 +33,8 @@ public sealed class VerkoopimportDienst(
     AuditDienst audit,
     TimeProvider tijd,
     IEnumerable<IVirusscanner> virusscanners,
-    IEnumerable<IOcrMotor> ocrMotoren)
+    IEnumerable<IOcrMotor> ocrMotoren,
+    Inzagelog inzage)
 {
     public Task<Verkoopinleesuitkomst> Lees(Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, CancellationToken annulering = default) =>
         Lees(wie, administratie, inhoud, bestandsnaam, inhoudstype, null, annulering: annulering);
@@ -216,9 +217,13 @@ public sealed class VerkoopimportDienst(
     public async Task<(byte[] Inhoud, string Inhoudstype, string Bestandsnaam)?> Bestand(Uitvoerder wie, Guid administratie, Guid factuur)
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
-        return await db.Verkoopbestanden.AsNoTracking().FirstOrDefaultAsync(b => b.VerkoopdocumentId == factuur) is { } b
-            ? (b.Inhoud, b.Inhoudstype, b.Bestandsnaam)
-            : null;
+        if (await db.Verkoopbestanden.AsNoTracking().FirstOrDefaultAsync(b => b.VerkoopdocumentId == factuur) is not { } b)
+        {
+            return null;
+        }
+
+        await inzage.Document(wie, administratie, factuur, b.Bestandsnaam);
+        return (b.Inhoud, b.Inhoudstype, b.Bestandsnaam);
     }
 
     /// <summary>

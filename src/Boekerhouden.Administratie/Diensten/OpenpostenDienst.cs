@@ -91,38 +91,19 @@ public sealed class OpenpostenDienst(Toegang toegang, PdfDienst pdf, Inzagelog i
 
     /// <summary>De lijst als PDF (A4 liggend), voor de download.</summary>
     public async Task<Uitkomst<byte[]>> CrediteurenPdf(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie, CancellationToken stoppen = default) =>
-        await Vastgelegd(wie, administratie, "Openstaande crediteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Crediteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
+        await inzage.Export(wie, administratie, "Openstaande crediteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Crediteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
 
     /// <summary>De openstaande debiteuren als PDF (A4 liggend).</summary>
     public async Task<Uitkomst<byte[]>> DebiteurenPdf(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie, CancellationToken stoppen = default) =>
-        await Vastgelegd(wie, administratie, "Openstaande debiteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Debiteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
+        await inzage.Export(wie, administratie, "Openstaande debiteuren (PDF)", async () => await pdf.Maak(OpenpostenHtml.Maak(await Debiteuren(wie, administratie, peildatum, relatie), weergave), stoppen));
 
     /// <summary>De openstaande crediteuren als Excel, in de gekozen weergave.</summary>
     public async Task<byte[]> CrediteurenExcel(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie) =>
-        await Vastgelegd(wie, administratie, "Openstaande crediteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Crediteuren(wie, administratie, peildatum, relatie), weergave));
+        await inzage.Export(wie, administratie, "Openstaande crediteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Crediteuren(wie, administratie, peildatum, relatie), weergave));
 
     /// <summary>De openstaande debiteuren als Excel, in de gekozen weergave.</summary>
     public async Task<byte[]> DebiteurenExcel(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null, Openpostenweergave weergave = Openpostenweergave.PerRelatie) =>
-        await Vastgelegd(wie, administratie, "Openstaande debiteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Debiteuren(wie, administratie, peildatum, relatie), weergave));
-
-    /// <summary>Een export maken en vastleggen wie hem maakte (Inzagelog); een mislukte PDF telt niet.</summary>
-    private async Task<byte[]> Vastgelegd(Uitvoerder wie, Guid administratie, string onderwerp, Func<Task<byte[]>> maak)
-    {
-        var inhoud = await maak();
-        await inzage.Registreer(wie, administratie, Inzagesoort.Export, onderwerp);
-        return inhoud;
-    }
-
-    private async Task<Uitkomst<byte[]>> Vastgelegd(Uitvoerder wie, Guid administratie, string onderwerp, Func<Task<Uitkomst<byte[]>>> maak)
-    {
-        var uitkomst = await maak();
-        if (uitkomst.IsGelukt)
-        {
-            await inzage.Registreer(wie, administratie, Inzagesoort.Export, onderwerp);
-        }
-
-        return uitkomst;
-    }
+        await inzage.Export(wie, administratie, "Openstaande debiteuren (Excel)", async () => OverzichtExport.OpenpostenExcel(await Debiteuren(wie, administratie, peildatum, relatie), weergave));
 
     public Task<Openpostenlijst> Crediteuren(Uitvoerder wie, Guid administratie, DateOnly peildatum, string? relatie = null) =>
         Lijst(wie, administratie, Factuursoort.Inkoop, peildatum, relatie);

@@ -16,7 +16,8 @@ public sealed class WachtwoordWijzigenVerplicht(RequestDelegate volgende)
         var verplicht = context.User.Identity?.IsAuthenticated == true
                         && context.User.HasClaim(BoekerhoudenClaims.MoetWachtwoordWijzigen, "true");
         var pad = context.Request.Path;
-        var isStatisch = Path.HasExtension(pad.Value);
+        // Aan het eindpunt, niet aan een punt in het adres: ook een pagina kan een punt in zijn adres hebben.
+        var isStatisch = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.StaticAssets.StaticAssetDescriptor>() is not null;
         if (verplicht && !isStatisch && HttpMethods.IsGet(context.Request.Method)
             && !Vrij.Any(v => pad.StartsWithSegments(v, StringComparison.OrdinalIgnoreCase)))
         {

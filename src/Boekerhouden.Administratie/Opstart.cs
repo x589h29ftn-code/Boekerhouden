@@ -98,6 +98,8 @@ public static class Opstart
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuratie);
+        // De Windows-app heeft geen host die de instellingen aanmeldt; de diensten vragen er wel om (Passkeybeleid).
+        services.TryAddSingleton(configuratie);
         var kantoorserver = !lokaal && Lokaal.Kantoorserver.Aan(configuratie);
         services.AddSingleton(new Werkomgeving(lokaal, kantoorserver, kantoorserver ? configuratie["Kantoorserver:EigenWerkplek"] : null));
 
@@ -242,8 +244,6 @@ public static class Opstart
         // Achter een reverse proxy op dezelfde server (beveiliging §5): https en het IP-adres van de bezoeker, zodat
         // de cookie Secure wordt, HSTS werkt en de inlogrem per bezoeker telt. Alleen een proxy op loopback telt.
         app.UseForwardedHeaders(Identiteit.Inlogrem.Proxy());
-        // Achtergebleven bestanden (.git, .env, .bak) nooit, en security.txt (Verborgenpaden, beveiliging §4.14).
-        app.UseMiddleware<Identiteit.Verborgenpaden>();
         if (!app.Environment.IsDevelopment())
         {
             app.UseExceptionHandler("/fout", createScopeForErrors: true);
@@ -251,6 +251,8 @@ public static class Opstart
         }
 
         app.UseMiddleware<Beveiligingsheaders>();
+        // Achtergebleven bestanden (.git, .env, .bak) nooit, en security.txt (Verborgenpaden, beveiliging §4.14).
+        app.UseMiddleware<Identiteit.Verborgenpaden>();
         app.UseStatusCodePagesWithReExecute("/niet-gevonden", createScopeForStatusCodePages: true);
         var kantoorserver = app.Services.GetRequiredService<Werkomgeving>().Kantoorserver;
         app.UseRateLimiter();
@@ -322,10 +324,7 @@ public static class Opstart
                 return Results.NotFound("Dit document bestaat niet of je hebt er geen toegang toe.");
             }
 
-            if (Inzagelog.IsEersteDeel(context.Request))
-            {
-                await inzage.Registreer(wie, administratie, Inzagesoort.Document, b.Bestandsnaam);
-            }
+            await inzage.Verzoek(wie, administratie, document, b.Bestandsnaam, context.Request);
 
             var pdf = b.Inhoud.AsSpan(0, Math.Min(b.Inhoud.Length, 1024)).IndexOf("%PDF-"u8) >= 0;
             context.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; object-src 'self'; style-src 'unsafe-inline'";
@@ -359,10 +358,7 @@ public static class Opstart
                 return Results.NotFound("Deze stapel bestaat niet of je hebt er geen toegang toe.");
             }
 
-            if (Inzagelog.IsEersteDeel(context.Request))
-            {
-                await inzage.Registreer(wie, administratie, Inzagesoort.Document, "Stapel");
-            }
+            await inzage.Verzoek(wie, administratie, stapel, "Stapel", context.Request);
 
             context.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; object-src 'self'; style-src 'unsafe-inline'";
             return Results.File(inhoud, "application/pdf", enableRangeProcessing: true);
@@ -405,14 +401,32 @@ public static class Opstart
     /// met de migraties. Starten er twee tegelijk, dan wacht de tweede in het migreren op het slot en ziet dan dat alles
     /// al gedaan is.
     /// </summary>
+    /// <summary>
+    /// De openstaande migraties, als systeemtaak: de rijbeveiliging geldt ook voor de eigenaar van de tabellen, en een
+    /// migratie die gegevens bijwerkt zou anders niets doen, zonder fout (<see cref="Rijbeveiliging"/>).
+    /// </summary>
+    internal static async Task Migreer(AdministratieDbContext db)
+    {
+        db.Systeemtaak = true;
+        try
+        {
+            if ((await db.Database.GetPendingMigrationsAsync()).Any())
+            {
+                await db.Database.MigrateAsync();
+            }
+        }
+        finally
+        {
+            db.Systeemtaak = false;
+        }
+    }
+
     public static async Task InitialiseerDatabase(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
-        if ((await db.Database.GetPendingMigrationsAsync()).Any())
-        {
-            await db.Database.MigrateAsync();
-        }
+        await Migreer(db);
+        await Identiteit.Sleutelbescherming.TrekIn(services, scope.ServiceProvider.GetRequiredService<IConfiguration>());
 
         var rollen = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         foreach (var rol in Rollen.Alle)

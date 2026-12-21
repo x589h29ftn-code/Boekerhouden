@@ -27,10 +27,25 @@ public sealed class AuditDienst(IDbContextFactory<AdministratieDbContext> dbFact
     private static string? Kort(string? tekst, int maximum) =>
         tekst is { Length: var lengte } && lengte > maximum ? string.Concat(tekst.AsSpan(0, maximum - 1), "…") : tekst;
 
-    public async Task<IReadOnlyList<AuditRegel>> Recent(string? zoek = null, int aantal = 500)
+    /// <param name="voor">Alleen regels van vóór deze (het id), om verder terug te bladeren.</param>
+    /// <param name="inzage">
+    /// Ook wie welk document opende en wat hij downloadde (<see cref="Inzagelog"/>). Dat zijn er veel meer dan
+    /// wijzigingen; het scherm laat ze standaard weg, anders zijn de wijzigingen niet meer te vinden.
+    /// </param>
+    public async Task<IReadOnlyList<AuditRegel>> Recent(string? zoek = null, int aantal = 500, bool inzage = true, long? voor = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var query = db.AuditRegels.AsNoTracking();
+        if (voor is { } id)
+        {
+            query = query.Where(a => a.Id < id);
+        }
+
+        if (!inzage)
+        {
+            query = query.Where(a => a.Actie != AuditActies.DocumentBekeken && a.Actie != AuditActies.ExportGemaakt);
+        }
+
         if (!string.IsNullOrWhiteSpace(zoek))
         {
             var patroon = $"%{zoek.Trim()}%";
@@ -132,6 +147,7 @@ public static class AuditActies
     public const string HerstelcodesVernieuwd = "Herstelcodes vernieuwd";
     public const string HerstelcodeGebruikt = "Ingelogd met herstelcode";
     public const string WachtwoordGeweigerdPasskey = "Inloggen met wachtwoord geweigerd (alleen passkeys)";
+    public const string ToegangHersteld = "Toegang hersteld";
     public const string DocumentBekeken = "Document bekeken";
     public const string ExportGemaakt = "Export gemaakt";
     public const string OngewoonVeelInzage = "Ongewoon veel inzage";

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Boekerhouden.Administratie.Identiteit;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -68,6 +69,51 @@ public sealed class SleutelbeschermingTests : IDisposable
 
         Assert.Contains(Onversleuteld, File.ReadAllText(Assert.Single(Directory.GetFiles(map, "*.xml"))), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Een_sleutel_die_al_onversleuteld_stond_wordt_ingetrokken_zodra_er_een_certificaat_is()
+    {
+        var oudCookie = Bescherm(Instellingen(), ontwikkeling: true).Protect("cookie met de leesbare sleutel");
+        var instellingen = Instellingen(("Sleutels:Certificaat", MaakCertificaat("huidig", "goed")), ("Sleutels:Wachtwoord", "goed"));
+
+        // Het certificaat alleen verandert niets aan de sleutel die er al staat.
+        Assert.Equal("cookie met de leesbare sleutel", Bescherm(instellingen, ontwikkeling: false).Unprotect(oudCookie));
+
+        var na = Bescherm(instellingen, ontwikkeling: false);
+        Sleutelbescherming.TrekIn(Beheer(), Opgeslagen(), voor: null);
+
+        Assert.Throws<CryptographicException>(() => na.Unprotect(oudCookie));
+        var nieuwCookie = na.Protect("nieuw");
+        Assert.Equal("nieuw", na.Unprotect(nieuwCookie));
+        Assert.Contains(Opgeslagen(), x => x.Contains("encryptedSecret", StringComparison.Ordinal));
+
+        // Nog een keer starten trekt niets meer in.
+        var aantal = Opgeslagen().Count;
+        Bescherm(instellingen, ontwikkeling: false);
+        Sleutelbescherming.TrekIn(Beheer(), Opgeslagen(), voor: null);
+        Assert.Equal(aantal, Opgeslagen().Count);
+    }
+
+    [Fact]
+    public void Na_een_incident_eindigen_alle_sessies_van_voor_het_opgegeven_moment()
+    {
+        var instellingen = Instellingen(("Sleutels:Certificaat", MaakCertificaat("huidig", "goed")), ("Sleutels:Wachtwoord", "goed"));
+        var bescherming = Bescherm(instellingen, ontwikkeling: false);
+        var cookie = bescherming.Protect("gestolen");
+
+        // Zoals in de app: intrekken bij het starten, vóór het eerste gebruik (daarna staan de sleutels in het geheugen).
+        bescherming = Bescherm(instellingen, ontwikkeling: false);
+        Sleutelbescherming.TrekIn(Beheer(), Opgeslagen(), voor: DateTimeOffset.UtcNow.AddDays(-1));
+        Assert.Equal("gestolen", bescherming.Unprotect(cookie));
+
+        bescherming = Bescherm(instellingen, ontwikkeling: false);
+        Sleutelbescherming.TrekIn(Beheer(), Opgeslagen(), voor: DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.Throws<CryptographicException>(() => bescherming.Unprotect(cookie));
+    }
+
+    private IKeyManager Beheer() => providers[^1].GetRequiredService<IKeyManager>();
+
+    private List<string> Opgeslagen() => [.. Directory.GetFiles(map, "*.xml").Select(File.ReadAllText)];
 
     [Fact]
     public void Een_ontbrekend_certificaat_of_een_verkeerd_wachtwoord_geeft_een_duidelijke_melding()

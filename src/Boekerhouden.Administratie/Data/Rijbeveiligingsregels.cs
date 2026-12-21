@@ -7,10 +7,14 @@ public static class Rijbeveiligingsregels
     public static readonly IReadOnlyList<string> Uitgezonderd = ["Lidmaatschappen", "AuditRegels", "VerwijderdeAdministraties"];
 
     /// <summary>Wie wat mag zien: de geopende administratie, een van de administraties van het overzicht, of een systeemtaak.</summary>
+    /// <remarks>
+    /// Elke instelling in een eigen SELECT: PostgreSQL leest hem dan één keer per query en niet voor elke rij. Zonder dat
+    /// werd de lijst van het kantooroverzicht bij elke rij opnieuw ontleed (ruim een seconde bij 200.000 posten).
+    /// </remarks>
     public const string Voorwaarde =
-        "current_setting('" + Rijbeveiliging.Systeemtaak + "', true) = 'aan' " +
-        "OR \"AdministratieId\" = NULLIF(current_setting('" + Rijbeveiliging.Instelling + "', true), '')::uuid " +
-        "OR \"AdministratieId\" = ANY (string_to_array(NULLIF(current_setting('" + Rijbeveiliging.Lijst + "', true), ''), ',')::uuid[])";
+        "(SELECT current_setting('" + Rijbeveiliging.Systeemtaak + "', true)) = 'aan' " +
+        "OR \"AdministratieId\" = (SELECT NULLIF(current_setting('" + Rijbeveiliging.Instelling + "', true), '')::uuid) " +
+        "OR \"AdministratieId\" = ANY ((SELECT string_to_array(NULLIF(current_setting('" + Rijbeveiliging.Lijst + "', true), ''), ',')::uuid[])::uuid[])";
 
     /// <summary>De regel op één tabel (voor de migratie van een nieuwe tabel).</summary>
     public static string Zet(string tabel) =>

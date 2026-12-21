@@ -1,4 +1,4 @@
-# Procedures: herstel, patches en incidenten
+# Procedures: herstel, patches, incidenten en back-up
 
 *20 december 2026. Hoort bij [beveiliging.md](beveiliging.md) §4.12 en §4.14. Deze procedures staan op papier omdat de
 grootste inbraken van 2025–2026 niet via de software liepen, maar via de helpdesk, een vergeten update of een incident
@@ -18,11 +18,20 @@ passkey te herstellen:
    goed, en die doet het niet zelf.
 5. **Afkoelperiode**: na het herstellen van tweestap of een passkey van een beheerder wacht je een werkdag voordat
    hij weer gebruikers of instellingen mag wijzigen; meld het herstel aan de andere beheerders.
-6. Herstellen gaat in Sifer via *Beheer, Gebruikers*: een tijdelijk wachtwoord (dat de gebruiker bij het inloggen
-   meteen wijzigt). Daarna logt hij in met wachtwoord en code en voegt hij een nieuwe passkey toe. Staat *alleen
-   passkeys* aan, dan moet dat eerst.
+6. Herstellen gaat in Sifer via *Beheer, Gebruikers en toegang*: wijs de gebruiker aan, kies *Herstellen* en bevestig
+   met je eigen wachtwoord. Zijn passkeys en tweestap gaan weg, zijn sessies eindigen en je krijgt een tijdelijk
+   wachtwoord om door te geven (aan de telefoon die je zelf belde, niet per e-mail). Daarmee logt hij in, kiest een nieuw
+   wachtwoord en stelt hij zijn tweestap of passkey opnieuw in.
 7. Na elk herstel: kijk in het **wijzigingslog** (*Beheer, Wijzigingslog*) wat er met het account is gebeurd sinds de
    melding (inlogpogingen, nieuwe passkeys, downloads).
+
+**De enige beheerder is zijn passkey kwijt** en *alleen passkeys* staat aan: zet op de server
+`Inloggen__PasskeysNietVerplicht=true` in de omgeving en start Sifer opnieuw. Dan werkt wachtwoord en code weer. Voeg een
+nieuwe passkey toe en haal de instelling weer weg. Voorkomen is beter: twee beheerders, en elk een passkey op twee
+apparaten.
+
+**Vier ogen en de afkoelperiode** dwingt Sifer nog niet af; dat is een afspraak. Het herstel staat wel in het log, en de
+gebruiker ziet het zelf bij *Beveiliging*.
 
 **Wat Sifer en het kantoor nooit vragen**: een code uit de authenticator-app, een herstelcode, of een
 "verbindingscode" om in te tikken. Zet dat in de welkomstmail aan klanten en herhaal het eens per jaar.
@@ -57,12 +66,15 @@ passkey), een melding van een klant of medewerker, een bericht van een aanvaller
 1. **Vastleggen** (direct): wie meldt wat, wanneer, met welk bewijs. Niets wissen, ook geen logboeken.
 2. **Inperken** (binnen een uur):
    - verdachte gebruikers uitzetten (*Beheer, Gebruikers*); hun sessies vervallen binnen een minuut;
-   - bij twijfel over de server: alle sessies intrekken door het certificaat van de sleutels te vervangen
-     (`Sleutels:Certificaat`; het oude kort als `Sleutels:OudeCertificaten` laten staan, of niet, als het gestolen kan
-     zijn) en de wachtwoorden van de server en de database wijzigen;
+   - bij twijfel over de server: **alle sessies in één keer beëindigen**: zet `Sleutels__IngetrokkenVoor` op het tijdstip
+     van nu (bijv. `2026-12-21T10:00:00Z`) en start Sifer opnieuw. Iedereen logt daarna opnieuw in. Alleen het certificaat
+     vervangen doet dat níet: de sleutel zelf blijft dan geldig. Is het certificaat misschien gestolen, vervang het dan
+     ook, zonder het oude in `Sleutels:OudeCertificaten`;
+   - de wachtwoorden van de server en de database wijzigen;
    - werkplekken ontkoppelen die niet te vertrouwen zijn.
 3. **Beoordelen** (binnen 24 uur): welke administraties en welke gegevens, hoeveel betrokkenen. Het wijzigingslog
-   laat zien wie wat bekeek en downloadde (`Document bekeken`, `Export gemaakt`).
+   laat met *Ook inzage* zien wie wat bekeek en downloadde, met de administratie erbij; zoek op de naam en blader terug
+   met *Meer tonen*. Wat iemand alleen op een scherm las, staat er niet in.
 4. **Melden**:
    - Sifer is verwerker: het **kantoor** hoort het zonder onnodige vertraging, uiterlijk **binnen 24 uur** (zo staat
      het in de verwerkersovereenkomst), zodat het kantoor de 72 uur van de AVG haalt;
@@ -80,3 +92,24 @@ melding aan het kantoor en de AP; wie beslist (de eigenaar van Sifer) en wie ver
 
 **Oefenen**: eens per jaar dit draaiboek doorlopen met een verzonnen incident (bijv. "een medewerker downloadt 's
 nachts alle facturen"), en elk kwartaal een volledige hersteltest van de back-up.
+
+## 4. Back-up van de database (PostgreSQL)
+
+De rijbeveiliging geldt ook voor de rol van de app. `pg_dump` met die rol stopt met *query would be affected by
+row-level security policy*. **Gebruik dan niet `--enable-row-security`**: dat lijkt te lukken, maar de kopie bevat geen
+gegevens. Maak een eigen rol, eenmalig als beheerder van de databaseserver:
+
+```sql
+CREATE ROLE sifer_kopie LOGIN BYPASSRLS PASSWORD '...';   -- een lang, eigen wachtwoord; nergens anders gebruiken
+GRANT pg_read_all_data TO sifer_kopie;                      -- lezen, niets wijzigen
+```
+
+```bash
+pg_dump -h localhost -U sifer_kopie -Fc boekerhouden_administratie -f sifer.dump
+pg_restore --no-owner -h localhost -U <rol van de app> -d <lege database> sifer.dump
+```
+
+Deze rol ziet álles: geef hem alleen aan de server die de kopie maakt, en alleen via `localhost`. Een kopie telt pas als
+hij is teruggezet: vergelijk bij elke hersteltest het aantal rijen van `Boekingen` en `Documenten` met het origineel
+(tellen als `sifer_kopie`; de rol van de app ziet er nul). Een kopie op bestandsniveau (WAL-archivering) heeft hier geen
+last van.

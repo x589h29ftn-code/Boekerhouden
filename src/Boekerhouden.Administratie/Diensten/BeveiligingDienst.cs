@@ -105,8 +105,10 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AdministratieDbContext>();
         string[] acties = [.. Inlogacties];
+        var email = await db.Users.Where(u => u.Id == gebruiker).Select(u => u.Email).SingleOrDefaultAsync();
         return await db.AuditRegels.AsNoTracking()
-            .Where(a => a.GebruikerId == gebruiker && acties.Contains(a.Actie))
+            // Wat hij zelf deed, en als een beheerder zijn toegang herstelde.
+            .Where(a => (a.GebruikerId == gebruiker && acties.Contains(a.Actie)) || (a.Actie == AuditActies.ToegangHersteld && a.Onderwerp == email))
             .OrderByDescending(a => a.Id).Take(aantal)
             .Select(a => new Inlogwijziging(a.Tijdstip, a.Actie, a.Onderwerp))
             .ToListAsync();
@@ -158,6 +160,12 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
         if (await users.GetPasskeyAsync(g, credentialId) is null)
         {
             return Uitkomst.Mislukt("Deze passkey bestaat niet (meer).");
+        }
+
+        // Met "alleen passkeys" zou de laatste weghalen het inloggen met wachtwoord en code weer openzetten.
+        if ((await users.GetPasskeysAsync(g)).Count == 1 && await scope.ServiceProvider.GetRequiredService<Identiteit.Passkeybeleid>().MoetPasskey(g))
+        {
+            return Uitkomst.Mislukt("Dit is je enige passkey, en het kantoor logt alleen met een passkey in. Voeg eerst een andere toe.");
         }
 
         var resultaat = await users.RemovePasskeyAsync(g, credentialId);

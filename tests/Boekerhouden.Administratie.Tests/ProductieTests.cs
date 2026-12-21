@@ -26,6 +26,7 @@ public sealed class ProductieTests(AdministratieFixture app) : IClassFixture<Adm
         var antwoord = await client.GetAsync(new Uri(pad, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NotFound, antwoord.StatusCode);
+        Assert.Equal("nosniff", antwoord.Headers.GetValues("X-Content-Type-Options").Single());
     }
 
     [Theory]
@@ -52,7 +53,9 @@ public sealed class ProductieTests(AdministratieFixture app) : IClassFixture<Adm
     [InlineData("/.well-known/security.txt", false)]
     [InlineData("/_framework/blazor.web.js", false)]
     [InlineData("/lib/pdfjs/pdf.mjs", false)]
-    [InlineData("/a/.hidden/x", true)]
+    [InlineData("/b/.hidden/x", true)]
+    [InlineData("/a/00000000-0000-0000-0000-000000000001/relaties/KLANT.OLD", false)]
+    [InlineData("/a/00000000-0000-0000-0000-000000000001/boeking/MEM/.2025-001", false)]
     [InlineData("/db.sqlite~", true)]
     public void Verborgen_paden(string pad, bool verborgen) => Assert.Equal(verborgen, Verborgenpaden.IsVerborgen(pad));
 }

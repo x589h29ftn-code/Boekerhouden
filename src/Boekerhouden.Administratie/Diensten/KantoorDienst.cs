@@ -74,6 +74,26 @@ public sealed class KantoorDienst(IDbContextFactory<AdministratieDbContext> dbFa
         return await db.Kantoorinstellingen.AsNoTracking().Where(k => k.Id == Kantoorinstellingen.EnigeId).Select(k => k.AlleenPasskeys).FirstOrDefaultAsync();
     }
 
+    /// <summary>De actieve beheerders en kantoormedewerkers die nog geen passkey hebben, op naam.</summary>
+    public async Task<IReadOnlyList<string>> ZonderPasskey()
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
+        var namen = new SortedSet<string>(StringComparer.CurrentCulture);
+        foreach (var rol in Rollen.Alle)
+        {
+            foreach (var gebruiker in (await users.GetUsersInRoleAsync(rol)).Where(g => g.Actief))
+            {
+                if ((await users.GetPasskeysAsync(gebruiker)).Count == 0)
+                {
+                    namen.Add(gebruiker.Naam);
+                }
+            }
+        }
+
+        return [.. namen];
+    }
+
     /// <summary>
     /// Zet "alleen passkeys" aan of uit; alleen de beheerder, en aanzetten alleen als hij zelf een passkey heeft (anders
     /// sluit hij zichzelf buiten). Wie nog geen passkey heeft, logt daarna nog één keer met wachtwoord en code in en

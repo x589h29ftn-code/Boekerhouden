@@ -63,6 +63,45 @@ public sealed class InzagelogTests(AdministratieFixture app) : IClassFixture<Adm
     }
 
     [Fact]
+    public async Task Een_document_vanaf_byte_een_ophalen_gaat_niet_ongemerkt()
+    {
+        var beheerder = await app.Beheerder();
+        var id = await app.Administratie("Omweg BV");
+        var gelezen = await app.Dienst<InkoopDienst>().Lees(beheerder, id, new MemoryStream(InkoopTests.Belnet()), "belnet.xml", "application/xml");
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+        await Aanmelden.LogInMetCode(client, "beheer@kantoor.test", AdministratieFixture.Wachtwoord, await app.Tweestap(beheerder), "/");
+        var voor = (await Regels(beheerder, AuditActies.DocumentBekeken)).Count;
+
+        using var omweg = new HttpRequestMessage(HttpMethod.Get, new Uri($"/a/{id}/documenten/{gelezen.DocumentId}", UriKind.Relative));
+        omweg.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(1, null);
+        await client.SendAsync(omweg);
+
+        Assert.Equal(voor + 1, (await Regels(beheerder, AuditActies.DocumentBekeken)).Count);
+    }
+
+    [Fact]
+    public async Task Ook_de_losse_viewer_telt_en_het_scherm_laat_inzage_standaard_weg()
+    {
+        var beheerder = await app.Beheerder();
+        var id = await app.Administratie("Losse viewer BV");
+        var inkoop = app.Dienst<InkoopDienst>();
+        var gelezen = await inkoop.Lees(beheerder, id, new MemoryStream(Documenten.Tests.FictieveStapel.Pdf()), "stapel.pdf", "application/pdf");
+
+        Assert.NotNull(await inkoop.Beeld(beheerder, id, gelezen.DocumentId!.Value));
+
+        var log = app.Dienst<AuditDienst>();
+        Assert.Contains(await log.Recent(aantal: 5000), r => r.Actie == AuditActies.DocumentBekeken && r.AdministratieId == id);
+        var scherm = await log.Recent(aantal: 5000, inzage: false);
+        Assert.DoesNotContain(scherm, r => r.Actie is AuditActies.DocumentBekeken or AuditActies.ExportGemaakt);
+        Assert.Contains(scherm, r => r.AdministratieId == id);
+
+        // Verder terugbladeren: de volgende bladzijde sluit aan, zonder overlap.
+        var eerste = await log.Recent(aantal: 3);
+        var tweede = await log.Recent(aantal: 3, voor: eerste[^1].Id);
+        Assert.Equal((await log.Recent(aantal: 6)).Select(r => r.Id), eerste.Concat(tweede).Select(r => r.Id));
+    }
+
+    [Fact]
     public async Task Bij_ongewoon_veel_komt_er_een_signaal_en_boven_de_grens_geen_documenten_meer()
     {
         await app.Beheerder();
@@ -70,13 +109,15 @@ public sealed class InzagelogTests(AdministratieFixture app) : IClassFixture<Adm
         var wie = await app.Gebruiker("Lena Leeghalen");
         var inzage = app.Dienst<Inzagelog>();
 
-        // Net onder de signaalgrens: nog geen signaal.
-        await Vul(wie, id, Inzagelog.Signaalgrens);
+        // Op de grens: nog geen signaal.
+        await Vul(wie, id, Inzagelog.Signaalgrens - 1);
+        await inzage.Document(wie, id, Guid.NewGuid(), "factuur.pdf");
         Assert.DoesNotContain(await inzage.Signalen(), s => s.GebruikerId == wie.Id);
 
-        // Eén erover: één signaal, en daarna niet nog een.
-        await inzage.Registreer(wie, id, Inzagesoort.Export, "Kolommenbalans (Excel)");
-        await inzage.Registreer(wie, id, Inzagesoort.Export, "Kolommenbalans (PDF)");
+        // Erboven: één signaal, ook als de teller door gelijktijdige verzoeken een getal overslaat.
+        await Vul(wie, id, 3);
+        await inzage.Document(wie, id, Guid.NewGuid(), "factuur.pdf");
+        await inzage.Document(wie, id, Guid.NewGuid(), "factuur.pdf");
         Assert.Single(await inzage.Signalen(), s => s.GebruikerId == wie.Id);
         Assert.True(await inzage.MagNogDocumenten(wie));
 
@@ -89,11 +130,13 @@ public sealed class InzagelogTests(AdministratieFixture app) : IClassFixture<Adm
     }
 
     [Theory]
-    [InlineData(null, true)]
-    [InlineData("bytes=0-", true)]
-    [InlineData("bytes=0-65535", true)]
-    [InlineData("bytes=65536-131071", false)]
-    public void Alleen_het_eerste_deel_telt(string? bereik, bool telt)
+    [InlineData(null, false)]
+    [InlineData("bytes=0-", false)]
+    [InlineData("bytes=0-65535", false)]
+    [InlineData("bytes=65536-131071", true)]
+    [InlineData("bytes=1-", true)]
+    [InlineData("bytes=-500", true)]
+    public void Een_vervolgdeel_begint_niet_bij_het_begin(string? bereik, bool vervolg)
     {
         var context = new DefaultHttpContext();
         if (bereik is not null)
@@ -101,7 +144,7 @@ public sealed class InzagelogTests(AdministratieFixture app) : IClassFixture<Adm
             context.Request.Headers.Range = bereik;
         }
 
-        Assert.Equal(telt, Inzagelog.IsEersteDeel(context.Request));
+        Assert.Equal(vervolg, Inzagelog.IsVervolgdeel(context.Request));
     }
 
     /// <summary>Zoveel keer "document bekeken" in het log, in één keer (sneller dan elk apart).</summary>

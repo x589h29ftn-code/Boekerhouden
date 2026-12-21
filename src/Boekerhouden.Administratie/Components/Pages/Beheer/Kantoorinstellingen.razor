@@ -39,6 +39,10 @@
                     <input id="alleenpasskeys" class="form-check-input" type="checkbox" @bind="alleenPasskeys" />
                     <label class="form-check-label" for="alleenpasskeys">Beheerders en kantoor loggen alleen in met een passkey</label>
                 </span>
+                @if (zonderPasskey.Count > 0)
+                {
+                    <div class="small text-secondary mt-1" title="Met een authenticator loggen zij nog één keer met wachtwoord en code in; anders eerst Toegang herstellen bij Gebruikers">Nog zonder passkey: @string.Join(", ", zonderPasskey)</div>
+                }
             </Formulierblok>
         }
         <Formulierblok Titel="RGS-werkboek">
@@ -70,6 +74,7 @@
     private bool bezig;
     private bool alleenPasskeys;
     private bool alleenPasskeysOpgeslagen;
+    private IReadOnlyList<string> zonderPasskey = [];
 
     [CascadingParameter]
     private Task<AuthenticationState> Status { get; set; } = default!;
@@ -109,6 +114,7 @@
         invoer = InstellingenInvoer.Van(await Kantoor.Instellingen());
         weergave = await Kantoor.Weergave();
         alleenPasskeys = alleenPasskeysOpgeslagen = await Kantoor.AlleenPasskeys();
+        zonderPasskey = Omgeving.ZonderWachtwoord ? [] : await Kantoor.ZonderPasskey();
         (letter, heleEuros, fouten, opgeslagen) = (weergave.Lettergrootte, weergave.HeleEuros, null, false);
         vorige = Stand();
     }

@@ -52,8 +52,9 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
     public IReadOnlyCollection<Guid>? Overzicht { get; set; }
 
     /// <summary>
-    /// Een systeemtaak die over administraties heen moet (bijv. een administratie helemaal verwijderen); alleen
-    /// uitdrukkelijk en met een reden in de code. Voor gebruikers nooit.
+    /// Een systeemtaak die over administraties heen moet: de migraties (een wijziging van bestaande gegevens raakt anders
+    /// ongemerkt geen enkele rij, ook niet als eigenaar). Alleen uitdrukkelijk en met een reden in de code; nooit in een
+    /// verzoek van een gebruiker.
     /// </summary>
     public bool Systeemtaak { get; set; }
 

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Boekerhouden.Administratie.Data;
@@ -16,8 +17,13 @@ namespace Boekerhouden.Administratie.Data;
 /// opgave ziet een verbinding geen enkele rij (fail closed). In SQLite (de Windows-app) is er geen RLS; daar is één
 /// kantoor de enige gebruiker van het bestand.
 /// </para>
+/// <para>
+/// Waar dit niet tegen helpt: wie zelf SQL kan uitvoeren (een SQL-injectie, of code in het webproces), kan met
+/// <c>set_config</c> ook de opgave veranderen. RLS vangt fouten in onze eigen code op, geen aanvaller met een eigen
+/// SQL-opdracht; daartegen helpen alleen parameters (EF Core) en documenten lezen in een apart proces.
+/// </para>
 /// </summary>
-public sealed class Rijbeveiliging : DbConnectionInterceptor, IDbCommandInterceptor
+public sealed class Rijbeveiliging : DbConnectionInterceptor, IDbCommandInterceptor, IDbTransactionInterceptor
 {
     public const string Instelling = "app.administratie";
     public const string Lijst = "app.administraties";
@@ -52,6 +58,24 @@ public sealed class Rijbeveiliging : DbConnectionInterceptor, IDbCommandIntercep
         ArgumentNullException.ThrowIfNull(connection);
         Opgegeven.Remove(connection);
         return ValueTask.FromResult(result);
+    }
+
+    // Een teruggedraaide transactie draait ook set_config terug. Dan niet meer uitgaan van wat we eerder opgaven, maar bij
+    // de volgende opdracht opnieuw opgeven.
+    public void TransactionRolledBack(DbTransaction transaction, TransactionEndEventData eventData) => Vergeet(eventData);
+
+    public Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Vergeet(eventData);
+        return Task.CompletedTask;
+    }
+
+    public void RolledBackToSavepoint(DbTransaction transaction, TransactionEventData eventData) => Vergeet(eventData);
+
+    public Task RolledBackToSavepointAsync(DbTransaction transaction, TransactionEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Vergeet(eventData);
+        return Task.CompletedTask;
     }
 
     public InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
@@ -90,13 +114,22 @@ public sealed class Rijbeveiliging : DbConnectionInterceptor, IDbCommandIntercep
         return result;
     }
 
+    private static void Vergeet(TransactionEventData eventData)
+    {
+        ArgumentNullException.ThrowIfNull(eventData);
+        if (eventData.Context?.Database.GetDbConnection() is { } verbinding)
+        {
+            Opgegeven.Remove(verbinding);
+        }
+    }
+
     /// <summary>"administratie|lijst|systeem", zoals het naar de database gaat.</summary>
     internal static (string Administratie, string Lijst, string Systeem) Waarden(AdministratieDbContext? db) =>
         db is null
             ? ("", "", "")
             : (db.Geopend?.ToString() ?? "", db.Overzicht is { } lijst ? string.Join(',', lijst) : "", db.Systeemtaak ? "aan" : "");
 
-    private static string Bereik(Microsoft.EntityFrameworkCore.DbContext? context)
+    private static string Bereik(DbContext? context)
     {
         var (administratie, lijst, systeem) = Waarden(context as AdministratieDbContext);
         return $"{administratie}|{lijst}|{systeem}";
