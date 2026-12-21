@@ -1,7 +1,10 @@
 @* Kop, menu en toegangscontrole van een pagina binnen een administratie. Pas na de controle laadt de pagina haar
    gegevens (BijOpenen); zonder lidmaatschap dezelfde melding als bij een administratie die niet bestaat. Het menu staat
    links in een zijbalk: bovenaan de administratie (met een wisselaar naar een andere, op dezelfde pagina), dan de
-   groepen met hun pagina's. De zijbalk kan smal (toetsen.js onthoudt dat per browser). *@
+   groepen met hun pagina's. De zijbalk kan smal (toetsen.js onthoudt dat per browser).
+   Bij het verder klikken binnen een administratie staan de zijbalk, de titel en de tabbladen er meteen, met wat de
+   vorige pagina wist (Zijbalkstand); de knoppen, de kenmerken en de inhoud komen na de controle. Anders was het hele
+   venster een paar beelden leeg. *@
 @inject AdministratieDienst AdministratieDienst
 @inject NavigationManager Navigatie
 @inject TimeProvider Tijd
@@ -10,7 +13,7 @@
 @inject Inleesvoortgang Voortgang
 @implements IDisposable
 
-@if (!geladen)
+@if (!geladen && kop is null)
 {
     <Laadschets />
 }
@@ -23,7 +26,6 @@ else
     <PageTitle>@Kopnaam - @kop.Naam</PageTitle>
     <div class="administratie">
         <aside class="zijbalk" aria-label="Administratie">
-            <button type="button" class="zijbalk-wissel" data-zijbalk title="Menu smaller of breder" aria-label="Menu smaller of breder"><Icoon Naam="chevron-left" /></button>
             <div class="wisselaar @(wisselen ? "open" : null)">
                 <button type="button" class="wisselaar-knop" title="@kop.Naam" aria-haspopup="listbox" aria-expanded="@wisselen" @onclick="OpenWisselaar">
                     <span class="wisselaar-naam">@kop.Naam</span>
@@ -86,8 +88,9 @@ else
                     </div></div>
                 }
             </nav>
+            <button type="button" class="zijbalk-wissel" data-zijbalk title="Menu smaller of breder" aria-label="Menu smaller of breder"><Icoon Naam="chevron-left" /></button>
         </aside>
-        <div class="administratie-inhoud @(KopVast ? "kop-vast" : null)">
+        <div class="administratie-inhoud @(KopVast ? "kop-vast" : null) @(Actief.Length == 0 ? "op-kaarten" : null)" aria-busy="@(geladen ? null : "true")">
             @* Alleen op papier (afdrukken.css): welke administratie, en wanneer en door wie afgedrukt. *@
             <div class="afdrukkop">
                 <span><strong>@kop.Naam</strong>@(kop.KvkNummer is { } kvkNummer ? $" · KvK {kvkNummer}" : null)</span>
@@ -116,10 +119,21 @@ else
                         }</h1>
                     @if (Kenmerken is not null)
                     {
-                        <div class="kopkenmerken">@Kenmerken</div>
+                        @* Tijdens het laden al een lege regel: dan verspringen de tabbladen eronder niet. *@
+                        <div class="kopkenmerken">@if (geladen)
+                            {
+                                @Kenmerken
+                            }
+                            else
+                            {
+                                <span>&nbsp;</span>
+                            }</div>
                     }
                 </div>
-                @Acties
+                @if (geladen)
+                {
+                    @Acties
+                }
             </div>
             @if (Tabs is { } tabgroep)
             {
@@ -130,8 +144,19 @@ else
                     }
                 </nav>
             }
-            @ChildContent(kop)
-            @if (kop.Mag(Recht.Invoeren) && wie is not null)
+            @if (!geladen)
+            {
+                <Laadschets />
+            }
+            else
+            {
+                @ChildContent(kop)
+            }
+            @if (!geladen)
+            {
+                @* Nog niet gecontroleerd: hier wordt nog niets ingelezen. *@
+            }
+            else if (kop.Mag(Recht.Invoeren) && wie is not null)
             {
                 <Overalinlezen Wie="wie" Administratie="Id" Slepen="OveralSlepen" Ingelezen="NaOveralInlezen" />
             }
@@ -253,6 +278,10 @@ else
         if (wie is not null)
         {
             aantallen = await Kantooroverzicht.Aantallen(wie, Id);
+            if (kop is not null)
+            {
+                Zijbalk.Onthoud(wie, kop, aantallen);
+            }
         }
     }
 
@@ -273,6 +302,11 @@ else
     {
         try
         {
+            if (!geladen)
+            {
+                return;
+            }
+
             await VerversAantallen();
             if (ronde.Nummer == rondeBijOpenen && kop is not null && ronde.Raakt($"/a/{Id}{Actief}"))
             {
@@ -301,19 +335,44 @@ else
     [Parameter]
     public EventCallback<Geopend> BijOpenen { get; set; }
 
+    /// <summary>
+    /// De administratie waarvoor is of wordt geladen. Tijdens het laden tekent de pagina zichzelf opnieuw en krijgt dit
+    /// kader zijn parameters nog eens; zonder deze controle begon het laden dan steeds van voren af aan (3 tot 8 keer).
+    /// </summary>
+    private Guid? ladenVan;
+
     protected override async Task OnParametersSetAsync()
     {
-        if (geladen && kop?.Id == Id)
+        if (ladenVan == Id)
         {
             return;
         }
 
+        var id = Id;
+        ladenVan = id;
         wie = (await Authenticatie).User.AlsUitvoerder();
-        kop = await AdministratieDienst.Open(wie, Id);
-        if (kop is not null)
+        if (kop is null && Zijbalk.Vorige(wie, id) is { } vorige)
         {
-            aantallen = await Kantooroverzicht.Aantallen(wie, Id);
-            await BijOpenen.InvokeAsync(new Geopend(kop, wie));
+            (kop, aantallen) = vorige;
+        }
+
+        var nieuw = await AdministratieDienst.Open(wie, id);
+        var geteld = nieuw is null ? null : await Kantooroverzicht.Aantallen(wie, id);
+        if (ladenVan != id)
+        {
+            // Intussen naar een andere administratie gewisseld: die laadt zelf.
+            return;
+        }
+
+        (kop, aantallen) = (nieuw, geteld);
+        if (nieuw is not null)
+        {
+            Zijbalk.Onthoud(wie, nieuw, geteld);
+            await BijOpenen.InvokeAsync(new Geopend(nieuw, wie));
+        }
+        else
+        {
+            Zijbalk.Vergeet();
         }
 
         geladen = true;
@@ -325,6 +384,7 @@ else
         if (wie is not null && await AdministratieDienst.Open(wie, Id) is { } nieuw)
         {
             kop = nieuw;
+            Zijbalk.Onthoud(wie, kop, aantallen);
             StateHasChanged();
         }
     }
