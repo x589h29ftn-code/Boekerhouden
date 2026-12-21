@@ -34,6 +34,12 @@ public static partial class Factuurtekst
             tekst = EuroAlsLetter().Replace(tekst, "€$1");
             tekst = GesplitstTotaal().Replace(tekst, "$1$2");
             tekst = DomeinNl().Replace(tekst, ".nl");
+            // De komma van een bedrag niet gelezen ("€ 47 48" achteraan een regel, "Totaal 47 48"), de tijd aan de datum vast,
+            // de voorste nul van een datum als letter en een huisnummer aan de straat vast ("Rijksweg33").
+            tekst = BedragZonderKomma().Replace(tekst, "$1$2,$3");
+            tekst = DatumMetTijd().Replace(tekst, "$1 ");
+            tekst = DatumMetLetter().Replace(tekst, "0");
+            tekst = HuisnummerVast().Replace(tekst, "$1 $2");
         }
 
         var regels = tekst.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n').Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
@@ -42,9 +48,9 @@ public static partial class Factuurtekst
 
         var factuurdatum = DatumNaLabel(regels, FactuurdatumLabel()) ?? regels.SelectMany(r => Datums(r)).Cast<DateOnly?>().FirstOrDefault();
         var vervaldatum = DatumNaLabel(regels, VervaldatumLabel());
-        if (vervaldatum is null && factuurdatum is { } d && Termijn().Match(tekst) is { Success: true } termijn)
+        if (vervaldatum is null && factuurdatum is { } d && Betaaltermijn(regels) is { } dagen)
         {
-            vervaldatum = d.AddDays(int.Parse(termijn.Groups[1].Value, CultureInfo.InvariantCulture));
+            vervaldatum = d.AddDays(dagen);
         }
 
         var btw = Btwregels(regels);
@@ -137,6 +143,16 @@ public static partial class Factuurtekst
     private static string? Omschrijving(List<string> regels)
     {
         var kop = regels.FindIndex(r => KopregelOmschrijving().IsMatch(r));
+        if (!regels.Any(r => FactuurnummerLabel().IsMatch(r)) && Bonregels.IsBon(regels))
+        {
+            // Zonder kopregel beginnen de artikelen onder het adres en de contactgegevens van de winkel.
+            var adres = regels.Take(10).TakeWhile(r => Bedragen(r).Count == 0).ToList()
+                .FindLastIndex(r => Postcode.Zoek(r.ToUpperInvariant()).Count > 0 || ContactLabel().IsMatch(r) || (IsAdres(r) && regels.IndexOf(r) < 4));
+            return Bonregels.Omschrijving(regels, (kop < 0 ? adres : kop) + 1,
+                r => ExclusiefLabel().IsMatch(r) || InclusiefLabel().IsMatch(r) || BtwRegel().IsMatch(r) || (BtwTabelKop().IsMatch(r) && Bedragen(r).Count == 0),
+                r => KlantLabel().IsMatch(r) || ContactLabel().IsMatch(r) || IsLabel(r) || Datums(r).Count > 0);
+        }
+
         if (kop < 0)
         {
             // Zonder kopregel: na de regels met factuurnummer en datum, de eerste regel met tekst en een bedrag.
@@ -159,6 +175,12 @@ public static partial class Factuurtekst
         var eerste = factuurregels[0];
         var tekst = eerste[..BedragPatroon().Match(eerste).Index];
         tekst = AantalAchteraan().Replace(tekst, string.Empty).Trim();
+        if (AantalVoorop().IsMatch(regels[kop]))
+        {
+            // De kolom met het aantal staat voor de omschrijving.
+            tekst = AantalVooraan().Replace(tekst, string.Empty);
+        }
+
         if (tekst.Count(char.IsLetter) < 2)
         {
             return null;
@@ -236,6 +258,35 @@ public static partial class Factuurtekst
         "dec" => 12,
         _ => 0,
     };
+
+    /// <summary>
+    /// De betaaltermijn in dagen ("binnen 14 dagen"). Op een kassabon staat zo ook hoelang je kunt ruilen of terugbrengen
+    /// ("Ruilen of retourneren? Dit kan binnen 14 dagen"): dat is geen betaaltermijn, tenzij het vlak ervoor over betalen gaat.
+    /// </summary>
+    private static int? Betaaltermijn(List<string> regels)
+    {
+        var tekst = string.Join('\n', regels);
+        foreach (Match m in Termijn().Matches(tekst))
+        {
+            var begin = m.Index == 0 ? 0 : tekst.LastIndexOf('\n', m.Index - 1) + 1;
+            if (begin == m.Index && begin > 1)
+            {
+                // De regel begint met "binnen": waar het over gaat, staat op de regel erboven.
+                begin = tekst.LastIndexOf('\n', begin - 2) + 1;
+            }
+
+            var einde = tekst.IndexOf('\n', m.Index + m.Length);
+            var ervoor = tekst[begin..m.Index];
+            var ruilen = Ruiltermijn().Matches(ervoor).LastOrDefault()?.Index ?? -1;
+            var betalen = Betaalwoord().Matches(ervoor + m.Value).LastOrDefault()?.Index ?? -1;
+            if (betalen > ruilen || (ruilen < 0 && !Ruiltermijn().IsMatch(tekst[(m.Index + m.Length)..(einde < 0 ? tekst.Length : einde)])))
+            {
+                return int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            }
+        }
+
+        return null;
+    }
 
     private static DateOnly? DatumNaLabel(List<string> regels, Regex label)
     {
@@ -554,7 +605,7 @@ public static partial class Factuurtekst
         return null;
     }
 
-    [GeneratedRegex(@"(?<![\p{L}-])(?:kassabon|bonnum\p{L}{0,3}|bonnr\.?|bon|ticket(?:nummer|nr\.?)?)\s*[:#]?\s*([A-Z0-9][A-Z0-9/-]*[0-9][A-Z0-9/-]{2,})(?![\p{L}])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\p{L}-])(?:kassabon|bonnum\p{L}{0,5}|bonnr\.?|bon|ticket(?:nummer|nr\.?)?)\s*[:#]?\s*([A-Z0-9][A-Z0-9/-]*[0-9][A-Z0-9/-]{2,})(?![\p{L}])", RegexOptions.IgnoreCase)]
     private static partial Regex Bonnummer();
 
     /// <summary>"Rekening 68531" vooraan een regel (horeca): een kort nummer, geen bankrekening.</summary>
@@ -589,7 +640,7 @@ public static partial class Factuurtekst
         // onzin is gelezen.
         string? BovenAdres()
         {
-            var adres = regels.FindIndex(r => (Straat().IsMatch(r) || Postcode.Zoek(r.ToUpperInvariant()).Count > 0) && !NaamBovenAdres(regels.IndexOf(r)));
+            var adres = regels.FindIndex(r => (Straat().IsMatch(r) || StraatMetPlaats().IsMatch(r) || Postcode.Zoek(r.ToUpperInvariant()).Count > 0) && !NaamBovenAdres(regels.IndexOf(r)));
             return adres is > 0 and < 15 && stukken.Where(x => x.Regel == adres - 1).Select(x => x.Tekst).LastOrDefault() is { } t && !IsAdres(t) && !IsLabel(t)
                    && t.Count(char.IsLetter) >= 5 && t.Any(char.IsLower) && Datums(t).Count == 0 && Bedragen(t).Count == 0
                 ? t
@@ -695,7 +746,11 @@ public static partial class Factuurtekst
     }
 
     /// <summary>Een adresregel: postcode met plaats, straat met huisnummer, of een postbus.</summary>
-    private static bool IsAdres(string tekst) => Postcode.Zoek(tekst.ToUpperInvariant()).Count > 0 || Straat().IsMatch(tekst) || Postbus().IsMatch(tekst);
+    private static bool IsAdres(string tekst) => Postcode.Zoek(tekst.ToUpperInvariant()).Count > 0 || Straat().IsMatch(tekst) || StraatMetPlaats().IsMatch(tekst) || Postbus().IsMatch(tekst);
+
+    /// <summary>Straat, huisnummer en plaats op één regel zonder komma ("Winkelcentrum 8  Dokkum"): aan het soort straat te zien.</summary>
+    [GeneratedRegex(@"^[\p{L}][\p{L}'.\- ]*(?:straat|weg|laan|plein|singel|gracht|kade|dijk|steeg|dreef|centrum|boulevard|passage)\s[0-9]{1,4}\s?[a-zA-Z]?\s+\p{Lu}[\p{L}'\- ]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex StraatMetPlaats();
 
     [GeneratedRegex(@"^(?:postbus|p\.?\s?o\.?\s?box|antwoordnummer)\s*[0-9]+", RegexOptions.IgnoreCase)]
     private static partial Regex Postbus();
@@ -785,6 +840,13 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"(?:betalingstermijn|betaaltermijn|binnen|payment terms?)\D{0,15}([0-9]{1,3})\s*dagen", RegexOptions.IgnoreCase)]
     private static partial Regex Termijn();
 
+    /// <summary>Ruilen, terugbrengen, garantie: een termijn die niet over betalen gaat.</summary>
+    [GeneratedRegex(@"ruil|retour|garantie|bedenktijd|terug|\breturns?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Ruiltermijn();
+
+    [GeneratedRegex(@"beta[al]|voldoen|voldaan|overma|payment", RegexOptions.IgnoreCase)]
+    private static partial Regex Betaalwoord();
+
     [GeneratedRegex(@"(?:fa[ck]tuurnummer|fa[ck]tuurnr\.?|fa[ck]tuur\s*nr\.?|fa[ck]tuur\s*#|notanummer|nota\s*nr\.?|invoice\s*(?:number|no\.?|nr\.?|#)|creditnotanummer|(?<![\p{L}-])nummer\s*:)", RegexOptions.IgnoreCase)]
     private static partial Regex FactuurnummerLabel();
 
@@ -801,7 +863,7 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"(?:totaal\s*\(?\s*(?:excl\.?|exclusief|ex\.?)\s*(?:btw)?\)?|subtotaal|sub\s*total|total\s*\(?\s*excl\.?\s*vat\)?|netto\s*bedrag)", RegexOptions.IgnoreCase)]
     private static partial Regex ExclusiefLabel();
 
-    [GeneratedRegex(@"\b(?:totaal\s*\(?\s*(?:incl\.?|inclusief)\s*(?:btw)?\)?|te\s*betalen|totaalbedrag|fa[ck]tuurbedrag|total\s*\(?\s*(?:amount|due|incl\.?\s*vat)?\)?|totaal(?!\s*(?:volume|aantal|liters?|ltr|uren|stuks|gewicht|kg|km|kilometers?)\b)|pinnen|pinbetaling|pin\s+betaald|betaald\s+met\s+pin|pin(?=\s+(?:EUR|€)?\s*[0-9])|(?<![\p{L}-])bedrag(?=\s*:?\s*(?:EUR|€)?\s*[0-9]))(?!\s*\(?\s*(?:excl|exclusief|ex\b|btw\b|v[oó]{2}r|afgerond))(?<!(?:btw|vat)\s*totaal)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:totaal\s*\(?\s*(?:incl\.?|inclusief)\s*(?:btw)?\)?|te\s*betalen|totaalbedrag|fa[ck]tuurbedrag|total\s*\(?\s*(?:amount|due|incl\.?\s*vat)?\)?|totaal(?!\s*(?:volume|aantal|liters?|ltr|uren|stuks|gewicht|kg|km|kilometers?)\b)|pinnen|pinbetaling|pin\s+betaald|betaald\s+met\s+pin|pin(?=\s+(?:EUR|€)?\s*[0-9])|(?<![\p{L}-])bedrag(?=\s*:?\s*(?:EUR|€)?\s*[0-9]))(?!\s*\(?\s*(?:excl|exclusief|ex\b|btw\b|v[oó]{2}r|a\p{L}{0,2}ger[aeo]\p{L}{1,2}\b))(?<!(?:btw|vat)\s*totaal)", RegexOptions.IgnoreCase)]
     private static partial Regex InclusiefLabel();
 
     [GeneratedRegex(@"(?:(?:btw|omzetbelasting|vat|b\.t\.w\.)\s*(?:hoog|laag)?\s*\(?\s*([0-9]{1,2}(?:[.,][0-9]+)?)\s*[%""”]\)?|([0-9]{1,2}(?:[.,][0-9]+)?)\s*%\s*(?:btw|vat|omzetbelasting)|(?<![\p{L}])btw\s+(?:hoog\s+|laag\s+)?(9|21)(?=\s+(?:€\s*)?[0-9]+[.,][0-9]{2}\s*$))", RegexOptions.IgnoreCase)]
@@ -819,6 +881,18 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"\.n[1I](?![\p{L}0-9])")]
     private static partial Regex DomeinNl();
 
+    [GeneratedRegex(@"(€[ \t]*|\btotaal[^0-9\n]*)(?<![0-9])([0-9]{1,5}) ([0-9]{2})(?=[ \t\r]*$)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex BedragZonderKomma();
+
+    [GeneratedRegex(@"(?<![0-9])([0-9]{1,2}[-/.][0-9]{1,2}[-/.]20[0-9]{2})(?=[0-9]{1,2}:[0-9]{2})")]
+    private static partial Regex DatumMetTijd();
+
+    [GeneratedRegex(@"(?<![\p{L}0-9])[CO€](?=[1-9][-/.][0-9]{1,2}[-/.]20[0-9]{2}(?![0-9]))")]
+    private static partial Regex DatumMetLetter();
+
+    [GeneratedRegex(@"^([\p{L}][\p{L}'.\- ]*(?:straat|weg|laan|plein|singel|gracht|kade|dijk|steeg|dreef|centrum|boulevard))([0-9]{1,4}[ \t]?[a-zA-Z]?)(?=[ \t\r,]|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex HuisnummerVast();
+
     [GeneratedRegex(@"(?<![\p{L}])([Tt]) (ota+l)\b")]
     private static partial Regex GesplitstTotaal();
 
@@ -831,8 +905,15 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"(?<![0-9])([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{4}|[0-9]{2})(?![0-9])")]
     private static partial Regex NumeriekeDatum();
 
-    [GeneratedRegex(@"^\s*(?:omschrijving|artikel|product|description|item)\b", RegexOptions.IgnoreCase)]
+    /// <summary>De kop boven de regels; een kolom met het aantal mag ervoor staan ("Aantal Artikel  Stuksprijs  Prijs").</summary>
+    [GeneratedRegex(@"^\s*(?:(?:aanta\p{L}|qty|quantity)\s+)?(?:omschrijving|artikel|product|description|item)\b", RegexOptions.IgnoreCase)]
     private static partial Regex KopregelOmschrijving();
+
+    [GeneratedRegex(@"^\s*(?:aanta\p{L}|qty|quantity)\s", RegexOptions.IgnoreCase)]
+    private static partial Regex AantalVoorop();
+
+    [GeneratedRegex(@"^\s*[0-9]{1,4}(?:[.,][0-9]{1,2})?\s*(?:x|st\.?|stuks?|uur|uren)?\s+(?=\p{L})", RegexOptions.IgnoreCase)]
+    private static partial Regex AantalVooraan();
 
     [GeneratedRegex(@"(?:\s+(?:€|eur)|\s{2,}[0-9]+(?:[.,][0-9]+)?\s*(?:x|st\.?|stuks?)?)+\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex AantalAchteraan();

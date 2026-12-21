@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Maakt 25 verzonnen kassabonnen als 'telefoonfoto' voor de bonnen-stresstest: bouwmarkt, supermarkt, bakkerij,
+"""Maakt 28 verzonnen kassabonnen als 'telefoonfoto' voor de bonnen-stresstest: bouwmarkt, supermarkt, bakkerij,
 tankstation, horeca, drogist en parkeren, met verschillende btw-tarieven (9%, 21%, gemengd, 0%), lettertypen en
 gebreken (scheef, wazig, schaduw, vervaagde thermische inkt, ruis, donkere of lichte ondergrond).
 
     python3 scripts/bonnen/maak-bonnen.py <map>
 
-Schrijft bon-01.jpg … bon-25.jpg en verwacht.json (wat er op elke bon staat). Alle winkels, adressen en nummers zijn
+Schrijft bon-01.jpg … bon-28.jpg en verwacht.json (wat er op elke bon staat). Alle winkels, adressen en nummers zijn
 verzonnen; de opmaak lijkt op wat gangbare ketens afdrukken. Vast zaadje: elke keer dezelfde bonnen. Vereist Pillow.
 De test: BOEKERHOUDEN_BONNENMAP=<map> dotnet test tests/Boekerhouden.Documenten.Tests --filter Bonnenstress"""
 import json
+import math
 import random
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 LETTERS = {
     "mono": ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"),
@@ -65,6 +66,7 @@ def verwacht(naam, datum, artikelen, nummer=None):
     btw = btw_van(artikelen)
     return {
         "naam": naam, "datum": datum, "nummer": nummer,
+        "omschrijving": artikelen[0][0] + (" e.a." if len(artikelen) > 1 else ""),
         "totaal": round(sum(round(a[1] * 100) for a in artikelen)) / 100,
         "btw": [{"tarief": t, "exclusief": e, "btw": b} for t, (e, b, _) in btw.items()],
     }
@@ -299,7 +301,7 @@ def parkeren(r, naam, plaats):
     art = [("Parkeren", bedrag, 21)]
     datum = f"{r.randint(1, 28):02d}.{r.randint(1, 12):02d}.2026"
     nummer = f"{r.randint(100000, 999999)}"
-    v = verwacht(naam, datum.replace(".", "-"), art, nummer)
+    v = {**verwacht(naam, datum.replace(".", "-"), art, nummer), "omschrijving": None}  # alleen een bedrag, geen artikel
     e, btw, _ = btw_van(art)[21]
     b = Bon(32)
     b.kop(naam)
@@ -338,6 +340,45 @@ def kiosk_nul(r, naam, plaats):
     return b, v
 
 
+def kleding(r, naam, plaats, afgerond):
+    """Een kledingwinkel: het artikelnummer op de regel met de prijs en de naam eronder, het totaal ook afgerond op vijf cent."""
+    keus = [("REGENJAS KIDS 7702-MD", "KB Navy 116", 49.99), ("VILTEN SLOFFEN 3114-AL", "KB Grijs 28", 17.49), ("SPIJKERBROEK WIJD 5521-MD", "KB Lichtblauw 104", 24.99),
+            ("RUGZAK MINI 9025", "KB Oker", 22.49)]
+    gekozen = r.sample(keus, r.randint(1, 2))
+    art = [(n, b, 21) for n, _, b in gekozen]
+    datum = f"{r.randint(1, 28):02d}-{r.randint(1, 12):02d}-2026"
+    nummer = f"4000{r.randint(1000, 9999)}"
+    v = verwacht(naam, datum, art, nummer)
+    totaal = v["totaal"]
+    b = Bon(44)
+    b.midden(naam)
+    b.midden(f"Dorpsstraat {r.randint(1, 80)}")
+    b.midden(f"{r.randint(1000, 9999)} BX {plaats.upper()}")
+    b.midden(f"Tel.: 0{r.randint(510, 590)} {r.randint(100, 999)} {r.randint(100, 999)}")
+    b.wit()
+    b.wit()
+    for links, rechts in (("Datum", f"{datum} {r.randint(9, 17):02d}:{r.randint(0, 59):02d}:{r.randint(0, 59):02d}"), ("Kassa", f"{r.randint(1, 4)}"),
+                          ("Bonnummer", nummer), ("Verkoper", r.choice(["Anouk", "Jelle", "Sietske"]))):
+        b.regel(f"{links:<14}{rechts}")
+    b.wit()
+    b.lijn()
+    b.regel("Aantal Artikel         Stuksprijs", "Prijs")
+    b.lijn()
+    for n, kleur, bedrag in gekozen:
+        b.regel(f"  1    {r.randint(5700000000000, 5799999999999)}  {geld(bedrag)}", geld(bedrag))
+        b.regel(f"       {n}")
+        b.regel(f"       {kleur}")
+    b.lijn()
+    b.regel(f"{'':20}Totaal  €", geld(totaal))
+    b.regel(f"Incl.  21,00% BTW   €  {geld(btw_van(art)[21][1])}")
+    b.regel(f"{'':11}Totaal afgerond  €", geld(round(totaal * 20) / 20), vet=True)
+    b.regel(f"{'':20}PAY 03  €" if afgerond == "pin" else f"{'':20}Contant €", geld(totaal if afgerond == "pin" else round(totaal * 20) / 20))
+    b.wit()
+    b.midden("Wat fijn dat je er was! Tot snel?")
+    b.midden("Ruilen of retourneren kan binnen 14 dagen.")
+    return b, v
+
+
 # ---- Tekenen en bederven ----------------------------------------------------------------------------------------
 
 def teken(bon, letter, maat):
@@ -367,6 +408,17 @@ def bederf(r, bon, gebrek):
     papier = gebrek.get("papier", (244, 240, 230))
     inkt = gebrek.get("inkt", 55)
     kleur = Image.merge("RGB", [bon.point(lambda p, k=k: int(inkt + (p / 255) * (k - inkt))) for k in papier])
+    if gebrek.get("kreukels"):
+        # Een verfrommelde bon: vouwen kriskras over het papier, aan de ene kant lichter dan aan de andere.
+        vlak = Image.new("L", (b, h), 128)
+        for _ in range(gebrek["kreukels"]):
+            (x0, y0), hoek_, diep = (r.randint(0, b), r.randint(0, h)), r.uniform(0, math.pi), r.randint(14, 34)
+            dx, dy = math.cos(hoek_) * r.randint(200, 700), math.sin(hoek_) * r.randint(200, 700)
+            strook = Image.new("L", (b, h), 0)
+            ImageDraw.Draw(strook).polygon([(x0, y0), (x0 + dx, y0 + dy), (x0 + dx - dy * 0.12, y0 + dy + dx * 0.12)], fill=diep)
+            strook = strook.filter(ImageFilter.GaussianBlur(3))
+            vlak = ImageChops.subtract(vlak, strook) if r.random() < 0.6 else ImageChops.add(vlak, strook)
+        kleur = Image.merge("RGB", [ImageChops.add(k, vlak, scale=1, offset=-128) for k in kleur.split()])
     if gebrek.get("schaduw"):
         masker = Image.new("L", (b, h), 255)
         m = ImageDraw.Draw(masker)
@@ -424,6 +476,9 @@ BONNEN = [
     (drogist, "Drogisterij Kruidhof", "Dokkum", None, "sans", 24, dict(hoek=2.5, wazig=1.2, inkt=105)),
     (parkeren, "Parkeergarage Centrum", "Groningen", None, "mono", 28, dict(hoek=-1, schaal=0.7)),
     (kiosk_nul, "Kiosk Perron 1", "Zwolle", None, "sans", 24, dict(hoek=4, schaduw="onder")),
+    (kleding, "Kinderhoek Joure", "Joure", "pin", "sans", 24, dict(hoek=-1, kreukels=22)),
+    (kleding, "Kinderhoek Joure", "Joure", "contant", "sans", 24, dict(hoek=2, kreukels=30, wazig=1.1)),
+    (kleding, "Modehuis Zwaluwe", "Balk", "pin", "mono", 24, dict(hoek=-3, kreukels=26, schaduw="links")),
 ]
 
 

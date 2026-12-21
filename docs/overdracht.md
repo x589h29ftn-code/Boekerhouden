@@ -513,6 +513,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     beweging"). Een pagina zelf beweegt nog steeds niet, en er is nog steeds niets vet. Bij het nalopen gevonden: bij
     openstaande posten deed kolommen slepen niets en liepen bedragen vanaf tien miljoen over elkaar (vaste maten in
     een `colgroup` gingen vóór `kolommen.js`); opgelost, en de tabellen per klant gaan samen mee.
+52. **Bonnetjes in elke stand** (21 december, na een foto van de gebruiker waarop "de herkenning niet goed liep"): een
+    bon op zijn kant, ondersteboven, flink scheef of van ver werd niet gelezen. De tekstzoeker van PaddleOCR meet nu
+    eerst waar de tekst staat en onder welke hoek (`Tekstligging`, `IOcrMotor.LiggingAsync`), daarmee wordt de foto
+    rechtgezet en bijgesneden (`Fotoverbetering.Scan`); op zijn kop gelezen = nog eens, omgekeerd. De omschrijving is
+    het eerste artikel (`Bonregels`), een afgerond totaal telt niet, en een uitsnede houdt de kolom met bedragen.
+    Moeilijke foto's: van 9 naar 27 van de 27 helemaal goed (`scripts/bonnen/maak-moeilijk.py`, README §3.20). De foto van
+    de gebruiker staat niet in git; meten op een eigen foto: `herken <foto> --tekst` toont ook de gelezen regels.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -533,7 +540,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 | Saldibalans naar het samenstelpakket (A12) | Jaarrekening zonder export |
 | Gepland (README §5) | Regels splitsen per leverancier, vreemde valuta, ontbrekende factuur |
 | Stapel splitsen: vervolg | Pagina's blijvend draaien en verplaatsen (om en om gescande voor- en achterkanten), voortgang bij het uploaden; afstellen op een echte gescande stapel van de gebruiker |
-| Bonnetjes: vervolg | HEIC, bijsnijden op het papier, meerdere foto's van één bon, eigen soort bon die direct tegen de pinbetaling of kas boekt; afstellen op echte foto's van de gebruiker |
+| Bonnetjes: vervolg | HEIC, een gescande PDF die ondersteboven of op zijn kant staat, meerdere foto's van één bon, eigen soort bon die direct tegen de pinbetaling of kas boekt; afstellen op echte foto's van de gebruiker |
 | Dashboard: vervolg | Voorgesteld, nog niet gevraagd: afwijking marge in procentpunten; in de kwartaalweergave ook vorig jaar per kwartaal; btw-frequentie (maand/kwartaal) als instelling van de administratie in plaats van per widget |
 | Auditfile: vervolg | De btw-code per boekingsregel zit niet in de XAF-export; XAF 4.0 is alleen met een zelfgemaakt voorbeeld getest |
 | Vaste activa: vervolg | Degressief en fiscaal naast commercieel, overzicht investeringsaftrek (KIA) |

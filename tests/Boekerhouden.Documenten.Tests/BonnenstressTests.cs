@@ -6,9 +6,10 @@ using Boekerhouden.Boekhouding.Herkenning;
 namespace Boekerhouden.Documenten.Tests;
 
 /// <summary>
-/// Stresstest van de bonherkenning: de 25 verzonnen telefoonfoto's uit <c>scripts/bonnen/maak-bonnen.py</c> (bouwmarkt,
-/// supermarkt, bakkerij, tankstation, horeca; scheef, wazig, schaduw, gemengde tarieven) gaan door de hele keten
-/// (foto → scan → tekstherkenning → analyse) en worden per veld vergeleken met wat er op de bon staat. Draait alleen als
+/// Stresstest van de bonherkenning: de 28 verzonnen telefoonfoto's uit <c>scripts/bonnen/maak-bonnen.py</c> (bouwmarkt,
+/// supermarkt, bakkerij, tankstation, horeca, kleding; scheef, wazig, schaduw, kreukels, gemengde tarieven) gaan door de
+/// hele keten (foto → scan → tekstherkenning → analyse) en worden per veld vergeleken met wat er op de bon staat. Ook
+/// voor <c>maak-moeilijk.py</c> (op zijn kant, ondersteboven, van ver, klein) en <c>maak-ordnerbonnen.py</c>. Draait alleen als
 /// <c>BOEKERHOUDEN_BONNENMAP</c> naar de map met de bonnen wijst (ze staan niet in git) en Tesseract er is; het verslag
 /// komt als <c>verslag.txt</c> in die map.
 /// </summary>
@@ -17,7 +18,7 @@ public sealed class BonnenstressTests
     private static string? Map => Environment.GetEnvironmentVariable("BOEKERHOUDEN_BONNENMAP") is { Length: > 0 } map && File.Exists(Path.Combine(map, "verwacht.json")) ? map : null;
 
     [OcrFact]
-    public async Task Vijfentwintig_bonnen_door_de_hele_keten()
+    public async Task Verzonnen_bonnen_door_de_hele_keten()
     {
         if (Map is not { } map)
         {
@@ -29,7 +30,7 @@ public sealed class BonnenstressTests
         IOcrMotor motor = Environment.GetEnvironmentVariable("BOEKERHOUDEN_OCR") == "tesseract" ? OcrFactAttribute.Tesseract : PaddleOcr.Zoek() ?? (IOcrMotor)OcrFactAttribute.Tesseract;
         var herkenning = Factuurherkenning.Standaard(EigenGegevens.Geen, ocr: new OcrLezer(motor));
         var verslag = new StringBuilder();
-        var goed = new Dictionary<string, int> { ["naam"] = 0, ["datum"] = 0, ["totaal"] = 0, ["btw"] = 0, ["nummer"] = 0 };
+        var goed = new Dictionary<string, int> { ["naam"] = 0, ["datum"] = 0, ["totaal"] = 0, ["btw"] = 0, ["nummer"] = 0, ["omschrijving"] = 0 };
         var aantal = 0;
         var helemaal = 0;
         using var verwacht = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(map, "verwacht.json")));
@@ -77,7 +78,10 @@ public sealed class BonnenstressTests
                 goed["nummer"]++;
             }
 
+            // De omschrijving telt apart: een letter verkeerd is daar minder erg dan in een bedrag.
             helemaal += fouten.Count == 0 ? 1 : 0;
+            var omschrijving = v.TryGetProperty("omschrijving", out var o) ? o.GetString() : null;
+            Toets("omschrijving", Kaal(f.Omschrijving) == Kaal(omschrijving), f.Omschrijving ?? "", omschrijving ?? "");
             verslag.AppendLine(nl, $"{bestand}  {v.GetProperty("soort").GetString(),-12} {naam,-26} [{v.GetProperty("gebrek").GetString()}]  {(fouten.Count == 0 ? "goed" : "FOUT")}");
             foreach (var fout in fouten)
             {
@@ -94,19 +98,20 @@ public sealed class BonnenstressTests
         verslag.AppendLine(nl, $"Helemaal goed: {helemaal} van {aantal}");
         foreach (var (veld, n) in goed)
         {
-            verslag.AppendLine(nl, $"  {veld,-7} {n} van {aantal}");
+            verslag.AppendLine(nl, $"  {veld,-12} {n} van {aantal}");
         }
 
         await File.WriteAllTextAsync(Path.Combine(map, "verslag.txt"), verslag.ToString());
 
         // De ondergrens waar we nu op staan; omhoog zetten als de herkenning beter wordt.
-        // De stand van 13 november 2026: 25 van 25 helemaal goed; van de 10 ordnerbonnen (maak-ordnerbonnen.py) 7, de
-        // andere missen de datum (onder een ring) of het bonnummer. Speling, omdat de tekstherkenning per versie iets
-        // anders leest.
+        // De stand van 21 december 2026: 28 van 28 helemaal goed, van de moeilijke foto's 27 van 27 (daarvoor 9 van 24), en
+        // van de 10 ordnerbonnen 8; de andere twee missen de datum (onder een ring). Speling, omdat de tekstherkenning per
+        // versie iets anders leest.
         var ordner = verwacht.RootElement.EnumerateArray().Any(v => v.GetProperty("bestand").GetString()!.StartsWith("ordner", StringComparison.Ordinal));
         var (speling, spelingBedragen) = ordner ? (4, 2) : (2, 2);
         Assert.True(helemaal >= aantal - speling, $"helemaal goed: {helemaal} van {aantal}; zie verslag.txt");
         Assert.True(goed["totaal"] >= aantal - spelingBedragen, $"totaal goed bij {goed["totaal"]} van {aantal}; zie verslag.txt");
         Assert.True(goed["btw"] >= aantal - spelingBedragen, $"btw goed bij {goed["btw"]} van {aantal}; zie verslag.txt");
+        Assert.True(goed["omschrijving"] >= aantal * 0.6, $"omschrijving goed bij {goed["omschrijving"]} van {aantal}; zie verslag.txt");
     }
 }

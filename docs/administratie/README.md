@@ -760,10 +760,17 @@ module. Vóór de tekstherkenning wordt de foto een **scan** (`Documenten/Fotove
 - in grijstinten, met de belichting per plek vlakgetrokken (schaduw en vergeeld papier worden wit) en het contrast
   verhoogd (inkt wordt zwart);
 - grote donkere vormen (de ringen van een ordner, een vinger, de rand van de tafel) worden wit, vóór het contrast;
-- rechtgezet als de foto scheef is genomen (tot tien graden), zodat de regels weer horizontaal lopen;
+- **rechtgezet onder elke hoek**, ook op zijn kant of ondersteboven (een bon die plat op tafel is gefotografeerd: de
+  telefoon weet dan niet wat boven is). De tekstzoeker van PaddleOCR meet op een klein voorbeeld van de foto waar de
+  regels staan en onder welke hoek (`Tekstligging`, een halve seconde, tot op een graad); leest de motor daarna de
+  regels op hun kop, dan gaat de foto een halve slag om en wordt hij nog eens gelezen. Zonder PaddleOCR meet de
+  verbetering de hoek zelf, tot tien graden;
+- **bijgesneden op de tekst**, met een ruime marge, als de bon maar een deel van de foto is (van veraf genomen); een
+  kleine foto (een schermafbeelding, een app die foto's verkleint) wordt eerst vergroot, en bij kleine letters zoekt de
+  motor op een grotere maat;
 - een **smalle bon tussen andere dingen** (in een ordner, op een factuur die erachter uitsteekt) wordt uitgesneden:
   de strook met de meeste tekst is de bon; een kolom ernaast hoort erbij als de regels op dezelfde hoogte staan
-  (de bedragen) of als er alleen een korte vouw tussen ligt; een lange rand (de rand van een ander vel, de rug van de
+  (de bedragen, ook als die kolom door een restje scheefstand als geheel iets hoger of lager staat) of als er alleen een korte vouw tussen ligt; een lange rand (de rand van een ander vel, de rug van de
   ordner) of tekst op eigen regels hoort er niet bij. Een foto die al helemaal bon of pagina is, blijft heel;
 - bij lichte of dunne inkt (thermisch papier, een matrixprinter) blijft er een glijdende overgang naar het papier,
   zodat dunne streepjes niet wegvallen.
@@ -771,7 +778,10 @@ module. Vóór de tekstherkenning wordt de foto een **scan** (`Documenten/Fotove
 Die scan gaat door de tekstherkenning en wordt als PDF van één pagina bewaard (kleiner en beter leesbaar dan de
 foto); de controle op dubbel inlezen gaat op de foto zelf. Een bon heeft geen factuurnummer: dan wordt het
 **bonnummer** ("Bon 0048213", "Bonnr", "Ticket") genomen, en anders het transactienummer van de pinbetaling. Het
-totaal en het btw-blokje (per tarief: exclusief, btw, inclusief) worden gelezen als bij een factuur. De bon wordt als
+totaal en het btw-blokje (per tarief: exclusief, btw, inclusief) worden gelezen als bij een factuur; *Totaal afgerond*
+(op vijf cent) is niet het totaal, ook niet als dat woord verkeerd is gelezen. De **omschrijving** is het eerste artikel,
+met "e.a." als er meer zijn (`Bonregels`): zonder het aantal en het artikelnummer ervoor, bij een tankstation de
+brandstof van de regel boven de prijs, bij een kledingwinkel de naam onder het artikelnummer. De bon wordt als
 inkoopfactuur geboekt; de pinbetaling op het bankafschrift lettert hem af.
 
 Ook een **gescande bon in een PDF** (bijv. zwart-wit van een kopieerapparaat) gaat vóór het lezen door dezelfde
@@ -787,7 +797,8 @@ eerst de regels en leest ze dan als geheel; het leest foto's van kassabonnen vee
 van een matrixprinter (losse stipjes), kreukels en een ordner eromheen. Het leest een **zachte versie** van de foto
 (rechtgezet en uitgesneden als de scan, alleen de belichting vlak, zonder hard contrast;
 `Fotoverbetering.VerbeterMetZacht`): de woorden staan zo op dezelfde plek als in de bewaarde scan. Woorden onder 60%
-zekerheid vallen weg (een streepjescode die als tekst is gelezen). Ongeveer 2–3 seconden per bon. Zonder de modellen
+zekerheid vallen weg (een streepjescode die als tekst is gelezen). Ongeveer 3–4 seconden per bon, en 6 als hij
+ondersteboven stond. Zonder de modellen
 (of als ONNX Runtime niet start) is Tesseract de terugval. Op vier echte foto's van bonnen (supermarkt met matrixprinter,
 kledingwinkel met kreukels, bonnen in een ordner) haalde Tesseract alleen bij één naam en datum; PaddleOCR leest bij
 alle vier naam, datum en totaal, en de btw waar die op de bon staat. De analyse kreeg er een paar leesfouten bij:
@@ -795,8 +806,8 @@ alle vier naam, datum en totaal, en de btw waar die op de bon staat. De analyse 
 ".n1" voor .nl, een logo in stukken ("KRU ID" bij het domein kruid.nl wordt één woord), de naam direct boven het adres
 (daarboven staat vaak onzin uit een logo of streepjescode) en een btw-regel met btw en totaal ("21% 1,29 7,45").
 
-**Stresstest**: `python3 scripts/bonnen/maak-bonnen.py <map>` maakt 25 verzonnen telefoonfoto's (bouwmarkt, supermarkt,
-bakkerij, tankstation, horeca, drogist, parkeren, een bon zonder btw; scheef tot 6 graden, wazig, schaduw, vervaagde
+**Stresstest**: `python3 scripts/bonnen/maak-bonnen.py <map>` maakt 28 verzonnen telefoonfoto's (bouwmarkt, supermarkt,
+bakkerij, tankstation, horeca, drogist, parkeren, kleding, een bon zonder btw; scheef tot 6 graden, wazig, schaduw, vervaagde
 inkt, ruis; 9%, 21% en gemengd) en `BOEKERHOUDEN_BONNENMAP=<map> dotnet test tests/Boekerhouden.Documenten.Tests
 --filter Bonnenstress` haalt ze door de hele keten en schrijft `verslag.txt` (per bon en per veld). Stand 11 november
 2026: 24 van de 25 helemaal goed (naam, datum, totaal, btw per tarief, bonnummer); de bon met heel dunne, vervaagde
@@ -813,8 +824,17 @@ Een afgekapt label ("Bonnumm") telt ook. Wat de test opleverde:
 - het nummer ook achter *Rekening* (horeca) en *Ticket*; een naam die op een adres lijkt maar boven het adres staat;
   een flard ("nnen") is geen naam.
 
-Nog niet: HEIC-foto's van een iPhone (eerst als JPEG delen), bijsnijden op het papier, meerdere foto's van één lange
-bon samenvoegen, en een eigen soort *bon* die direct tegen de pinbetaling of kas boekt.
+**Moeilijke foto's (21 december 2026)**: `python3 scripts/bonnen/maak-moeilijk.py <map> <doelmap>` maakt van die bonnen
+27 foto's zoals ze in het echt ook binnenkomen: op zijn kant, ondersteboven, 20 en 35 graden scheef, van ver, heel klein
+en op volle grootte. De versie ervoor had er 9 helemaal goed, nu alle 27. In `maak-bonnen.py` kwamen drie bonnen van
+een kledingwinkel bij (28 in totaal: verfrommeld papier, het artikelnummer bij de prijs, een afgerond totaal), en de test
+telt ook de omschrijving: die was op 9 van de 65 bonnen goed, nu op 61 (de andere vier zijn ordnerbonnen met een letter
+verkeerd). De analyse kreeg erbij: een huisnummer aan de straat vast ("Rijksweg33"), straat en plaats op één regel, een
+bedrag zonder komma ("€ 47 48"), de tijd aan de datum vast en de voorste nul van een datum als letter. "Ruilen kan
+binnen 14 dagen" is geen betaaltermijn.
+
+Nog niet: HEIC-foto's van een iPhone (eerst als JPEG delen), een gescande PDF die ondersteboven staat, meerdere foto's
+van één lange bon samenvoegen, en een eigen soort *bon* die direct tegen de pinbetaling of kas boekt.
 
 ### 3.19 Stapel splitsen (bulk inlezen)
 
