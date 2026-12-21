@@ -28,8 +28,13 @@ public sealed class UitgesteldeOcr(params Func<IOcrMotor?>[] kandidaten) : IOcrM
     /// <summary>Hangt af van de motor die het wordt, dus die wordt hier al geladen (vlak voor de eerste herkenning).</summary>
     public bool LeestZacht => Motor() is { LeestZacht: true };
 
-    public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, CancellationToken annulering = default) =>
-        (Motor() ?? throw new DocumentException("De tekstherkenning (OCR) kon niet starten.")).LeesAsync(afbeelding, annulering);
+    public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, CancellationToken annulering = default) => Geladenmotor().LeesAsync(afbeelding, annulering);
+
+    public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, double regelhoogte, CancellationToken annulering) => Geladenmotor().LeesAsync(afbeelding, regelhoogte, annulering);
+
+    public Task<Tekstligging?> LiggingAsync(byte[] foto, CancellationToken annulering = default) => Geladenmotor().LiggingAsync(foto, annulering);
+
+    private IOcrMotor Geladenmotor() => Motor() ?? throw new DocumentException("De tekstherkenning (OCR) kon niet starten.");
 
     private IOcrMotor? Motor()
     {

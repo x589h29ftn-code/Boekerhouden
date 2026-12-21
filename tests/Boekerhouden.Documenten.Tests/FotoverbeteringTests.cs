@@ -130,6 +130,18 @@ public sealed class FotoverbeteringTests
     }
 
     [Fact]
+    public void De_kolom_met_bedragen_blijft_ook_als_de_foto_nog_een_fractie_scheef_staat()
+    {
+        // Links de artikelen, ver rechts de bedragen, vijf pixels hoger (een halve graad over de hele breedte).
+        const int Breedte = 1200, Hoogte = 1600;
+        var vlak = Enumerable.Repeat((byte)255, Breedte * Hoogte).ToArray();
+        Regels(vlak, Breedte, 100, 460, 0);
+        Regels(vlak, Breedte, 1040, 1120, -5);
+
+        Assert.Equal((0, Breedte), Fotoverbetering.Uitsnede(vlak, Breedte, Hoogte));
+    }
+
+    [Fact]
     public void Een_volle_pagina_wordt_niet_uitgesneden()
     {
         const int Breedte = 1200, Hoogte = 1600;

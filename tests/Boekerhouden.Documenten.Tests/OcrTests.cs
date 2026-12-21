@@ -157,6 +157,18 @@ public sealed class OcrTests
     }
 
     [Fact]
+    public async Task Een_uitgestelde_motor_geeft_ook_de_ligging_en_de_regelhoogte_door()
+    {
+        // Zonder doorgeven zou de standaard uit de interface gelden: geen ligging, en een foto op zijn kant blijft onleesbaar.
+        var motor = new NepMotor(true);
+        using var uitgesteld = new UitgesteldeOcr(() => motor);
+
+        Assert.Equal(12, (await uitgesteld.LiggingAsync([1]))!.Hoek);
+        await uitgesteld.LeesAsync([1], 31, CancellationToken.None);
+        Assert.Equal(31, motor.Regelhoogte);
+    }
+
+    [Fact]
     public async Task Zonder_motor_geeft_een_uitgestelde_motor_een_melding()
     {
         using var uitgesteld = new UitgesteldeOcr(() => null);
@@ -199,6 +211,16 @@ public sealed class OcrTests
             Interlocked.Increment(ref gelezen);
             return Task.FromResult(new OcrUitkomst(7, 7, []));
         }
+
+        public double Regelhoogte { get; private set; }
+
+        public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, double regelhoogte, CancellationToken annulering)
+        {
+            Regelhoogte = regelhoogte;
+            return LeesAsync(afbeelding, annulering);
+        }
+
+        public Task<Tekstligging?> LiggingAsync(byte[] foto, CancellationToken annulering = default) => Task.FromResult<Tekstligging?>(new(12, [], 0.02));
 
         public void Dispose() => Opgeruimd = true;
     }

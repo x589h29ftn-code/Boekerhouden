@@ -10,7 +10,8 @@ namespace Boekerhouden.Documenten;
 public sealed record OcrWoord(string Tekst, int Links, int Boven, int Breedte, int Hoogte, double Zekerheid);
 
 /// <summary>Wat de OCR in een afbeelding vond: de maat van de afbeelding en de woorden.</summary>
-public sealed record OcrUitkomst(int Breedte, int Hoogte, IReadOnlyList<OcrWoord> Woorden);
+/// <param name="Ondersteboven">De regels staan op hun kop: de afbeelding kan beter een halve slag gedraaid nog eens gelezen worden.</param>
+public sealed record OcrUitkomst(int Breedte, int Hoogte, IReadOnlyList<OcrWoord> Woorden, bool Ondersteboven = false);
 
 /// <summary>Tekstherkenning van een afbeelding (een scan of foto).</summary>
 public interface IOcrMotor
@@ -22,6 +23,15 @@ public interface IOcrMotor
     /// foto's is getraind); de woorden staan in beide op dezelfde plek.
     /// </summary>
     bool LeestZacht => false;
+
+    /// <summary>
+    /// Leest een afbeelding waarvan bekend is hoe hoog een regel tekst ongeveer is (in pixels, 0 als dat niet zo is), zodat
+    /// kleine letters op een grotere maat gelezen worden.
+    /// </summary>
+    Task<OcrUitkomst> LeesAsync(byte[] afbeelding, double regelhoogte, CancellationToken annulering) => LeesAsync(afbeelding, annulering);
+
+    /// <summary>Waar de tekst in een foto staat en onder welke hoek; leeg als deze motor dat niet kan of niets vindt.</summary>
+    Task<Tekstligging?> LiggingAsync(byte[] foto, CancellationToken annulering = default) => Task.FromResult<Tekstligging?>(null);
 }
 
 /// <summary>
@@ -256,13 +266,14 @@ public sealed class OcrLezer(IOcrMotor motor)
         {
             // Een foto wordt eerst een scan (rechtop, grijs, belichting vlak, contrast omhoog): dat leest beter en is
             // wat er bewaard wordt. Lukt dat niet, dan de foto zoals hij is.
-            var teLezen = inhoud;
-            if (Fotoverbetering.VerbeterMetZacht(inhoud) is var (scan, zacht))
+            var ligging = Fotoverbetering.Voorbeeld(inhoud) is { } klein ? await motor.LiggingAsync(klein, annulering).ConfigureAwait(false) : null;
+            var (scan, ocr) = await LeesFotoAsync(inhoud, ligging, annulering).ConfigureAwait(false);
+            if (ocr.Ondersteboven && ligging is not null)
             {
-                (inhoud, soort, teLezen) = (scan, "jpeg", motor.LeestZacht ? zacht : scan);
+                (scan, ocr) = await LeesFotoAsync(inhoud, ligging.Omgekeerd, annulering).ConfigureAwait(false);
             }
 
-            var ocr = await motor.LeesAsync(teLezen, annulering).ConfigureAwait(false);
+            (inhoud, soort) = scan is null ? (inhoud, soort) : (scan.Beeld, "jpeg");
             if (ocr.Breedte <= 0 || ocr.Hoogte <= 0)
             {
                 return null;
@@ -279,6 +290,13 @@ public sealed class OcrLezer(IOcrMotor motor)
         }
 
         return woorden.Count == 0 ? null : new Ocrlaag(woorden, null);
+    }
+
+    private async Task<(Fotoscan? Scan, OcrUitkomst Ocr)> LeesFotoAsync(byte[] foto, Tekstligging? ligging, CancellationToken annulering)
+    {
+        var scan = Fotoverbetering.Scan(foto, ligging);
+        var teLezen = scan is null ? foto : motor.LeestZacht ? scan.Zacht : scan.Beeld;
+        return (scan, await motor.LeesAsync(teLezen, scan?.Regelhoogte ?? 0, annulering).ConfigureAwait(false));
     }
 
     /// <summary>De OCR-woorden van een afbeelding in PDF-punten, op de plek waar de afbeelding op de pagina staat.</summary>

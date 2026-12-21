@@ -36,3 +36,9 @@ internal sealed class PaddleFactAttribute : FactAttribute
 
     public static PaddleOcr Paddle => Motor.Value ?? throw new InvalidOperationException("PaddleOCR is er niet.");
 }
+
+/// <summary>Als <see cref="PaddleFactAttribute"/>, met gegevens per test.</summary>
+internal sealed class PaddleTheoryAttribute : TheoryAttribute
+{
+    public PaddleTheoryAttribute() => Skip = new PaddleFactAttribute().Skip;
+}

@@ -5,8 +5,9 @@ namespace Boekerhouden.Documenten;
 /// <summary>
 /// Maakt van een foto (van een bonnetje of factuur) een scan: rechtop gezet volgens de camera (EXIF), verkleind tot
 /// een werkbare maat, in grijstinten, met de belichting vlakgetrokken (schaduw en vergeeld papier worden wit) en het
-/// contrast verhoogd (inkt wordt zwart), en rechtgezet als de foto scheef is genomen (tot een graad of tien), zodat de
-/// regels van de tekst weer horizontaal lopen. Dat leest beter, voor de tekstherkenning en voor de mens, en geeft een
+/// contrast verhoogd (inkt wordt zwart), en rechtgezet als de foto scheef is genomen, zodat de regels van de tekst weer
+/// horizontaal lopen: met de <see cref="Tekstligging"/> onder elke hoek (ook op zijn kant of ondersteboven), en die zegt ook
+/// waar de bon ligt in een foto van veraf; zonder ligging meet hij het zelf, tot een graad of tien. Dat leest beter, voor de tekstherkenning en voor de mens, en geeft een
 /// kleinere PDF. Ligt de bon smal tussen andere dingen (in een ordner, op een ander vel met drukwerk), dan wordt hij
 /// uitgesneden (<see cref="Uitsnede"/>), zodat de tekst ernaast niet meegelezen wordt; ringen van een ordner en andere
 /// grote donkere vormen worden weggepoetst (<see cref="WisDik"/>).
@@ -15,6 +16,12 @@ public static class Fotoverbetering
 {
     /// <summary>De lange zijde wordt hoogstens zo groot (ruim genoeg voor kleine lettertjes op een A4).</summary>
     public const int MaximumZijde = 2600;
+
+    /// <summary>Een kleinere foto wordt tot deze lange zijde vergroot: de letters en de maten hieronder gaan uit van een scan.</summary>
+    private const int MinimumZijde = 1400;
+
+    /// <summary>De lange zijde van het voorbeeld waarop de ligging van de tekst wordt gezocht.</summary>
+    private const int Voorbeeldzijde = 960;
 
     /// <summary>De grootte van een blok waarover de achtergrond (het papier) wordt geschat.</summary>
     private const int Blok = 48;
@@ -33,21 +40,45 @@ public static class Fotoverbetering
     /// Een scheve foto rechtzetten. Niet bij een scan die al als pagina in een PDF staat: daar moeten de woorden op hun
     /// plek op de pagina blijven (voor aanwijzen en oplichten).
     /// </param>
-    public static byte[]? Verbeter(byte[] foto, bool rechtzetten) => Bewerk(foto, rechtzetten)?.Scan;
+    public static byte[]? Verbeter(byte[] foto, bool rechtzetten) => Bewerk(foto, rechtzetten, null)?.Beeld;
 
     /// <summary>
     /// De scan en daarnaast een zachte versie: rechtop, rechtgezet en uitgesneden zoals de scan (dus met de woorden op
     /// dezelfde plek), maar alleen de belichting vlakgetrokken, zonder het harde contrast. Een tekstherkenner die op
     /// foto's is getraind leest die beter; de scan blijft wat er bewaard wordt.
     /// </summary>
-    public static (byte[] Scan, byte[] Zacht)? VerbeterMetZacht(byte[] foto, bool rechtzetten = true) => Bewerk(foto, rechtzetten);
+    public static (byte[] Scan, byte[] Zacht)? VerbeterMetZacht(byte[] foto, bool rechtzetten = true) =>
+        Bewerk(foto, rechtzetten, null) is { } scan ? (scan.Beeld, scan.Zacht) : null;
 
-    private static (byte[] Scan, byte[] Zacht)? Bewerk(byte[] foto, bool rechtzetten)
+    /// <summary>
+    /// De scan van een foto waarvan de <see cref="Tekstligging"/> bekend is: gedraaid tot de regels horizontaal lopen (ook
+    /// een kwartslag of ondersteboven) en bijgesneden als de bon maar een deel van de foto is.
+    /// </summary>
+    public static Fotoscan? Scan(byte[] foto, Tekstligging? ligging) => Bewerk(foto, rechtzetten: true, ligging);
+
+    /// <summary>De foto klein en rechtop volgens de camera, om de ligging van de tekst op te zoeken; leeg als het geen afbeelding is.</summary>
+    public static byte[]? Voorbeeld(byte[] foto)
     {
         ArgumentNullException.ThrowIfNull(foto);
         try
         {
-            using var rechtop = Rechtop(foto);
+            using var rechtop = Rechtop(foto, null, 0, Voorbeeldzijde, out _);
+            using var beeld = rechtop is null ? null : SKImage.FromBitmap(rechtop);
+            using var jpeg = beeld?.Encode(SKEncodedImageFormat.Jpeg, 90);
+            return jpeg?.ToArray();
+        }
+        catch (Exception fout) when (fout is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    private static Fotoscan? Bewerk(byte[] foto, bool rechtzetten, Tekstligging? ligging)
+    {
+        ArgumentNullException.ThrowIfNull(foto);
+        try
+        {
+            using var rechtop = Rechtop(foto, ligging, ligging is null ? 0 : MinimumZijde, MaximumZijde, out var regelhoogte);
             if (rechtop is null)
             {
                 return null;
@@ -76,7 +107,8 @@ public static class Fotoverbetering
             // Rechtzetten vóór het uitsnijden: dan lopen de regels horizontaal en is te zien welke tekst bij de bon hoort.
             // De hoek wordt gemeten op een voorlopig beeld met contrast (van vóór het wegpoetsen), zonder de donkere
             // vlakken naast het papier.
-            if (rechtzetten)
+            // Met een bekende ligging staat hij al recht.
+            if (rechtzetten && ligging is null)
             {
                 var voorlopig = new byte[plat.Length];
                 var grens = Inktgrens(plat);
@@ -118,7 +150,7 @@ public static class Fotoverbetering
             }
 
             WisVlakken(uit, breedte, hoogte);
-            return Jpeg(uit, breedte, hoogte, 82) is { } scan && zacht is not null ? (scan, zacht) : null;
+            return Jpeg(uit, breedte, hoogte, 82) is { } scan && zacht is not null ? new Fotoscan(scan, zacht, regelhoogte) : null;
         }
         catch (Exception fout) when (fout is not OutOfMemoryException)
         {
@@ -405,12 +437,22 @@ public static class Fotoverbetering
                 return false;
             }
 
-            var gelijk = eigen.Count(e =>
+            // Zelfde regel: het midden op (bijna) dezelfde hoogte en ongeveer even hoog.
+            int Gelijk(double verschuiving) => eigen.Count(e =>
             {
-                // Zelfde regel: het midden op (bijna) dezelfde hoogte en ongeveer even hoog.
-                var (midden, hoog) = ((e.Van + e.Tot) / 2.0, e.Tot - e.Van);
+                var (midden, hoog) = (((e.Van + e.Tot) / 2.0) + verschuiving, e.Tot - e.Van);
                 return vanBon.Any(b => Math.Abs(midden - ((b.Van + b.Tot) / 2.0)) <= Math.Max(2, (b.Tot - b.Van) * (randTussen ? 0.5 : 0.2)) && hoog >= (b.Tot - b.Van) * 0.5 && hoog <= (b.Tot - b.Van) * 1.6);
             });
+
+            // Staat de foto nog een fractie scheef, dan staat de kolom met bedragen als geheel iets hoger of lager dan de
+            // artikelen: ook alle regels samen een stukje (hoogstens een halve regel) verschoven mag.
+            var regelhoogte = vanBon.Count == 0 ? 0 : vanBon.Select(b => b.Tot - b.Van).Order().ElementAt(vanBon.Count / 2);
+            var gelijk = Gelijk(0);
+            for (var deel = 1; deel <= 4; deel++)
+            {
+                gelijk = Math.Max(gelijk, Math.Max(Gelijk(regelhoogte * deel * 0.15), Gelijk(regelhoogte * deel * -0.15)));
+            }
+
             // Alleen door een korte rand gescheiden, zonder witte strook (een vouw, een stuk ring): hetzelfde papier, ook als
             // de regels door het kreukelen niet precies doorlopen.
             return gelijk >= eigen.Count * (smal ? 0.2 : 0.7);
@@ -658,9 +700,13 @@ public static class Fotoverbetering
         return Math.Clamp(mediaan + 15, Zwart, 180);
     }
 
-    /// <summary>De foto rechtop (zoals de camera hem bedoelde) en hoogstens <see cref="MaximumZijde"/> groot.</summary>
-    private static SKBitmap? Rechtop(byte[] foto)
+    /// <summary>
+    /// De foto rechtop (zoals de camera hem bedoelde, en met een <paramref name="ligging"/> zoals de tekst loopt) en
+    /// bijgesneden, met de lange zijde tussen <paramref name="kleinste"/> en <paramref name="grootste"/>.
+    /// </summary>
+    private static SKBitmap? Rechtop(byte[] foto, Tekstligging? ligging, int kleinste, int grootste, out double regelhoogte)
     {
+        regelhoogte = 0;
         using var gegevens = SKData.CreateCopy(foto);
         using var codec = SKCodec.Create(gegevens);
         // Eerst de afmetingen: een klein bestand kan een enorm beeld zijn (een "decompressiebom"), dat bij uitpakken
@@ -670,37 +716,82 @@ public static class Fotoverbetering
             return null;
         }
 
-        using var bron = SKBitmap.Decode(codec);
+        // Een JPEG kan meteen kleiner uitgepakt worden; dat scheelt veel tijd bij een klein voorbeeld van een grote foto.
+        var maat = codec.GetScaledDimensions(Math.Min(1f, 2f * grootste / Math.Max(codec.Info.Width, codec.Info.Height)));
+        using var bron = maat == codec.Info.Size ? SKBitmap.Decode(codec) : SKBitmap.Decode(codec, codec.Info.WithSize(maat).WithColorSpace(null));
         if (bron is null || bron.Width < 8 || bron.Height < 8)
         {
             return null;
         }
 
-        var oorsprong = codec.EncodedOrigin;
-        var kwartslag = oorsprong is SKEncodedOrigin.RightTop or SKEncodedOrigin.LeftBottom or SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightBottom;
-        var schaal = Math.Min(1f, MaximumZijde / (float)Math.Max(bron.Width, bron.Height));
-        var (b, h) = ((int)Math.Round(bron.Width * schaal), (int)Math.Round(bron.Height * schaal));
-        var doel = new SKBitmap(new SKImageInfo(kwartslag ? h : b, kwartslag ? b : h, SKColorType.Rgba8888, SKAlphaType.Opaque));
-        using var canvas = new SKCanvas(doel);
-        canvas.Clear(SKColors.White);
-        switch (oorsprong)
+        // Van de pixels in het bestand naar rechtop volgens de camera.
+        var (b, h) = (bron.Width, bron.Height);
+        var stand = codec.EncodedOrigin switch
         {
-            case SKEncodedOrigin.BottomRight:
-                canvas.RotateDegrees(180, b / 2f, h / 2f);
-                break;
-            case SKEncodedOrigin.RightTop:
-                canvas.Translate(h, 0);
-                canvas.RotateDegrees(90);
-                break;
-            case SKEncodedOrigin.LeftBottom:
-                canvas.Translate(0, b);
-                canvas.RotateDegrees(270);
-                break;
+            SKEncodedOrigin.BottomRight => SKMatrix.CreateRotationDegrees(180, b / 2f, h / 2f),
+            SKEncodedOrigin.RightTop => SKMatrix.CreateTranslation(h, 0).PreConcat(SKMatrix.CreateRotationDegrees(90)),
+            SKEncodedOrigin.LeftBottom => SKMatrix.CreateTranslation(0, b).PreConcat(SKMatrix.CreateRotationDegrees(270)),
+            _ => SKMatrix.Identity,
+        };
+        var heel = stand.MapRect(new SKRect(0, 0, b, h));
+        var draai = SKMatrix.Identity;
+        var uitsnede = heel;
+        if (ligging is not null)
+        {
+            // Bijna precies recht, een kwart- of halve slag: dan precies die slag, zodat de pixels gelijk blijven.
+            var kwart = Math.Round(ligging.Hoek / 90) * 90;
+            var over = Math.Abs(ligging.Hoek - kwart);
+            draai = SKMatrix.CreateRotationDegrees((float)-(over < 0.3 ? kwart : ligging.Hoek));
+            var gedraaid = draai.MapRect(heel);
+            uitsnede = Tekstvlak(ligging, heel, draai, gedraaid, flink: over > 8);
+            regelhoogte = ligging.Regelhoogte * Math.Max(heel.Width, heel.Height);
         }
 
+        var lang = Math.Max(uitsnede.Width, uitsnede.Height);
+        var schaal = Math.Clamp(1f, Math.Min(kleinste, grootste) / lang, grootste / lang);
+        regelhoogte *= schaal;
+        var doel = new SKBitmap(new SKImageInfo(Math.Max(1, (int)Math.Round(uitsnede.Width * schaal)), Math.Max(1, (int)Math.Round(uitsnede.Height * schaal)), SKColorType.Rgba8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(doel);
+        // Wat bij het draaien buiten de foto valt, krijgt de kleur van de rand van de foto (de tafel), zodat er geen
+        // nieuwe scherpe randen ontstaan.
+        canvas.Clear(ligging is null ? SKColors.White : Randkleur(bron));
+        canvas.SetMatrix(SKMatrix.CreateScale(schaal, schaal).PreConcat(SKMatrix.CreateTranslation(-uitsnede.Left, -uitsnede.Top)).PreConcat(draai).PreConcat(stand));
         using var beeld = SKImage.FromBitmap(bron);
-        canvas.DrawImage(beeld, new SKRect(0, 0, b, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        canvas.DrawImage(beeld, 0, 0, schaal > 1 ? new SKSamplingOptions(SKCubicResampler.Mitchell) : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         return doel;
+    }
+
+    /// <summary>
+    /// Het deel van de gedraaide foto met de tekst, met een ruime marge. Alleen als dat duidelijk scheelt (of de foto
+    /// <paramref name="flink"/> gedraaid is, met grote lege hoeken); een foto die al bijna helemaal bon is, blijft heel.
+    /// </summary>
+    private static SKRect Tekstvlak(Tekstligging ligging, SKRect heel, SKMatrix draai, SKRect gedraaid, bool flink)
+    {
+        if (ligging.Hoekpunten.Count == 0)
+        {
+            return gedraaid;
+        }
+
+        var punten = ligging.Hoekpunten.Select(p => draai.MapPoint(new SKPoint((float)(p.X * heel.Width), (float)(p.Y * heel.Height)))).ToList();
+        var vlak = new SKRect(punten.Min(p => p.X), punten.Min(p => p.Y), punten.Max(p => p.X), punten.Max(p => p.Y));
+        var marge = (float)Math.Max(3 * ligging.Regelhoogte * Math.Max(heel.Width, heel.Height), 0.06 * Math.Max(vlak.Width, vlak.Height));
+        vlak.Inflate(marge, marge);
+        vlak.Intersect(gedraaid);
+        return flink || vlak.Width * vlak.Height < 0.65f * gedraaid.Width * gedraaid.Height ? vlak : gedraaid;
+    }
+
+    /// <summary>De gewone kleur langs de rand van de foto (de mediaan per kleur).</summary>
+    private static SKColor Randkleur(SKBitmap beeld)
+    {
+        var rand = new List<SKColor>();
+        for (var i = 0; i < 40; i++)
+        {
+            var (x, y) = ((beeld.Width - 1) * i / 39, (beeld.Height - 1) * i / 39);
+            rand.AddRange([beeld.GetPixel(x, 2), beeld.GetPixel(x, beeld.Height - 3), beeld.GetPixel(2, y), beeld.GetPixel(beeld.Width - 3, y)]);
+        }
+
+        byte Midden(Func<SKColor, byte> kleur) => rand.Select(kleur).Order().ElementAt(rand.Count / 2);
+        return new SKColor(Midden(k => k.Red), Midden(k => k.Green), Midden(k => k.Blue));
     }
 
     private static byte[] Grijs(SKBitmap beeld)
@@ -769,3 +860,7 @@ public static class Fotoverbetering
         return (int)((boven * (1 - dy)) + (onder * dy));
     }
 }
+
+/// <summary>Een foto als scan: het beeld om te bewaren en de zachte versie om te lezen, met de woorden op dezelfde plek.</summary>
+/// <param name="Regelhoogte">De hoogte van een regel tekst in pixels van de scan; 0 als die niet bekend is.</param>
+public sealed record Fotoscan(byte[] Beeld, byte[] Zacht, double Regelhoogte);

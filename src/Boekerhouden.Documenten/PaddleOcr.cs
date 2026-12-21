@@ -17,6 +17,14 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
     /// <summary>Woorden apart (met hun plek), niet alleen de regels.</summary>
     private static readonly RapidOcrOptions Opties = RapidOcrOptions.Default with { ReturnWordBox = true };
 
+    /// <summary>
+    /// De lange zijde waarop de tekst gezocht wordt: gewoonlijk 1024, en groter als de regels daarop lager dan
+    /// <see cref="Regeldoel"/> pixels worden (kleine letters op een lange bon), want die vindt hij anders niet allemaal.
+    /// </summary>
+    private const int KleinsteZoekmaat = 1024;
+    private const int GrootsteZoekmaat = 1984;
+    private const double Regeldoel = 30;
+
     /// <summary>Eén herkenning tegelijk per motor: het rekenen gebeurt al met meerdere kernen tegelijk.</summary>
     private readonly SemaphoreSlim tegelijk = new(1);
 
@@ -62,15 +70,18 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
         }
     }
 
-    public async Task<OcrUitkomst> LeesAsync(byte[] afbeelding, CancellationToken annulering = default)
+    public Task<OcrUitkomst> LeesAsync(byte[] afbeelding, CancellationToken annulering = default) => LeesAsync(afbeelding, 0, annulering);
+
+    public async Task<OcrUitkomst> LeesAsync(byte[] afbeelding, double regelhoogte, CancellationToken annulering)
     {
         ArgumentNullException.ThrowIfNull(afbeelding);
         using var beeld = Decodeer(afbeelding) ?? throw new DocumentException("De tekstherkenning (OCR) kon deze afbeelding niet lezen.");
+        var maat = regelhoogte <= 0 ? KleinsteZoekmaat : (int)Math.Clamp(Math.Max(beeld.Width, beeld.Height) * Regeldoel / regelhoogte, KleinsteZoekmaat, GrootsteZoekmaat);
         await tegelijk.WaitAsync(annulering).ConfigureAwait(false);
         OcrResult resultaat;
         try
         {
-            resultaat = await ocr.DetectAsync(beeld, Opties, annulering).ConfigureAwait(false);
+            resultaat = await ocr.DetectAsync(beeld, Opties with { ImgResize = maat }, annulering).ConfigureAwait(false);
         }
         finally
         {
@@ -91,7 +102,32 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
             }
         }
 
-        return new OcrUitkomst(beeld.Width, beeld.Height, woorden);
+        // Op zijn kop: de meeste langere regels zijn omgedraaid gelezen (bij korte vergist hij zich).
+        var regels = (resultaat.TextBlocks ?? []).Where(r => r.Text is { Length: >= 5 }).ToList();
+        var ondersteboven = regels.Where(r => r.AngleIndex == 1).Sum(r => r.Text.Length) > regels.Sum(r => r.Text.Length) * 0.6;
+        return new OcrUitkomst(beeld.Width, beeld.Height, woorden, ondersteboven);
+    }
+
+    /// <summary>De tekst alleen zoeken, niet lezen, op de maat van het voorbeeld: dat kost een halve seconde.</summary>
+    public async Task<Tekstligging?> LiggingAsync(byte[] foto, CancellationToken annulering = default)
+    {
+        ArgumentNullException.ThrowIfNull(foto);
+        using var beeld = Decodeer(foto);
+        if (beeld is null)
+        {
+            return null;
+        }
+
+        await tegelijk.WaitAsync(annulering).ConfigureAwait(false);
+        try
+        {
+            var vakken = await ocr.DetectBoxesAsync(beeld, Opties with { ImgResize = Math.Max(beeld.Width, beeld.Height) }, annulering).ConfigureAwait(false);
+            return Tekstligging.Uit([.. vakken.Select(v => v.BoxPoints.Select(p => ((double)p.X, (double)p.Y)).ToList())], beeld.Width, beeld.Height);
+        }
+        finally
+        {
+            tegelijk.Release();
+        }
     }
 
     /// <summary>De afbeelding, of leeg als het geen (hele) afbeelding is; SkiaSharp gooit dan soms een uitzondering.</summary>
