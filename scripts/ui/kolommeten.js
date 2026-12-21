@@ -1,7 +1,8 @@
 // Kolommen (kolommen.js) bij grote tabellen: een kolom is nooit smaller dan zijn inhoud, ook niet na een groter bedrag
 // of een grotere letter; breder slepen neemt eerst van de omschrijving (zolang die ruimte over heeft); de kop blijft
 // vast; en het venster groter of kleiner maken meet de cellen niet opnieuw als er in de pagina niets veranderde (wel na
-// een vinkje of focus, die met :checked of :focus de inhoud kunnen veranderen). Zonder de app: de pagina en de
+// een vinkje of focus, die met :checked of :focus de inhoud kunnen veranderen). Vaste maten in een colgroup (openstaande
+// posten) houden het slepen niet tegen, en tabellen met dezelfde kolommen gaan samen mee. Zonder de app: de pagina en de
 // stijlbladen komen rechtstreeks uit de repository. Gebruik:
 //   node scripts/ui/kolommeten.js [rijen]
 // Stopt met exitcode 1 als er iets niet klopt.
@@ -22,6 +23,11 @@ function pagina() {
     const tabel = (sleutel) => `<div class="card overzichtskaart" style="width:70%"><table class="table table-sm align-middle mb-0" data-sleepbaar="${sleutel}">`
         + '<thead><tr><th>Datum</th><th class="rekt">Omschrijving</th><th>Relatie</th><th class="text-end">Bedrag</th><th data-breedte="90"></th></tr></thead>'
         + `<tbody>${Array.from({ length: rijen }, (_, i) => rij(i)).join('')}</tbody></table></div>`;
+    // Zoals openstaande posten per klant: twee tabellen met dezelfde kolommen en vaste maten in een colgroup.
+    const post = (bedrag) => '<div class="card overzichtskaart" style="width:70%"><table class="table table-sm mb-0" style="table-layout:fixed;width:100%" data-sleepbaar="posten">'
+        + '<colgroup><col style="width:100px"><col><col style="width:105px"><col style="width:105px"></colgroup>'
+        + '<thead><tr><th>Boekdatum</th><th>Omschrijving</th><th class="text-end">Bedrag</th><th class="text-end">Open</th></tr></thead>'
+        + `<tbody><tr><td>01-03-2026</td><td>Verkoop</td><td class="text-end text-nowrap">${bedrag}</td><td class="text-end text-nowrap">${bedrag}</td></tr></tbody></table></div>`;
     return `<!doctype html><html><head>
 <link rel="stylesheet" href="/_content/Boekerhouden.Huisstijl/lib/bootstrap/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="/_content/Boekerhouden.Huisstijl/app.css">
@@ -36,7 +42,8 @@ window.metingen = 0;
 const echt = Range.prototype.getClientRects;
 Range.prototype.getClientRects = function () { window.metingen++; return echt.call(this); };
 </script></head><body><div class="administratie-inhoud kop-vast" id="inhoud"><div class="kop"><h1>Journaal</h1></div>
-${tabel('smal')}${tabel('ruim')}</div><script type="module" src="/kolommen.js"></script></body></html>`;
+${tabel('smal')}${tabel('ruim')}</div>
+<div class="administratie-inhoud">${post('17.741.133,47')}${post('1.250,00')}</div><script type="module" src="/kolommen.js"></script></body></html>`;
 }
 
 (async () => {
@@ -69,7 +76,7 @@ ${tabel('smal')}${tabel('ruim')}</div><script type="module" src="/kolommen.js"><
     };
 
     await page.goto('http://sifer.test/');
-    await page.waitForFunction(() => document.querySelectorAll('table[data-kolommen]').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('table[data-kolommen]').length === 4);
     await past('na het laden');
     if (!(await page.evaluate(() => document.getElementById('inhoud').style.getPropertyValue('--kop-vast')))) {
         fouten.push('de hoogte van de vaste kop is niet gezet');
@@ -126,6 +133,20 @@ ${tabel('smal')}${tabel('ruim')}</div><script type="module" src="/kolommen.js"><
     await page.locator('#vink').check();
     await page.setViewportSize({ width: 1550, height: 1000 });
     await past('vinkje aan');
+
+    // Slepen in de ene tabel van openstaande posten: de kolom wordt breder, en de andere tabel gaat mee.
+    const posten = () => page.evaluate(() => [...document.querySelectorAll('table[data-kolommen="posten"]')].map((x) => Math.round(x.tHead.rows[0].cells[0].getBoundingClientRect().width)));
+    const eerder = await posten();
+    const rand = page.locator('table[data-kolommen="posten"] th:first-child .kolomgreep').first();
+    await rand.scrollIntoViewIfNeeded();
+    const g = await rand.boundingBox();
+    await page.mouse.move(g.x + 3, g.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 63, g.y + 5, { steps: 4 });
+    await page.mouse.up();
+    await past('slepen bij openstaande posten');
+    const later = await posten();
+    if (Math.abs(later[0] - eerder[0] - 60) > 2 || Math.abs(later[1] - later[0]) > 1) fouten.push(`openstaande posten: kolom 1 ging van ${eerder} naar ${later}`);
 
     await browser.close();
     fouten.forEach((f) => console.log(f));

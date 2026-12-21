@@ -316,9 +316,19 @@ export function maak(tabel, sleutel) {
             }
         }
     };
+    // Vaste maten in een colgroup gaan bij table-layout: fixed vóór de breedte van de kop: dan zou slepen niets doen en
+    // een groot bedrag over de kolom ernaast lopen. Ze zijn hierboven gemeten, dus de tabel begint zoals hij was.
+    tabel.querySelectorAll(":scope > colgroup > col").forEach(k => k.style.width = "auto");
     tabel.style.tableLayout = "fixed";
     tabel.kolommenPas = pas;
     pas();
+    // Meer tabellen met dezelfde kolommen (openstaande posten per klant): die gaan mee.
+    const zelfde = () => document.querySelectorAll(`table[data-kolommen="${CSS.escape(sleutel)}"]`).forEach(t => {
+        if (t !== tabel) {
+            t.kolommenPas?.();
+            past(t);
+        }
+    });
 
     koppen.forEach((kop, i) => {
         const greep = document.createElement("span");
@@ -331,6 +341,7 @@ export function maak(tabel, sleutel) {
             try { localStorage.removeItem(voorvoegsel + sleutel); } catch { /* geen opslag */ }
             standaard();
             past(tabel);
+            zelfde();
         });
         greep.addEventListener("pointerdown", e => {
             e.preventDefault();
@@ -367,6 +378,7 @@ export function maak(tabel, sleutel) {
                 document.body.classList.remove("kolom-slepen");
                 bewaar(sleutel, koppen);
                 past(tabel);
+                zelfde();
             };
             greep.addEventListener("pointermove", beweeg);
             greep.addEventListener("pointerup", los);

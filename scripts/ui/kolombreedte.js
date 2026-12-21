@@ -2,6 +2,7 @@
 // met grote bedragen en lange namen, en meten of tekst buiten zijn cel of de tabel buiten zijn kader valt (dan loopt een
 // bedrag over de kolom ernaast of schuift de hele pagina). Gebruik:
 //   scripts/ui/herstart.sh && node scripts/ui/kolombreedte.js <map> [schermbreedte]
+// Met ALLEEN=debiteuren,crediteuren alleen die pagina's (een kwart minuut in plaats van drie).
 // Schrijft <map>/kolombreedte.xaf (de gegevens), schermafbeeldingen van elke fout en twee vaste voorbeelden, en stopt
 // met exitcode 1 als er iets buiten valt.
 const { chromium } = require('playwright');
@@ -118,7 +119,8 @@ function meet(t) {
   const paginas = [
     '/', `${p}/kolommenbalans`, `${p}/kolommenbalans?weergave=maand`, `${p}/grootboek?rekening=8000`, `${p}/grootboek?rekening=1100`, `${p}/dagboeken`,
     `${p}/journaal`, `${p}/debiteuren`, `${p}/crediteuren`, `${p}/proefbalans`, `${p}/balans`, `${p}/relaties`, `${p}/rekeningschema`,
-    `${p}/aansluitingen`, `${p}/inkoopboek`, `${p}/verkoopboek`, `${p}/memoriaal`, `${p}/regels`, '/beheer/wijzigingslog'];
+    `${p}/aansluitingen`, `${p}/inkoopboek`, `${p}/verkoopboek`, `${p}/memoriaal`, `${p}/regels`, '/beheer/wijzigingslog']
+    .filter(x => !process.env.ALLEEN || process.env.ALLEEN.split(',').some(a => x.endsWith('/' + a)));
   const alle = [], breedtes = [];
   for (const pad of paginas) {
     await page.goto(basis + pad); await page.waitForTimeout(1800);
