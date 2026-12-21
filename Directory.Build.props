@@ -13,7 +13,8 @@
          bijgewerkte lockbestand meecommitten. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Publiceren voor één platform (de Windows-app: -r win-x64) zou het lockbestand met dat platform uitbreiden, en dan
-         klopt de controle zonder platform niet meer. Dan een eigen lockbestand in obj, dat niet in git komt. -->
-    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
+         klopt de controle zonder platform niet meer. Daarom per platform een eigen lockbestand, ook in git: juist wat naar
+         de gebruiker gaat, moet kloppen. Bijwerken: scripts/lockbestanden.sh. -->
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
   </PropertyGroup>
 </Project>

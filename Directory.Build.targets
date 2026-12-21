@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <!-- Het lockbestand per platform (Directory.Build.props) hoort bij het bouwen, niet in wat er gepubliceerd wordt: de
+         websjablonen nemen anders elk .json-bestand mee. -->
+    <Content Remove="packages.*.lock.json" />
+  </ItemGroup>
+</Project>

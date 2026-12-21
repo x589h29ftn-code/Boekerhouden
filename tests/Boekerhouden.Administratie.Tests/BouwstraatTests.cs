@@ -38,6 +38,26 @@ public sealed partial class BouwstraatTests
         Assert.All(projecten, p => Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(p)!, "packages.lock.json")), $"Geen packages.lock.json bij {Path.GetFileName(p)}"));
     }
 
+    /// <summary>
+    /// Juist wat naar de gebruiker gaat: ook de Windows-app wordt gemaakt volgens lockbestanden in git, en die
+    /// lockbestanden zelf komen niet in de app terecht.
+    /// </summary>
+    [Fact]
+    public void De_Windows_app_wordt_ook_volgens_lockbestanden_gemaakt()
+    {
+        foreach (var script in new[] { "maak-windows-app.sh", "maak-windows-app.ps1" })
+        {
+            Assert.Contains("-p:RestoreLockedMode=true", File.ReadAllText(Path.Combine(Repository(), "scripts", script)), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("$(MSBuildProjectDirectory)/packages.$(RuntimeIdentifier).lock.json", File.ReadAllText(Path.Combine(Repository(), "Directory.Build.props")), StringComparison.Ordinal);
+        Assert.Contains("packages.*.lock.json", File.ReadAllText(Path.Combine(Repository(), "Directory.Build.targets")), StringComparison.Ordinal);
+        foreach (var project in new[] { "Administratie.Windows", "Administratie", "Boekhouding", "Documenten", "Domain", "Huisstijl", "Import" })
+        {
+            Assert.True(File.Exists(Path.Combine(Repository(), "src", $"Boekerhouden.{project}", "packages.win-x64.lock.json")), project);
+        }
+    }
+
     [Fact]
     public void Pakketten_komen_alleen_van_nuget_org()
     {

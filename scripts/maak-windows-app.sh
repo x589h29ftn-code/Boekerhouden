@@ -16,7 +16,8 @@ mkdir -p "$UIT"
 # starten en het eerste openen van elke pagina niet op de JIT wachten. De zip wordt er wat groter van. De vertaler
 # (crossgen2, MIT) haalt dotnet bij het publiceren zelf op; hij gaat niet mee in de app.
 echo "Windows-app publiceren (win-x64, zelfstandig, ReadyToRun)…"
-dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o "$APP" -p:DebugType=none -p:PublishReadyToRun=true
+# Locked mode: elk pakket moet kloppen met packages.win-x64.lock.json (bijwerken: scripts/lockbestanden.sh).
+dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --self-contained true -o "$APP" -p:DebugType=none -p:PublishReadyToRun=true -p:RestoreLockedMode=true
 
 # Wat van de webapp meekomt maar hier niet gebruikt wordt.
 rm -f "$APP/Boekerhouden.Administratie.exe" "$APP/Boekerhouden.Administratie.runtimeconfig.json" "$APP"/appsettings*.json "$APP/web.config"
