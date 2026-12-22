@@ -27,6 +27,7 @@
   <ItemGroup>
     <Compile Include="..\Boekerhouden.Documenten.Tests\OcrFactAttribute.cs" Link="OcrFactAttribute.cs" />
     <Compile Include="..\Gedeeld\RgsTestWerkboek.cs" Link="Gedeeld\RgsTestWerkboek.cs" />
+    <Compile Include="..\Gedeeld\Database\*.cs" Link="Gedeeld\%(Filename)%(Extension)" />
     <Compile Include="..\Boekerhouden.Documenten.Tests\FictiefAfschrift.cs" Link="FictiefAfschrift.cs" />
     <Compile Include="..\Boekerhouden.Documenten.Tests\FictieveStapel.cs" Link="FictieveStapel.cs" />
     <Compile Include="..\Boekerhouden.Documenten.Tests\FictieveJaarrekening.cs" Link="FictieveJaarrekening.cs" />

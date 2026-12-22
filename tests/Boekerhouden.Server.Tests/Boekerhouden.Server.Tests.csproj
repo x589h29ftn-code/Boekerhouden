@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="..\Gedeeld\*.cs" Link="Gedeeld\%(Filename)%(Extension)" />
+    <Compile Include="..\Gedeeld\Database\*.cs" Link="Gedeeld\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

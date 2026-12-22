@@ -538,6 +538,10 @@ scripts/ui/herstart.sh && node scripts/ui/schermafbeeldingen.js /tmp/schermen vo
 
 ## 5. Valkuilen die we tegenkwamen
 
+- **Een testronde kan falen terwijl elke test slaagt**: xUnit meldt een fout bij het opruimen als *Test Class Cleanup
+  Failure*, en de samenvatting zegt dan toch *Passed!*. Kijk dus naar de exitcode, niet alleen naar *Failed* en
+  *Passed!*. Oorzaak in december 2026: `DROP DATABASE ... WITH (FORCE)` mag een gewone rol niet als PostgreSQL net zelf
+  de tabellen bijhoudt (autovacuum); `Testdatabase.RuimOp` doet het daarom zonder.
 - **Sorteren**: een `SorteerKop` heeft `Gewijzigd="StateHasChanged"` van de pagina nodig (verplicht). Zonder tekent
   alleen de kop opnieuw en blijven de regels in de oude volgorde.
 - **Animaties en vaste lagen**: een animatie met `transform` en `animation-fill-mode: both/forwards` maakt van het

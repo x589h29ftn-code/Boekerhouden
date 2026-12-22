@@ -1,5 +1,6 @@
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
+using Boekerhouden.Tests.Gedeeld;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -46,10 +47,7 @@ public class AdministratieFixture : WebApplicationFactory<Program>, IAsyncLifeti
             return;
         }
 
-        await using var verbinding = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(server) { Database = "postgres" }.ConnectionString);
-        await verbinding.OpenAsync();
-        await using var opdracht = new NpgsqlCommand($"CREATE DATABASE \"{databasenaam}\"", verbinding);
-        await opdracht.ExecuteNonQueryAsync();
+        await Testdatabase.Maak(server, databasenaam);
 
         // Start de server; die past de migraties toe en maakt de rollen aan.
         _ = Services;
@@ -65,11 +63,7 @@ public class AdministratieFixture : WebApplicationFactory<Program>, IAsyncLifeti
             return;
         }
 
-        NpgsqlConnection.ClearAllPools();
-        await using var verbinding = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(server) { Database = "postgres" }.ConnectionString);
-        await verbinding.OpenAsync();
-        await using var opdracht = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{databasenaam}\" WITH (FORCE)", verbinding);
-        await opdracht.ExecuteNonQueryAsync();
+        await Testdatabase.RuimOp(server, databasenaam);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
