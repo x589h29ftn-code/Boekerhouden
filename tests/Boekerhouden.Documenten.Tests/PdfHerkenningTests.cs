@@ -55,6 +55,20 @@ public sealed class PdfHerkenningTests
     }
 
     [Fact]
+    public void Grote_letters_naast_kleine_regels_blijven_bij_elkaar()
+    {
+        // De naam in grote letters, met rechts het adres in kleine: het middelste woord heeft geen staartletters en is dus lager.
+        Tekstwoord[] woorden =
+        [
+            new(1, "Postbus", 473, 779.9, 504, 786.1), new(1, "100", 506, 779.9, 521, 785.9),
+            new(1, "Waterschap", 57, 771.6, 150, 783.6), new(1, "Het", 155, 771.6, 181, 783.0), new(1, "Laagland", 186, 771.6, 258, 783.6),
+            new(1, "8200", 473, 767.1, 492, 773.2), new(1, "AA", 494, 767.1, 505, 773.1), new(1, "Lelystad", 507, 767.1, 539, 773.4),
+        ];
+
+        Assert.Equal(["Waterschap Het Laagland    Postbus 100", "8200 AA Lelystad"], PdfTekst.Regels(woorden));
+    }
+
+    [Fact]
     public void Herkende_waarden_terugvinden_op_de_factuur()
     {
         var velden = new Dictionary<string, IReadOnlyList<string>>

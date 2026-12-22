@@ -69,7 +69,7 @@ internal static partial class Bonregels
     private static partial Regex GeenArtikel();
 
     /// <summary>"1    ", "2 x ", "3x", "12 st ", een artikelnummer of "Pomp 9 " vooraan (een 1 wordt ook als l of I gelezen).</summary>
-    [GeneratedRegex(@"^\s*(?:pomp\s*[0-9]{1,2}\s+|(?:[0-9]{1,3}\s*(?:x|×|st\.?|stuks?)\s*(?=\s|\p{L})|[0-9Il|]{1,2}\s+)?(?:[0-9]{6,}\s*)?)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:[0-9]{2}[-/][0-9]{2}\s+)?(?:pomp\s*[0-9]{1,2}\s+|(?:[0-9]{1,3}\s*(?:x|×|st\.?|stuks?)\s*(?=\s|\p{L})|[0-9Il|]{1,2}\s+)?(?:[0-9]{6,}\s*)?)", RegexOptions.IgnoreCase)]
     private static partial Regex Vooraan();
 
     [GeneratedRegex(@"(?:\s+(?:€|eur|[0-9]+\s*(?:x|×))|\s{2,}[0-9]+(?:\s*(?:st\.?|stuks?))?)+\s*$", RegexOptions.IgnoreCase)]

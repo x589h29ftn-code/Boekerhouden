@@ -82,9 +82,9 @@ public sealed class FotoverbeteringTests
     }
 
     /// <summary>Een wit vel met regels "tekst" (donkere balkjes) van de gegeven kolommen, om de rij zo veel verschoven.</summary>
-    private static void Regels(byte[] vlak, int breedte, int van, int tot, int verschuiving, int elke = 1)
+    private static void Regels(byte[] vlak, int breedte, int van, int tot, int verschuiving, int elke = 1, int regelafstand = 34)
     {
-        for (var (y, n) = (200 + verschuiving, 0); y < 1400; y += 34, n++)
+        for (var (y, n) = (200 + verschuiving, 0); y < 1400; y += regelafstand, n++)
         {
             if (n % elke != 0)
             {
@@ -149,6 +149,57 @@ public sealed class FotoverbeteringTests
         Regels(vlak, Breedte, 100, 1100, 0);
 
         Assert.Equal((0, Breedte), Fotoverbetering.Uitsnede(vlak, Breedte, Hoogte));
+    }
+
+    [Fact]
+    public void De_totalen_rechts_op_eigen_hoogte_horen_bij_de_factuur_maar_een_vel_ernaast_niet()
+    {
+        // Links zestien regels, rechts onder die regels de totalen: vrij of op dezelfde hoogte. Geen rand ertussen.
+        const int Breedte = 1200, Hoogte = 1600;
+        var factuur = Enumerable.Repeat((byte)255, Breedte * Hoogte).ToArray();
+        Regels(factuur, Breedte, 100, 460, 0, elke: 3);
+        Regels(factuur, Breedte, 900, 1100, 68, elke: 3);
+        Assert.Equal((0, Breedte), Fotoverbetering.Uitsnede(factuur, Breedte, Hoogte));
+
+        // Een ander vel heeft een eigen regelafstand: zijn regels lopen door die van de bon heen.
+        var ernaast = Enumerable.Repeat((byte)255, Breedte * Hoogte).ToArray();
+        Regels(ernaast, Breedte, 200, 700, 0);
+        Regels(ernaast, Breedte, 900, 1100, 9, regelafstand: 23);
+        Assert.InRange(Fotoverbetering.Uitsnede(ernaast, Breedte, Hoogte).Tot, 700, 900);
+    }
+
+    [Theory]
+    [InlineData(255, true)]
+    [InlineData(120, false)]
+    public void Een_nette_scan_wordt_nooit_uitgesneden(byte rand, bool heel)
+    {
+        // Twee blokken met een gedrukte lijn ertussen (briefpapier met een zijbalk): op een scan is dat één vel, op een foto
+        // (donker langs de randen) kan het de rand van een ander vel zijn.
+        const int Breedte = 1400, Hoogte = 1800;
+        var vlak = Enumerable.Repeat((byte)255, Breedte * Hoogte).ToArray();
+        Regels(vlak, Breedte, 200, 640, 0);
+        Regels(vlak, Breedte, 1000, 1200, 15);
+        for (var y = 0; y < Hoogte; y++)
+        {
+            for (var x = 0; x < Breedte; x++)
+            {
+                if (x is 840 or 841 && y is > 100 and < 1700)
+                {
+                    vlak[(y * Breedte) + x] = 100;
+                }
+                else if (x < 12 || x >= Breedte - 12 || y < 12 || y >= Hoogte - 12)
+                {
+                    vlak[(y * Breedte) + x] = rand;
+                }
+            }
+        }
+
+        using var beeld = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(Breedte, Hoogte, SkiaSharp.SKColorType.Gray8, SkiaSharp.SKAlphaType.Opaque));
+        System.Runtime.InteropServices.Marshal.Copy(vlak, 0, beeld.GetPixels(), vlak.Length);
+        using var png = SkiaSharp.SKImage.FromBitmap(beeld).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        using var scan = SkiaSharp.SKBitmap.Decode(Fotoverbetering.Verbeter(png.ToArray()));
+
+        Assert.Equal(heel, scan.Width == Breedte);
     }
 
     [Fact]

@@ -287,7 +287,13 @@ public static class PdfTekst
         foreach (var woord in woorden)
         {
             var hoogte = Math.Max(1, woord.Hoogte);
-            var regel = regels.FirstOrDefault(r => Math.Abs(r[0].Midden - woord.Midden) < 0.5 * Math.Max(hoogte, r[0].Hoogte));
+
+            // Een woord dat in dezelfde letter pal naast een ander staat, hoort daarbij; ook als dat (grote letters naast kleine
+            // regels) net bij een andere regel is gekomen: "Waterschap Het Laagland" blijft een geheel.
+            bool Naast(Tekstwoord w) => Math.Abs(w.Y0 - woord.Y0) <= 0.15 * hoogte && w.Hoogte >= 0.8 * hoogte && hoogte >= 0.8 * w.Hoogte
+                                        && woord.X0 - w.X1 < hoogte && w.X0 - woord.X1 < hoogte;
+            var regel = regels.FirstOrDefault(r => r.Any(Naast))
+                        ?? regels.FirstOrDefault(r => Math.Abs(r[0].Midden - woord.Midden) < 0.5 * Math.Max(hoogte, r[0].Hoogte));
             if (regel is null)
             {
                 regels.Add([woord]);

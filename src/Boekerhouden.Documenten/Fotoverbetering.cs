@@ -62,7 +62,7 @@ public static class Fotoverbetering
         ArgumentNullException.ThrowIfNull(foto);
         try
         {
-            using var rechtop = Rechtop(foto, null, 0, Voorbeeldzijde, out _);
+            using var rechtop = Rechtop(foto, null, 0, Voorbeeldzijde, out _, out _);
             using var beeld = rechtop is null ? null : SKImage.FromBitmap(rechtop);
             using var jpeg = beeld?.Encode(SKEncodedImageFormat.Jpeg, 90);
             return jpeg?.ToArray();
@@ -78,7 +78,7 @@ public static class Fotoverbetering
         ArgumentNullException.ThrowIfNull(foto);
         try
         {
-            using var rechtop = Rechtop(foto, ligging, ligging is null ? 0 : MinimumZijde, MaximumZijde, out var regelhoogte);
+            using var rechtop = Rechtop(foto, ligging, ligging is null ? 0 : MinimumZijde, MaximumZijde, out var regelhoogte, out var helePagina);
             if (rechtop is null)
             {
                 return null;
@@ -125,8 +125,8 @@ public static class Fotoverbetering
                 }
             }
 
-            // Een smalle bon tussen andere dingen: alleen de bon houden.
-            if (rechtzetten && Uitsnede(uit, breedte, hoogte) is var (van, tot) && (van > 0 || tot < breedte))
+            // Een smalle bon tussen andere dingen: alleen de bon houden. Op een nette scan ligt er niets naast.
+            if (rechtzetten && !helePagina && Uitsnede(uit, breedte, hoogte) is var (van, tot) && (van > 0 || tot < breedte))
             {
                 var smal = new byte[(tot - van) * hoogte];
                 for (var y = 0; y < hoogte; y++)
@@ -268,7 +268,7 @@ public static class Fotoverbetering
     /// <summary>
     /// Waar de bon ligt als hij smal tussen andere dingen ligt (in een ordner, op een vel met drukwerk): de kolommen van
     /// en tot waar gesneden wordt. De bon is de strook met de meeste tekst; hij houdt op waar een brede strook zonder
-    /// tekst begint (een lange dunne lijn, zoals de rand of de schaduw van het papier, telt daarbij niet als tekst).
+    /// tekst begint met daarachter tekst van een ander vel (een lange dunne lijn, zoals de rand of de schaduw van het papier, telt daarbij niet als tekst).
     /// Alleen als er dan een smalle strook overblijft; een foto die al helemaal bon of factuur is, blijft heel.
     /// </summary>
     internal static (int Van, int Tot) Uitsnede(byte[] vlak, int breedte, int hoogte)
@@ -432,7 +432,7 @@ public static class Fotoverbetering
 
             var eigen = Regels(vlak, breedte, hoogte, blokken[kandidaat].Van * stap, blokken[kandidaat].Tot * stap);
             var vanBon = Regels(vlak, breedte, hoogte, blokken[eerste].Van * stap, blokken[laatste].Tot * stap);
-            if (eigen.Count == 0)
+            if (eigen.Count == 0 || vanBon.Count == 0)
             {
                 return false;
             }
@@ -446,11 +446,24 @@ public static class Fotoverbetering
 
             // Staat de foto nog een fractie scheef, dan staat de kolom met bedragen als geheel iets hoger of lager dan de
             // artikelen: ook alle regels samen een stukje (hoogstens een halve regel) verschoven mag.
-            var regelhoogte = vanBon.Count == 0 ? 0 : vanBon.Select(b => b.Tot - b.Van).Order().ElementAt(vanBon.Count / 2);
+            var regelhoogte = vanBon.Select(b => b.Tot - b.Van).Order().ElementAt(vanBon.Count / 2);
             var gelijk = Gelijk(0);
             for (var deel = 1; deel <= 4; deel++)
             {
                 gelijk = Math.Max(gelijk, Math.Max(Gelijk(regelhoogte * deel * 0.15), Gelijk(regelhoogte * deel * -0.15)));
+            }
+
+            // Geen rand ertussen (ook geen vouw of ring): meestal hetzelfde vel. Op een factuur staan de totalen en het adres
+            // rechts vaak op eigen hoogte, met niets ernaast. Bij een ander vel lopen de regels juist door elkaar: ze
+            // overlappen die van de bon zonder ermee gelijk te staan.
+            if (!randTussen)
+            {
+                var ernaast = eigen.Where(e => e.Tot > vanBon[0].Van && e.Van < vanBon[^1].Tot).ToList();
+                var botst = ernaast.Count(e => vanBon.Any(b => e.Van < b.Tot && b.Van < e.Tot && Math.Abs((e.Van + e.Tot - b.Van - b.Tot) / 2.0) > Math.Max(2, (b.Tot - b.Van) * 0.2)));
+                if (gelijk >= eigen.Count * 0.25 || botst <= ernaast.Count * 0.35)
+                {
+                    return true;
+                }
             }
 
             // Alleen door een korte rand gescheiden, zonder witte strook (een vouw, een stuk ring): hetzelfde papier, ook als
@@ -704,9 +717,9 @@ public static class Fotoverbetering
     /// De foto rechtop (zoals de camera hem bedoelde, en met een <paramref name="ligging"/> zoals de tekst loopt) en
     /// bijgesneden, met de lange zijde tussen <paramref name="kleinste"/> en <paramref name="grootste"/>.
     /// </summary>
-    private static SKBitmap? Rechtop(byte[] foto, Tekstligging? ligging, int kleinste, int grootste, out double regelhoogte)
+    private static SKBitmap? Rechtop(byte[] foto, Tekstligging? ligging, int kleinste, int grootste, out double regelhoogte, out bool helePagina)
     {
-        regelhoogte = 0;
+        (regelhoogte, helePagina) = (0, false);
         using var gegevens = SKData.CreateCopy(foto);
         using var codec = SKCodec.Create(gegevens);
         // Eerst de afmetingen: een klein bestand kan een enorm beeld zijn (een "decompressiebom"), dat bij uitpakken
@@ -723,6 +736,8 @@ public static class Fotoverbetering
         {
             return null;
         }
+
+        helePagina = PapierTotDeRand(bron);
 
         // Van de pixels in het bestand naar rechtop volgens de camera.
         var (b, h) = (bron.Width, bron.Height);
@@ -778,6 +793,26 @@ public static class Fotoverbetering
         vlak.Inflate(marge, marge);
         vlak.Intersect(gedraaid);
         return flink || vlak.Width * vlak.Height < 0.65f * gedraaid.Width * gedraaid.Height ? vlak : gedraaid;
+    }
+
+    /// <summary>
+    /// Is dit een nette scan: licht, egaal papier tot aan alle vier de randen? Een foto heeft een tafel, een schaduw of een
+    /// verloop langs de rand. Een paar donkere punten (een lijn of vlak van het briefpapier tot de rand) mogen.
+    /// </summary>
+    private static bool PapierTotDeRand(SKBitmap beeld)
+    {
+        const int Punten = 200, Lichtst = 225;
+        bool Licht(SKColor k) => ((k.Red * 299) + (k.Green * 587) + (k.Blue * 114)) / 1000 >= Lichtst;
+        var (rechts, onder) = (beeld.Width - 1, beeld.Height - 1);
+        var rij = Enumerable.Range(0, Punten).ToList();
+        SKColor[][] randen =
+        [
+            [.. rij.Select(i => beeld.GetPixel(rechts * i / (Punten - 1), 2))],
+            [.. rij.Select(i => beeld.GetPixel(rechts * i / (Punten - 1), onder - 2))],
+            [.. rij.Select(i => beeld.GetPixel(2, onder * i / (Punten - 1)))],
+            [.. rij.Select(i => beeld.GetPixel(rechts - 2, onder * i / (Punten - 1)))],
+        ];
+        return randen.All(rand => rand.Count(Licht) >= Punten * 0.95);
     }
 
     /// <summary>De gewone kleur langs de rand van de foto (de mediaan per kleur).</summary>

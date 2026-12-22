@@ -530,6 +530,19 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     `tests/Fictief/administratie/maak-briefpapier.py`. Een logo als lijntekening (vectoren) kan niet: daar is een
     programma voor nodig dat de PDF tekent.
 
+54. **Omschrijving onthouden** (22 december): een omschrijving met variabelen (*Schoonmaak #maand #jaar*) op een factuur
+    staat bij de volgende factuur van die leverancier weer klaar, ook als het geheugen intussen opnieuw telt, de gebruiker
+    de leverancier zelf kiest of een regel zonder omschrijving de rekening geeft (README, *Omschrijving*;
+    `InkoopOmschrijvingTests`).
+
+55. **Proeffacturen** (22 december): 54 verzonnen facturen van uiteenlopende soort (energie, telecom, webwinkel, notaris,
+    bouw met G-rekening, jaarnota, creditfactuur, aanslag, tankpas, Duits, Frans, Belgisch, Engels), een deel ook als
+    scan, foto en kopie. Van de eerste 34 soorten was vooraf 14 van 48 bestanden in elk veld goed, daarna 48; van 20
+    nieuwe soorten 11 van 28 en daarna 27. Grootste vondst: van een scan of foto van een factuur werd soms de rechterkant
+    met de totalen afgesneden (`Fotoverbetering.Uitsnede`). De gevallen staan in `FactuursoortenTests`. Blijft mis: een
+    foto van een factuur met een gedrukte zijbalk over de volle hoogte (die lijkt op de rand van een ander vel; als scan
+    of PDF gaat het goed).
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 
