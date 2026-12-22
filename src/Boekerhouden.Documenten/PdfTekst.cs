@@ -24,7 +24,8 @@ public sealed record Tekstwoord(int Pagina, string Tekst, double X0, double Y0, 
 
 /// <summary>De tekst van een PDF als regels (per pagina van boven naar beneden), en de ingesloten bestanden.</summary>
 /// <param name="Woorden">Alle woorden met hun plek (zoals <see cref="PdfTekst.Woorden(byte[])"/>), waar de regels van komen.</param>
-public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden)
+/// <param name="Titels">De titel en het onderwerp van het bestand (soms met de naam van de leverancier).</param>
+public sealed record PdfInhoud(int Paginas, IReadOnlyList<string> Regels, IReadOnlyList<PdfBijlage> Bijlagen, IReadOnlyList<Tekstwoord> Woorden, IReadOnlyList<string>? Titels = null)
 {
     public string Tekst => string.Join('\n', Regels);
 
@@ -73,7 +74,8 @@ public static class PdfTekst
                     .Select(b => new PdfBijlage(b.Name ?? b.FileSpecification ?? "bijlage", b.Memory.ToArray())));
             }
 
-            return new PdfInhoud(document.NumberOfPages, Regels(woorden), bijlagen, woorden);
+            var titels = new[] { document.Information.Subject, document.Information.Title }.OfType<string>().Where(x => x.Trim().Length is > 0 and <= 200).ToList();
+            return new PdfInhoud(document.NumberOfPages, Regels(woorden), bijlagen, woorden, titels);
         });
     }
 
@@ -248,6 +250,33 @@ public static class PdfTekst
         }
 
         return regels;
+    }
+
+    /// <summary>
+    /// De woorden van één pagina in losse stukken: een regel, geknipt waar een kolom begint. Voor een logo telt waar een
+    /// stuk staat en hoe groot de letters zijn.
+    /// </summary>
+    internal static IEnumerable<List<Tekstwoord>> Delen(IEnumerable<Tekstwoord> alleWoorden)
+    {
+        foreach (var regel in RegelsMetWoorden(alleWoorden))
+        {
+            var deel = new List<Tekstwoord> { regel[0] };
+            foreach (var woord in regel.Skip(1))
+            {
+                // Een woord van een heel andere grootte (een beeldmerk ernaast) of ver weg: een ander stuk.
+                var vorige = deel[^1];
+                var (klein, groot) = (Math.Min(woord.Hoogte, vorige.Hoogte), Math.Max(woord.Hoogte, vorige.Hoogte));
+                if (woord.X0 - vorige.X1 > 1.5 * groot || klein < 0.5 * groot)
+                {
+                    yield return deel;
+                    deel = [];
+                }
+
+                deel.Add(woord);
+            }
+
+            yield return deel;
+        }
     }
 
     /// <summary>De woorden van één pagina gegroepeerd tot regels (van boven naar beneden), elke regel van links naar rechts.</summary>

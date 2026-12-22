@@ -23,6 +23,20 @@ public static class Tekstvormen
     public static IReadOnlyList<string> Tekst(string? waarde) =>
         string.IsNullOrWhiteSpace(waarde) ? [] : [waarde.Trim()];
 
+    /// <summary>Een btw-nummer: een Nederlands nummer staat ook vaak zonder NL en met puntjes op de factuur (<c>0012.34.567.B.01</c>).</summary>
+    public static IReadOnlyList<string> Btwnummer(string? nummer)
+    {
+        if (string.IsNullOrWhiteSpace(nummer) || Relaties.BtwNummer.Normaliseer(nummer) is not { Length: 14 } n || !n.StartsWith("NL", StringComparison.Ordinal))
+        {
+            return Tekst(nummer);
+        }
+
+        var (cijfers, slot) = (n[2..11], n[12..]);
+        string[] kaal = [n[2..], $"{cijfers}.B{slot}", $"{cijfers}.B.{slot}"];
+        var puntjes = $"{cijfers[..4]}.{cijfers[4..6]}.{cijfers[6..]}";
+        return [nummer.Trim(), .. kaal.Concat([$"{puntjes}.B{slot}", $"{puntjes}.B.{slot}"]).SelectMany(v => new[] { "NL" + v, v })];
+    }
+
     public static IReadOnlyList<string> Datum(DateOnly? datum)
     {
         if (datum is not { } d)

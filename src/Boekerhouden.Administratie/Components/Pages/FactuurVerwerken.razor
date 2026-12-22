@@ -836,7 +836,7 @@
         ["omschrijving"] => Omschrijvingssjabloon.IsSjabloon(omschrijving) ? [] : Tekstvormen.Tekst(omschrijving),
         ["naam"] => Tekstvormen.Tekst(nieuw.Naam),
         ["iban"] => Tekstvormen.Tekst(nieuw.Iban),
-        ["btwnr"] => Tekstvormen.Tekst(nieuw.BtwNummer),
+        ["btwnr"] => Tekstvormen.Btwnummer(nieuw.BtwNummer),
         ["kvk"] => Tekstvormen.Tekst(nieuw.KvkNummer),
         ["bedrag", var n] when RegelBij(n) is { } r => Tekstvormen.Bedrag(Getal(r.Bedrag)),
         ["btw", var n] when RegelBij(n) is { } r => Tekstvormen.Bedrag(Getal(BtwTekst(r))),

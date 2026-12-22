@@ -236,7 +236,8 @@ nog eens kiezen ook echt iets doet.
    en via de telefoon (foto).
 2. **Herkennen** (`IFactuurHerkenner`, AD3), in volgorde van betrouwbaarheid:
    1. **UBL/e-factuur** (los of als bijlage in de PDF): exacte gegevens, geen OCR nodig;
-   2. **PDF met tekstlaag**: tekst eruit, dan tekstanalyse;
+   2. **PDF met tekstlaag**: tekst eruit, dan tekstanalyse. Is de leverancier daarna niet zeker en niet bekend, dan
+      leest de OCR ook de afbeeldingen op de eerste pagina: het logo of het hele briefpapier (zie hieronder);
    3. **scan of foto**: PaddleOCR (`PaddleOcr`, zie §3.20), anders Tesseract (Nederlands en Engels), dan dezelfde
       tekstanalyse. Een foto (JPEG, PNG) wordt
       bewaard als PDF met de foto als pagina; van een gescande PDF gaat per pagina de grootste afbeelding door de OCR.
@@ -257,6 +258,24 @@ nog eens kiezen ook echt iets doet.
    plaatje, zonder tekst), dan uit het domein van een e-mailadres of website op de factuur (`info@q4-adviseurs.nl`
    wordt *Q4 Adviseurs*; niet van maildiensten als gmail of van de eigen administratie). Na de eerste keer boeken
    herkent het pakket de leverancier aan IBAN of btw-nummer, dus de naam is maar één keer nodig.
+
+   **Logo of briefpapier als afbeelding** (`Briefpapier`, `Briefhoofd`): bij veel facturen staan de naam, het adres, het
+   IBAN en het KvK- en btw-nummer in een plaatje en is alleen de rest tekst. Dan leek de klant de leverancier (de enige
+   naam in de tekst). Alle afbeeldingen van de eerste pagina worden op hun plek op één wit vel getekend (ook een logo in
+   stroken, zonder achtergrond, of wit op een gekleurd vlak) en in één keer gelezen: een los logo kost minder dan een
+   seconde, een heel vel ongeveer 3. Alleen bij inkoop, en alleen als het nodig is: er staat geen btw- of KvK-nummer in
+   de tekst of de naam is een gok (een webadres, de eerste regel, of een naam met alleen een adres eronder: dat is de
+   geadresseerde), en de leverancier is niet al bekend aan zijn IBAN of nummer.
+   - Van het briefpapier komen alleen de gegevens van de leverancier; nummer, datums, bedragen en omschrijving komen
+     uit de tekst. De **naam**: een naam met rechtsvorm op het briefpapier, anders het webadres in de woorden van het logo
+     (*JANSEN* boven *BOUW* bij `jansenbouw.nl`; de titel van het PDF-bestand telt mee als die erbij past), anders de
+     grootste letters bovenaan. Een naam die al in de tekst staat, wijkt niet voor losse letters in een plaatje (een
+     merk, keurmerk of foto).
+   - De gelezen woorden worden bewaard (`DocumentInhoud.Tekstlaag`), dus ook in het logo kun je aanwijzen. *Opnieuw
+     herkennen* leest facturen in Te verwerken met een onbekende leverancier alsnog één keer zo.
+   - Een rekening waar het bedrag **van wordt afgeschreven** ("wordt afgeschreven van rekeningnummer …", "uw IBAN") is
+     van de klant en telt nooit als IBAN van de leverancier. Een btw-nummer zonder NL ervoor of met puntjes telt ook.
+   - Niet te lezen: een logo dat als lijntekening (vectoren) in de PDF staat; dan blijft het webadres over.
 3. **Leverancier herkennen**: eerst op btw-nummer, dan IBAN, dan KvK en ten slotte op naam (genormaliseerd,
    zonder "B.V." e.d.). Een onbekende leverancier wordt met de herkende gegevens als nieuwe relatie
    voorgesteld.

@@ -1,4 +1,5 @@
 using Boekerhouden.Boekhouding.Herkenning;
+using Boekerhouden.Boekhouding.Relaties;
 
 namespace Boekerhouden.Documenten;
 
@@ -46,13 +47,16 @@ public sealed class PdfFactuurHerkenner(EigenGegevens eigen, PdfInhoud? gelezen 
             }
         }
 
-        return Task.FromResult(pdf.IsScan ? null : Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, eigen.Ibans, eigen.BtwNummers, eigen.Namen));
+        return Task.FromResult(pdf.IsScan ? null : Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, eigen.Ibans, eigen.BtwNummers, eigen.Namen, new Briefhoofd([], null, pdf.Titels)));
     }
 }
 
 /// <summary>Het resultaat van de herkenning: de factuur, of waarom er niets herkend is.</summary>
 /// <param name="Geweigerd">De virusscan heeft iets gevonden: het bestand gaat in quarantaine en wordt niet verwerkt.</param>
-/// <param name="Ocr">Bij een scan of foto: de woorden die de OCR vond (en bij een foto de PDF om te bewaren).</param>
+/// <param name="Ocr">
+/// Bij een scan of foto: de woorden die de OCR vond (en bij een foto de PDF om te bewaren). Bij een PDF met tekst waarvan
+/// de afbeeldingen zijn gelezen: de woorden van de tekst en de afbeeldingen samen.
+/// </param>
 public sealed record Herkenningsresultaat(HerkendeFactuur? Factuur, string? Melding, bool Geweigerd = false, Ocrlaag? Ocr = null);
 
 /// <summary>
@@ -62,13 +66,25 @@ public sealed record Herkenningsresultaat(HerkendeFactuur? Factuur, string? Meld
 /// </summary>
 /// <remarks>
 /// Een scan of foto (een PDF zonder tekst, of een JPEG of PNG) gaat daarna door de OCR, als die er is; de tekst gaat door
-/// dezelfde tekstanalyse als een PDF.
+/// dezelfde tekstanalyse als een PDF. Bij een PDF met tekst staan de gegevens van de leverancier soms alleen in een
+/// afbeelding (het logo of het hele briefpapier): die wordt dan ook gelezen, zie <paramref name="leveranciers"/>.
 /// </remarks>
-public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, EigenGegevens? eigen = null)
+/// <param name="leveranciers">
+/// Bij een inkoopfactuur: de bekende relaties (pas opgehaald als het nodig is). Is de leverancier niet zeker uit de tekst
+/// te halen en ook niet bekend, dan worden de afbeeldingen op de eerste pagina gelezen (een paar seconden). Leeg (null):
+/// nooit; op een verkoopfactuur is het briefpapier van de administratie zelf.
+/// </param>
+/// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
+public sealed class Factuurherkenning(
+    IEnumerable<IFactuurHerkenner> motoren, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, EigenGegevens? eigen = null,
+    Func<Task<IReadOnlyList<Relatie>>>? leveranciers = null, PdfInhoud? gelezen = null)
 {
     /// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
-    public static Factuurherkenning Standaard(EigenGegevens eigen, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, PdfInhoud? gelezen = null) =>
-        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen, gelezen)], virusscanner, ocr, eigen);
+    /// <param name="leveranciers">Bij een inkoopfactuur de bekende relaties: dan ook het briefpapier lezen als dat nodig is.</param>
+    public static Factuurherkenning Standaard(
+        EigenGegevens eigen, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, PdfInhoud? gelezen = null,
+        Func<Task<IReadOnlyList<Relatie>>>? leveranciers = null) =>
+        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen, gelezen)], virusscanner, ocr, eigen, leveranciers, gelezen);
 
     public Task<Herkenningsresultaat> HerkenAsync(Stream inhoud, string bestandsnaam, string? inhoudstype = null, CancellationToken annulering = default) =>
         HerkenAsync(inhoud, bestandsnaam, inhoudstype, null, annulering);
@@ -107,7 +123,9 @@ public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IV
             {
                 if (await motor.HerkenAsync(kopie, bestandsnaam, annulering).ConfigureAwait(false) is { } factuur)
                 {
-                    return new(factuur, null);
+                    return factuur.Bron == Herkenningsbron.Tekst && motor is PdfFactuurHerkenner
+                        ? await MetBriefpapier(factuur, kopie.ToArray(), annulering).ConfigureAwait(false)
+                        : new(factuur, null);
                 }
             }
             catch (Exception fout) when (fout is DocumentException or FormatException)
@@ -146,5 +164,59 @@ public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IV
         var tekst = string.Join('\n', PdfTekst.Regels(laag.Woorden));
         var e = eigen ?? EigenGegevens.Geen;
         return new(Factuurtekst.Analyseer(tekst, Herkenningsbron.Ocr, e.Ibans, e.BtwNummers, e.Namen), null, Ocr: laag);
+    }
+
+    /// <summary>
+    /// Vult een factuur uit de tekst van een PDF aan met wat er in de afbeeldingen staat, als de leverancier niet zeker is.
+    /// Lukt het lezen niet, dan blijft de factuur zoals hij was: de tekst zelf is goed gelezen.
+    /// </summary>
+    private async Task<Herkenningsresultaat> MetBriefpapier(HerkendeFactuur factuur, byte[] inhoud, CancellationToken annulering)
+    {
+        if (ocr is null || leveranciers is null)
+        {
+            return new(factuur, null);
+        }
+
+        var pdf = gelezen ?? PdfTekst.Lees(inhoud);
+        var e = eigen ?? EigenGegevens.Geen;
+        var zeker = Factuurtekst.NaamZeker(pdf.Tekst, e.Namen);
+        if (zeker && (factuur.BtwNummer ?? factuur.KvkNummer) is not null)
+        {
+            return new(factuur, null);
+        }
+
+        // Al bekend (aan het IBAN of een nummer, of aan een naam die zeker is): dan is het lezen niet nodig.
+        if (Leverancierherkenning.Zoek(factuur, await leveranciers().ConfigureAwait(false)) is { } bekend && (zeker || bekend.Op != "naam"))
+        {
+            return new(factuur, null);
+        }
+
+        Briefpapierlaag? laag;
+        try
+        {
+            laag = await ocr.LeesBriefpapierAsync(inhoud, pdf.Woorden, annulering).ConfigureAwait(false);
+        }
+        catch (Exception fout) when (fout is DocumentException or TimeoutException)
+        {
+            return new(factuur, null);
+        }
+
+        if (laag is null)
+        {
+            return new(factuur, null);
+        }
+
+        // Ook zonder leesbare tekst in de afbeelding: de woorden gaan mee, dan hoeft het later niet nog eens.
+        List<Tekstwoord> woorden = [.. pdf.Woorden, .. laag.Woorden];
+        if (laag.Woorden.Count == 0)
+        {
+            return new(factuur, null, Ocr: new Ocrlaag(woorden, null));
+        }
+
+        var aangevuld = factuur.Factuurnummer is null && factuur.TotaalInclusief is null
+            // De factuur zelf is een afbeelding, met alleen een stempel of kopje als tekst: dan alles samen, als een scan.
+            ? Factuurtekst.Analyseer(string.Join('\n', PdfTekst.Regels(woorden)), Herkenningsbron.Ocr, e.Ibans, e.BtwNummers, e.Namen)
+            : Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, e.Ibans, e.BtwNummers, e.Namen, laag.NaarBriefhoofd(pdf.Titels));
+        return new(aangevuld, null, Ocr: new Ocrlaag(woorden, null));
     }
 }

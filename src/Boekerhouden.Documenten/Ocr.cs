@@ -229,6 +229,18 @@ public sealed partial class TesseractOcr : IOcrMotor
 /// <param name="Pdf">Bij een foto (JPEG of PNG): een PDF met de foto als pagina, zodat de viewer en het aanwijzen werken.</param>
 public sealed record Ocrlaag(IReadOnlyList<Tekstwoord> Woorden, byte[]? Pdf);
 
+/// <summary>De woorden in de afbeeldingen (logo, briefpapier) van een PDF met tekst, met de maat van de pagina in punten.</summary>
+public sealed record Briefpapierlaag(IReadOnlyList<Tekstwoord> Woorden, double Breedte, double Hoogte)
+{
+    /// <summary>Als invoer voor de tekstanalyse: de regels, en de losse stukken met hun plek voor het logo.</summary>
+    public Boekhouding.Herkenning.Briefhoofd NaarBriefhoofd(IReadOnlyList<string>? titels) => new(
+        PdfTekst.Regels(Woorden),
+        [.. PdfTekst.Delen(Woorden).Select(d => new Boekhouding.Herkenning.Briefdeel(
+            string.Join(' ', d.Select(w => w.Tekst)),
+            d.Min(w => w.X0) / Breedte, 1 - (d.Max(w => w.Y1) / Hoogte), d.Max(w => w.X1) / Breedte, 1 - (d.Min(w => w.Y0) / Hoogte)))],
+        titels);
+}
+
 /// <summary>
 /// Scans en foto's lezen met OCR. Een foto wordt eerst verbeterd (<see cref="Fotoverbetering"/>) en dan een PDF van
 /// één pagina (A4-breed, de foto erin); van een gescande PDF
@@ -290,6 +302,26 @@ public sealed class OcrLezer(IOcrMotor motor)
         }
 
         return woorden.Count == 0 ? null : new Ocrlaag(woorden, null);
+    }
+
+    /// <summary>
+    /// Wat er in de afbeeldingen op de eerste pagina van een PDF met tekst staat (het logo, het briefpapier), op zijn plek
+    /// op de pagina. Woorden die ook als tekst in de PDF staan, tellen niet (een scan met een onzichtbare tekstlaag). Leeg
+    /// als er geen afbeeldingen zijn.
+    /// </summary>
+    public async Task<Briefpapierlaag?> LeesBriefpapierAsync(byte[] pdf, IReadOnlyList<Tekstwoord> tekst, CancellationToken annulering = default)
+    {
+        ArgumentNullException.ThrowIfNull(tekst);
+        if (Briefpapier.Beeld(pdf) is not { } beeld)
+        {
+            return null;
+        }
+
+        var opPagina = tekst.Where(w => w.Pagina == beeld.Plek.Pagina).ToList();
+        var gelezen = await motor.LeesAsync(beeld.Afbeelding, Briefpapier.Regelhoogte, annulering).ConfigureAwait(false);
+        return new Briefpapierlaag([.. NaarPunten(beeld.Plek.Pagina, gelezen, beeld.Plek)
+            .Where(w => !opPagina.Any(t => (w.X0 + w.X1) / 2 >= t.X0 - 1 && (w.X0 + w.X1) / 2 <= t.X1 + 1 && w.Midden >= t.Y0 - 1 && w.Midden <= t.Y1 + 1))],
+            beeld.Breedte, beeld.Hoogte);
     }
 
     private async Task<(Fotoscan? Scan, OcrUitkomst Ocr)> LeesFotoAsync(byte[] foto, Tekstligging? ligging, CancellationToken annulering)
@@ -363,14 +395,9 @@ public sealed class OcrLezer(IOcrMotor motor)
 
                 var b = beeld.BoundingBox;
                 var plek = new PdfPlek(pagina.Number, b.Left, b.Bottom, b.Right, b.Top);
-                var ruw = beeld.RawBytes.ToArray();
-                if (Afbeeldingssoort(ruw) == "jpeg")
+                if (PdfAfbeelding.Bestand(beeld) is { } bestand)
                 {
-                    lijst.Add((pagina.Number, ruw, plek));
-                }
-                else if (beeld.TryGetPng(out var png))
-                {
-                    lijst.Add((pagina.Number, png, plek));
+                    lijst.Add((pagina.Number, bestand, plek));
                 }
             }
         }

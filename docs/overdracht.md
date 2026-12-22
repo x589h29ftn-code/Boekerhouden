@@ -520,6 +520,15 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     het eerste artikel (`Bonregels`), een afgerond totaal telt niet, en een uitsnede houdt de kolom met bedragen.
     Moeilijke foto's: van 9 naar 27 van de 27 helemaal goed (`scripts/bonnen/maak-moeilijk.py`, README §3.20). De foto van
     de gebruiker staat niet in git; meten op een eigen foto: `herken <foto> --tekst` toont ook de gelezen regels.
+53. **Leverancier in een logo of briefpapier** (22 december, na een inkoopfactuur van de gebruiker): de naam, het IBAN en
+    de nummers van de leverancier stonden in één afbeelding onder de tekst; Sifer nam de klant als leverancier, met de
+    rekening waar van werd afgeschreven. Is de leverancier niet zeker en niet bekend, dan leest Sifer nu de afbeeldingen
+    op de eerste pagina (`Briefpapier`, `OcrLezer.LeesBriefpapierAsync`) en haalt de tekstanalyse daar de leverancier uit
+    (`Briefhoofd`; README, *Logo of briefpapier als afbeelding*). Alleen bij inkoop (`leveranciers` in
+    `Factuurherkenning`), en bij *Opnieuw herkennen* voor wat er al lag. Ook een JPEG die nog eens is ingepakt
+    (ASCII85 of Flate, `PdfAfbeelding`) is nu te lezen, ook bij scans. Verzonnen voorbeelden:
+    `tests/Fictief/administratie/maak-briefpapier.py`. Een logo als lijntekening (vectoren) kan niet: daar is een
+    programma voor nodig dat de PDF tekent.
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).

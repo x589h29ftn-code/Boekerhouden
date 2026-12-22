@@ -250,9 +250,7 @@ public sealed class InkoopDienst(
         }
 
         var gegevens = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie, annulering);
-        var eigen = new EigenGegevens(gegevens.Ibans, gegevens.BtwNummer is null ? [] : [gegevens.BtwNummer], [gegevens.Naam]);
-        var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
-        var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
+        var herkenning = await Herkenning(db, gegevens, gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
 
         // Een foto wordt bewaard als PDF (de foto als pagina), zodat de viewer en het aanwijzen werken.
         string? tekstlaag = null;
@@ -328,6 +326,7 @@ public sealed class InkoopDienst(
             }
 
             bekeken++;
+            herkend = await LeesBriefpapier(db, document, herkend, context, annulering) ?? herkend;
             (herkend, _) = await PasZoektemplateToe(db, herkend, () => Woorden(db, document.Id), context.Relaties);
             document.Herkend = JsonSerializer.Serialize(herkend, Json);
             var voorstel = await Voorstel(db, herkend, context);
@@ -352,6 +351,40 @@ public sealed class InkoopDienst(
         audit.Voeg(db, wie, AuditActies.OpnieuwVerwerkt, "Inkoop", $"{bekeken} bekeken, {geboekt} automatisch geboekt", administratie);
         await db.SaveChangesAsync(CancellationToken.None);
         return new Herverwerking(bekeken, geboekt);
+    }
+
+    /// <summary>
+    /// De herkenning voor een inkoopfactuur: is de leverancier niet zeker en niet bekend, dan leest ze ook het logo of
+    /// briefpapier. De relaties komen pas uit de database als dat nodig is.
+    /// </summary>
+    private Factuurherkenning Herkenning(AdministratieDbContext db, Data.Administratie gegevens, PdfInhoud? gelezen, IReadOnlyList<Relatie>? relaties = null) =>
+        Factuurherkenning.Standaard(
+            new EigenGegevens(gegevens.Ibans, gegevens.BtwNummer is null ? [] : [gegevens.BtwNummer], [gegevens.Naam]),
+            ocr: ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null,
+            gelezen: gelezen,
+            leveranciers: async () => relaties ?? [.. (await db.Relaties.AsNoTracking().ToListAsync()).Select(r => r.NaarDomein())]);
+
+    /// <summary>
+    /// Een PDF met tekst die eerder is ingelezen en waarvan de leverancier niet bekend is, nog eens lezen, nu met het logo
+    /// of briefpapier erbij. De afbeeldingen maar één keer: daarna is de tekst bewaard
+    /// (<see cref="DocumentInhoud.Tekstlaag"/>). Leeg als er niets nieuws te lezen is.
+    /// </summary>
+    private async Task<HerkendeFactuur?> LeesBriefpapier(AdministratieDbContext db, Document document, HerkendeFactuur herkend, Inkoopcontext context, CancellationToken annulering)
+    {
+        if (herkend.Bron != Herkenningsbron.Tekst || Leverancierherkenning.Zoek(herkend, context.Relaties) is not null
+            || await db.DocumentInhouden.FirstOrDefaultAsync(x => x.DocumentId == document.Id && x.Tekstlaag == null, annulering) is not { } inhoud)
+        {
+            return null;
+        }
+
+        var opnieuw = await Herkenning(db, context.Administratie, null, context.Relaties)
+            .HerkenAsync(new MemoryStream(inhoud.Inhoud), document.Bestandsnaam, document.Inhoudstype, annulering: annulering);
+        if (opnieuw.Ocr is { } laag)
+        {
+            inhoud.Tekstlaag = JsonSerializer.Serialize(laag.Woorden, Json);
+        }
+
+        return opnieuw.Factuur;
     }
 
     public async Task<IReadOnlyList<DocumentRegel>> Lijst(Uitvoerder wie, Guid administratie, Documentstatus? status = null)

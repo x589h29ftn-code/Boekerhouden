@@ -15,34 +15,20 @@ public static partial class Factuurtekst
 {
     private static readonly string[] Rechtsvormen = ["B.V.", "BV", "V.O.F.", "VOF", "N.V.", "C.V.", "Holding", "GmbH", "Ltd"];
 
+    /// <param name="briefhoofd">
+    /// Wat er in de afbeeldingen van een PDF staat (logo, briefpapier): daaruit komen alleen de gegevens van de leverancier.
+    /// </param>
     public static HerkendeFactuur Analyseer(
         string tekst,
         Herkenningsbron bron = Herkenningsbron.Tekst,
         IEnumerable<string>? eigenIbans = null,
         IEnumerable<string>? eigenBtwNummers = null,
-        IEnumerable<string>? eigenNamen = null)
+        IEnumerable<string>? eigenNamen = null,
+        Briefhoofd? briefhoofd = null)
     {
         ArgumentNullException.ThrowIfNull(tekst);
-        // De tekstherkenning leest BTW vaak als "BIW" of "B1W": dat is geen woord, dus altijd BTW.
-        tekst = BtwLeesfout().Replace(tekst, m => char.IsLower(m.Value[^1]) ? "Btw" : "BTW");
-        if (bron == Herkenningsbron.Ocr)
-        {
-            // Een spatie die de tekstherkenning in een bedrag zet ("24, 39", "7 , 45"): weg. Een euroteken dat als C of
-            // E is gelezen, vast aan het bedrag ("C7,45"), is een euroteken; een woord dat in tweeën is gelezen ("T otaal")
-            // weer één woord.
-            tekst = BedragMetSpatie().Replace(tekst, m => m.Groups[1].Success ? $"{m.Groups[1].Value},{m.Groups[2].Value}" : $"{m.Groups[3].Value},{m.Groups[4].Value}");
-            tekst = EuroAlsLetter().Replace(tekst, "€$1");
-            tekst = GesplitstTotaal().Replace(tekst, "$1$2");
-            tekst = DomeinNl().Replace(tekst, ".nl");
-            // De komma van een bedrag niet gelezen ("€ 47 48" achteraan een regel, "Totaal 47 48"), de tijd aan de datum vast,
-            // de voorste nul van een datum als letter en een huisnummer aan de straat vast ("Rijksweg33").
-            tekst = BedragZonderKomma().Replace(tekst, "$1$2,$3");
-            tekst = DatumMetTijd().Replace(tekst, "$1 ");
-            tekst = DatumMetLetter().Replace(tekst, "0");
-            tekst = HuisnummerVast().Replace(tekst, "$1 $2");
-        }
-
-        var regels = tekst.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n').Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
+        tekst = Schoon(tekst, bron);
+        var regels = Regels(tekst);
         var eigenIban = (eigenIbans ?? []).Select(Iban.Normaliseer).ToHashSet(StringComparer.Ordinal);
         var eigenBtw = (eigenBtwNummers ?? []).Select(BtwNummer.Normaliseer).ToHashSet(StringComparer.Ordinal);
 
@@ -81,13 +67,23 @@ public static partial class Factuurtekst
         }
 
         var hoofdletters = tekst.ToUpperInvariant();
-        var namen = eigenNamen?.Where(n => Relaties.Namen.Normaliseer(n).Length > 0).ToList() ?? [];
+        var namen = EigenNamen(eigenNamen);
+
+        // Het briefpapier is van de leverancier: een btw- of KvK-nummer daarop gaat voor een nummer in de tekst (dat kan van
+        // de klant zijn). Bij het IBAN gaat de tekst voor (daar staat waar je naar overmaakt), behalve bij een incasso.
+        var brief = briefhoofd is null ? [] : Regels(Schoon(string.Join('\n', briefhoofd.Regels), Herkenningsbron.Ocr));
+        var briefletters = string.Join('\n', brief).ToUpperInvariant();
+        string? Btwnummer(string van) => BtwNummers(van).FirstOrDefault(x => !eigenBtw.Contains(x));
+        string? KvkUit(string van) => Kvk().Match(van) is { Success: true } kvk ? kvk.Groups[1].Value : null;
+        string? IbanUit(string van) => IbanPatroon().Matches(van).Where(m => !RekeningVanKlant(van, m.Index)).Select(m => Iban.Normaliseer(m.Value))
+            .FirstOrDefault(x => Iban.IsGeldig(x) && !eigenIban.Contains(x));
+        var (ibanTekst, ibanBrief) = (IbanUit(hoofdletters), IbanUit(briefletters));
         return new HerkendeFactuur(
             bron,
-            Naam: Naam(regels, namen),
-            BtwNummer: BtwNummers(hoofdletters).FirstOrDefault(x => !eigenBtw.Contains(x)),
-            KvkNummer: Kvk().Match(tekst) is { Success: true } kvk ? kvk.Groups[1].Value : null,
-            Iban: IbanPatroon().Matches(hoofdletters).Select(m => Iban.Normaliseer(m.Value)).FirstOrDefault(x => Iban.IsGeldig(x) && !eigenIban.Contains(x)),
+            Naam: Naam(regels, namen, brief, briefhoofd ?? Briefhoofd.Leeg),
+            BtwNummer: Btwnummer(briefletters) ?? Btwnummer(hoofdletters),
+            KvkNummer: KvkUit(briefletters) ?? KvkUit(tekst),
+            Iban: ibanBrief is not null && Afschrijving().IsMatch(hoofdletters) ? ibanBrief : ibanTekst ?? ibanBrief,
             Factuurnummer: Factuurnummer(regels),
             Factuurdatum: factuurdatum,
             Vervaldatum: vervaldatum,
@@ -102,6 +98,70 @@ public static partial class Factuurtekst
             Periode: Periode(regels),
             Herinnering: regels.Take(12).Any(r => HerinneringPatroon().IsMatch(r)) || AanmaningPatroon().IsMatch(tekst),
             Valuta: Valuta(regels));
+    }
+
+    /// <summary>
+    /// Is de naam van de leverancier uit de getypte tekst te halen? Zo niet, dan is de herkende naam een gok: de eerste
+    /// regel, een webadres, of een naam met alleen een adres eronder (dat is meestal de klant). Dan loont het om de
+    /// afbeeldingen (logo, briefpapier) te lezen.
+    /// </summary>
+    public static bool NaamZeker(string tekst, IEnumerable<string>? eigenNamen = null)
+    {
+        ArgumentNullException.ThrowIfNull(tekst);
+        return NaamUitTekst(Regels(tekst), EigenNamen(eigenNamen), []).Hoe == Naamzekerheid.Zeker;
+    }
+
+    private static List<string> Regels(string tekst) =>
+        tekst.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n').Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
+
+    private static List<string> EigenNamen(IEnumerable<string>? namen) => namen?.Where(n => Relaties.Namen.Normaliseer(n).Length > 0).ToList() ?? [];
+
+    /// <summary>De leesfouten van de tekstherkenning die altijd hetzelfde zijn, hersteld.</summary>
+    private static string Schoon(string tekst, Herkenningsbron bron)
+    {
+        // De tekstherkenning leest BTW vaak als "BIW" of "B1W": dat is geen woord, dus altijd BTW.
+        tekst = BtwLeesfout().Replace(tekst, m => char.IsLower(m.Value[^1]) ? "Btw" : "BTW");
+        if (bron != Herkenningsbron.Ocr)
+        {
+            return tekst;
+        }
+
+        // Een spatie die de tekstherkenning in een bedrag zet ("24, 39", "7 , 45"): weg. Een euroteken dat als C of
+        // E is gelezen, vast aan het bedrag ("C7,45"), is een euroteken; een woord dat in tweeën is gelezen ("T otaal")
+        // weer één woord.
+        tekst = BedragMetSpatie().Replace(tekst, m => m.Groups[1].Success ? $"{m.Groups[1].Value},{m.Groups[2].Value}" : $"{m.Groups[3].Value},{m.Groups[4].Value}");
+        tekst = EuroAlsLetter().Replace(tekst, "€$1");
+        tekst = GesplitstTotaal().Replace(tekst, "$1$2");
+        tekst = DomeinNl().Replace(tekst, ".nl");
+
+        // De komma van een bedrag niet gelezen ("€ 47 48" achteraan een regel, "Totaal 47 48"), de tijd aan de datum vast,
+        // de voorste nul van een datum als letter en een huisnummer aan de straat vast ("Rijksweg33").
+        tekst = BedragZonderKomma().Replace(tekst, "$1$2,$3");
+        tekst = DatumMetTijd().Replace(tekst, "$1 ");
+        tekst = DatumMetLetter().Replace(tekst, "0");
+        tekst = HuisnummerVast().Replace(tekst, "$1 $2");
+
+        // De voorste nul van een KvK-nummer en de nul achter de B van een btw-nummer als letter ("O1234567", "B.O1").
+        tekst = NulAlsLetter().Replace(tekst, "0");
+        return NederlandsIban().Replace(tekst, m => HersteldIban(m.Value));
+    }
+
+    /// <summary>
+    /// Een Nederlands IBAN met een letter als cijfer gelezen of andersom ("RAB0" en "O1"): de plek zegt wat het moet zijn.
+    /// Alleen als het dan een geldig IBAN is (en dat eerst niet was).
+    /// </summary>
+    private static string HersteldIban(string gelezen)
+    {
+        var iban = Iban.Normaliseer(gelezen);
+        if (Iban.IsGeldig(iban))
+        {
+            return gelezen;
+        }
+
+        static char Letter(char c) => c switch { '0' => 'O', '1' => 'I', '5' => 'S', '6' => 'G', '8' => 'B', _ => c };
+        static char Cijfer(char c) => c switch { 'O' or 'Q' or 'D' => '0', 'I' or 'L' => '1', 'S' => '5', 'G' => '6', 'B' => '8', 'Z' => '2', _ => c };
+        var hersteld = "NL" + string.Concat(iban[2..].Select((c, i) => i is >= 2 and < 6 ? Letter(c) : Cijfer(c)));
+        return Iban.IsGeldig(hersteld) ? hersteld : gelezen;
     }
 
     /// <summary>
@@ -165,7 +225,8 @@ public static partial class Factuurtekst
 
         var factuurregels = regels.Skip(kop + 1)
             .TakeWhile(r => !ExclusiefLabel().IsMatch(r) && !InclusiefLabel().IsMatch(r) && !BtwRegel().IsMatch(r) && !(BtwTabelKop().IsMatch(r) && Bedragen(r).Count == 0))
-            .Where(r => BedragPatroon().IsMatch(r) && !KlantLabel().IsMatch(r) && Datums(r).Count == 0)
+            .Where(r => BedragPatroon().IsMatch(r) && !KlantLabel().IsMatch(r) && !Pasregel().IsMatch(r) && Datums(r).Count == 0)
+            .Select(r => VolumeVooraan().Replace(r, string.Empty))
             .ToList();
         if (factuurregels.Count == 0)
         {
@@ -616,18 +677,115 @@ public static partial class Factuurtekst
     private static partial Regex Transactienummer();
 
     /// <summary>
-    /// De naam van de leverancier. Elke regel wordt in kolommen gesplitst (en op "·" of "|", zoals in een voettekst); de
-    /// eigen naam van de administratie (de klant op de factuur), het klantblok ("Klant:", "Bill to", "t.a.v.") en
-    /// adressen tellen niet. Dan de eerste kolom met een rechtsvorm, eerst bovenaan en anders in de rest van de factuur
-    /// (een leverancier die alleen in de voettekst staat); anders de eerste kolom met letters bovenaan.
+    /// De naam van de leverancier: uit de tekst als die zeker is, en anders uit het briefhoofd (de tekst in de
+    /// afbeeldingen). Op volgorde: een naam met rechtsvorm op het briefpapier, de naam uit het webadres (in de woorden van
+    /// het logo of de titel van het bestand), en de grootste letters bovenaan (het logo zelf).
     /// </summary>
-    private static string? Naam(List<string> regels, IReadOnlyList<string> eigenNamen)
+    private static string? Naam(List<string> regels, IReadOnlyList<string> eigenNamen, List<string> brief, Briefhoofd briefhoofd)
+    {
+        var titels = (briefhoofd.Titels ?? []).SelectMany(x => Titeldelen().Split(x)).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        var (naam, hoe) = NaamUitTekst(regels, eigenNamen, titels);
+        if (hoe == Naamzekerheid.Zeker || brief.Count == 0)
+        {
+            return naam;
+        }
+
+        var stukken = brief.SelectMany(r => Kolommen().Split(r)).Select(d => d.Trim())
+            .Where(d => d.Length > 0 && !IsEigen(d, eigenNamen) && !KlantLabel().IsMatch(d) && !IsAdres(d) && !ContactLabel().IsMatch(d)).ToList();
+
+        // Staat de naam uit de tekst ook in het logo, dan is het toch de leverancier.
+        if (naam is not null && (hoe == Naamzekerheid.Waarschijnlijk || MetRechtsvorm(naam)) && stukken.Any(s => Namen.LijktOp(naam, s)))
+        {
+            return naam;
+        }
+
+        var opBriefpapier = stukken.Where(s => s.Length <= 60 && s.Count(c => c == ' ') <= 6 && MetRechtsvorm(s)).Select(ZonderLabelErachter).FirstOrDefault();
+        var logo = Logo(briefhoofd.Delen ?? [], eigenNamen);
+
+        // Een echt briefpapier (met een e-mailadres, IBAN, KvK- of btw-nummer) gaat voor; staat er alleen een logo in de
+        // afbeelding, dan het webadres uit de tekst eerst (in een afbeelding kan ook een keurmerk staan).
+        var letters = string.Join('\n', brief);
+        var echt = letters.Contains('@', StringComparison.Ordinal) || Kvk().IsMatch(letters) || BtwNummers(letters.ToUpperInvariant()).Any() || IbanPatroon().IsMatch(letters.ToUpperInvariant());
+        var (uitDomein, inLogo) = NaamUitDomein(echt ? [.. brief, .. regels] : [.. regels, .. brief], regels.SelectMany(r => Kolommen().Split(r)), eigenNamen, [.. stukken, .. titels]);
+
+        // Een naam uit de tekst die waarschijnlijk klopt, wijkt niet voor losse letters in een afbeelding: dat kan ook een
+        // keurmerk, een merk of een foto zijn.
+        return opBriefpapier ?? (inLogo ? uitDomein : null) ?? (hoe == Naamzekerheid.Waarschijnlijk ? naam : null) ?? uitDomein ?? logo ?? naam;
+    }
+
+    /// <summary>
+    /// Het logo: de grootste letters in het bovenste deel van de pagina, met de regel er direct boven of onder erbij als
+    /// die bijna zo groot is ("JANSEN" boven "BOUWBEDRIJF").
+    /// </summary>
+    private static string? Logo(IReadOnlyList<Briefdeel> delen, IReadOnlyList<string> eigenNamen)
+    {
+        bool Bruikbaar(Briefdeel d) => d.Y0 < 0.4 && d.Tekst.Count(char.IsLetter) >= 3 && d.Tekst.Count(char.IsLetter) >= d.Tekst.Count(c => c != ' ') * 0.6 && d.Tekst.Length <= 40
+            && !IsLabel(d.Tekst) && !IsAdres(d.Tekst) && !ContactLabel().IsMatch(d.Tekst) && !KlantLabel().IsMatch(d.Tekst) && !Domein().IsMatch(d.Tekst)
+            && !IsEigen(d.Tekst, eigenNamen) && !Keurmerk().IsMatch(d.Tekst) && Datums(d.Tekst).Count == 0;
+        var bruikbaar = delen.Where(Bruikbaar).ToList();
+        if (bruikbaar.MaxBy(d => d.Hoogte) is not { } grootste)
+        {
+            return null;
+        }
+
+        bool Aansluitend(Briefdeel d) => d != grootste && d.Hoogte >= grootste.Hoogte * 0.4 && d.X0 < grootste.X1 && d.X1 > grootste.X0
+            && (d.Y0 >= grootste.Y1 ? d.Y0 - grootste.Y1 : grootste.Y0 - d.Y1) < grootste.Hoogte;
+        var delenVanLogo = bruikbaar.Where(Aansluitend).OrderBy(d => Math.Abs(d.Y0 - grootste.Y0)).Take(1).Append(grootste).OrderBy(d => d.Y0);
+        return Samen([.. delenVanLogo.Select(d => Aaneen(d.Tekst))]);
+    }
+
+    /// <summary>De regels van een logo als één naam; staat er één in hoofdletters en de ander niet, dan gewone letters.</summary>
+    private static string Samen(params string[] delen)
+    {
+        static bool Hoofdletters(string t) => t.Any(char.IsLetter) && !t.Any(char.IsLower);
+        return delen.Any(Hoofdletters) && !delen.All(Hoofdletters)
+            ? string.Join(' ', delen.Select(d => Hoofdletters(d) ? string.Join(' ', d.Split(' ').Select(w => w.Length > 3 ? w[..1] + w[1..].ToLowerInvariant() : w)) : d))
+            : string.Join(' ', delen);
+    }
+
+    /// <summary>De tekst in hoofdletters als het voorbeeld dat ook is.</summary>
+    private static string Kapitalen(string tekst, string voorbeeld) => voorbeeld.Any(char.IsLetter) && !voorbeeld.Any(char.IsLower) ? tekst.ToUpperInvariant() : tekst;
+
+    /// <summary>Letters die in een logo ver uit elkaar staan ("B O U W"), weer als woord.</summary>
+    private static string Aaneen(string tekst) =>
+        tekst.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: >= 3 } delen && delen.All(d => d.Length == 1) ? string.Concat(delen) : tekst;
+
+    private static bool MetRechtsvorm(string tekst) =>
+        Rechtsvormen.Any(v => Regex.IsMatch(tekst, $@"(^|\s){Regex.Escape(v)}($|\s|,)", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)));
+
+    /// <summary>De naam uit een voettekst op één regel ("Voorbeeld B.V. Kade 3 1234 AB Plaats KvK 12345678").</summary>
+    private static string ZonderAdresErachter(string stuk) =>
+        IsAdres(stuk) && NaamVoorAdres().Match(stuk) is { Success: true } m && m.Groups[1].Value.Count(char.IsLetter) >= 5 ? m.Groups[1].Value : stuk;
+
+    [GeneratedRegex(@"^(\p{L}[^0-9:]{2,50}?\s(?:B\.?V\.?|V\.?O\.?F\.?|N\.V\.))[\s,]+(?=\S)", RegexOptions.IgnoreCase)]
+    private static partial Regex NaamVoorAdres();
+
+    private enum Naamzekerheid
+    {
+        /// <summary>De eerste regel, een webadres of de geadresseerde.</summary>
+        Gok,
+
+        /// <summary>Een naam boven een adres die niet de klant lijkt te zijn.</summary>
+        Waarschijnlijk,
+
+        /// <summary>Een naam met rechtsvorm die niet de geadresseerde is, of een naam die bij het webadres past.</summary>
+        Zeker,
+    }
+
+    /// <summary>
+    /// De naam van de leverancier uit de getypte tekst, en hoe zeker die is. Elke regel wordt in kolommen gesplitst (en op
+    /// "·" of "|", zoals in een voettekst); de eigen naam van de administratie (de klant op de factuur), het klantblok
+    /// ("Klant:", "Bill to", "t.a.v.") en adressen tellen niet. Dan de eerste kolom met een rechtsvorm, eerst bovenaan en
+    /// anders in de rest van de factuur (een leverancier die alleen in de voettekst staat); anders de eerste kolom met
+    /// letters bovenaan.
+    /// </summary>
+    private static (string? Naam, Naamzekerheid Hoe) NaamUitTekst(List<string> regels, IReadOnlyList<string> eigenNamen, IReadOnlyList<string> titels)
     {
         // Een regel direct boven "t.a.v." is de geadresseerde (de klant), niet de leverancier.
         bool BovenTav(int i) => i + 1 < regels.Count && TerAttentieVan().IsMatch(regels[i + 1]);
         var stukken = regels.Select((r, i) => (Regel: i, Delen: Kolommen().Split(r).Select(d => d.Trim()).Where(d => d.Length > 0).ToList()))
             .Where(x => !(x.Delen.Count == 1 && BovenTav(x.Regel)))
-            .SelectMany(x => x.Delen.Select(d => (x.Regel, Tekst: d)))
+            .SelectMany(x => x.Delen.Select(d => (x.Regel, Tekst: ZonderAdresErachter(d))))
             .Where(x => !IsEigen(x.Tekst, eigenNamen) && !KlantLabel().IsMatch(x.Tekst) && (!IsAdres(x.Tekst) || NaamBovenAdres(x.Regel)) && !FactuurnummerLabel().IsMatch(x.Tekst)
                         && !ContactLabel().IsMatch(x.Tekst) && !Ruis(x.Tekst))
             .ToList();
@@ -638,12 +796,16 @@ public static partial class Factuurtekst
 
         // Op een bon staat de naam direct boven het adres; wat daarboven staat is vaak een logo of streepjescode die als
         // onzin is gelezen.
-        string? BovenAdres()
+        // Staat er op deze regel of vlak eronder een KvK-nummer, btw-nummer of IBAN?
+        bool MetNummer(int i) => string.Join('\n', regels.Skip(i).Take(3)) is var t
+            && (Kvk().IsMatch(t) || BtwNummers(t.ToUpperInvariant()).Any() || IbanPatroon().Matches(t.ToUpperInvariant()).Any(m => Iban.IsGeldig(m.Value)));
+
+        (string Naam, int Regel)? BovenAdres()
         {
             var adres = regels.FindIndex(r => (Straat().IsMatch(r) || StraatMetPlaats().IsMatch(r) || Postcode.Zoek(r.ToUpperInvariant()).Count > 0) && !NaamBovenAdres(regels.IndexOf(r)));
             return adres is > 0 and < 15 && stukken.Where(x => x.Regel == adres - 1).Select(x => x.Tekst).LastOrDefault() is { } t && !IsAdres(t) && !IsLabel(t)
                    && t.Count(char.IsLetter) >= 5 && t.Any(char.IsLower) && Datums(t).Count == 0 && Bedragen(t).Count == 0
-                ? t
+                ? (t, adres - 1)
                 : null;
         }
 
@@ -652,18 +814,73 @@ public static partial class Factuurtekst
 
         // Een flard van de tekstherkenning (een rand of schaduw gelezen als "nnen" of "mm"): geen naam.
         static bool Ruis(string t) => t.Length <= 5 && !t.Any(char.IsUpper) && !t.Any(char.IsDigit) && !t.Contains(' ', StringComparison.Ordinal);
-        bool MetRechtsvorm(string t) => Rechtsvormen.Any(v => Regex.IsMatch(t, $@"(^|\s){Regex.Escape(v)}($|\s|,)", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)));
 
         // Een kop van een tabel ("Datum/Tijd  Station  Product  Volume") of een regel daarvan: geen naam.
         bool InTabel(int i) => Kolommen().Split(regels[i]).Count(d => d.Trim().Length > 0) >= 4;
-        var naam = stukken.Where(x => x.Regel < 15).Select(x => x.Tekst).FirstOrDefault(MetRechtsvorm)
-               ?? stukken.Select(x => x.Tekst).FirstOrDefault(MetRechtsvorm)
-               ?? NaamUitDomein(regels, stukken.Select(x => x.Tekst), eigenNamen)
-               ?? BovenAdres()
-               ?? stukken.Where(x => x.Regel < Math.Min(15, Kopregel()) && !InTabel(x.Regel)).Select(x => x.Tekst).FirstOrDefault(t => t.Count(char.IsLetter) >= 3
+        // Is de eerste naam de geadresseerde, dan liever een andere met een nummer erbij (de voettekst: "Voorbeeld B.V. ·
+        // KvK 12345678"); een naam zomaar in een artikelregel telt niet.
+        var metRechtsvorm = stukken.Where(x => MetRechtsvorm(x.Tekst)).ToList();
+        if (metRechtsvorm.Count > 0)
+        {
+            if (!IsGeadresseerde(regels, metRechtsvorm[0].Regel))
+            {
+                return (ZonderLabelErachter(metRechtsvorm[0].Tekst), Naamzekerheid.Zeker);
+            }
+
+            return metRechtsvorm.Skip(1).FirstOrDefault(x => MetNummer(x.Regel)).Tekst is { } ander
+                ? (ZonderLabelErachter(ander), Naamzekerheid.Zeker)
+                : (ZonderLabelErachter(metRechtsvorm[0].Tekst), Naamzekerheid.Gok);
+        }
+
+        if (NaamUitDomein(regels, stukken.Select(x => x.Tekst), eigenNamen, titels) is { Naam: { } uitDomein, InTekst: var inTekst })
+        {
+            return (ZonderLabelErachter(uitDomein), inTekst ? Naamzekerheid.Zeker : Naamzekerheid.Gok);
+        }
+
+        if (BovenAdres() is var (bovenAdres, regel))
+        {
+            return (ZonderLabelErachter(bovenAdres), IsGeadresseerde(regels, regel) ? Naamzekerheid.Gok : Naamzekerheid.Waarschijnlijk);
+        }
+
+        var naam = stukken.Where(x => x.Regel < Math.Min(15, Kopregel()) && !InTabel(x.Regel)).Select(x => x.Tekst).FirstOrDefault(t => t.Count(char.IsLetter) >= 3
                    && t.Length <= 50 && !IsLabel(t) && Datums(t).Count == 0 && Bedragen(t).Count == 0);
-        return naam is null ? null : ZonderLabelErachter(naam);
+        return (naam is null ? null : ZonderLabelErachter(naam), Naamzekerheid.Gok);
     }
+
+    /// <summary>
+    /// Is dit de klant? Een naam met direct eronder een adres, zonder telefoon, webadres, IBAN, KvK- of btw-nummer in de
+    /// buurt, terwijl er maar één adres in de tekst staat: op elke factuur staat het adres van de klant, dus dan is het dat.
+    /// </summary>
+    private static bool IsGeadresseerde(List<string> regels, int regel)
+    {
+        bool Adres(string r) => Kolommen().Split(r).Any(d => IsAdres(d.Trim()));
+        return regels.Skip(regel + 1).Take(3).Any(Adres)
+               && !regels.Skip(regel).Take(6).Any(r => Kolommen().Split(r).Any(d => ContactLabel().IsMatch(d.Trim())))
+               && regels.SelectMany(r => Postcode.Zoek(r.ToUpperInvariant())).Distinct().Count() <= 1;
+    }
+
+    /// <summary>
+    /// Is het IBAN op deze plek van de klant? "Het bedrag wordt afgeschreven van rekeningnummer NL…", "wij incasseren van
+    /// uw rekening NL…", "Uw IBAN: NL…": nooit de rekening van de leverancier.
+    /// </summary>
+    private static bool RekeningVanKlant(string hoofdletters, int plek) =>
+        VanKlantrekening().IsMatch(hoofdletters[Math.Max(0, plek - 160)..plek]);
+
+    /// <summary>
+    /// Vlak voor een IBAN: afgeschreven of geïncasseerd van, of "uw rekening", in dezelfde zin. Na een punt of op een
+    /// nieuwe regel met een label ("IBAN: NL…") begint er iets anders, meestal de voettekst van de leverancier.
+    /// </summary>
+    [GeneratedRegex("""
+        (?: \b(?:AF(?:GE)?SCHR\p{L}*|SCHRIJVEN|(?:GE)?[IÏ]NCASS\p{L}*|AF(?:GE)?BOEK\p{L}*)\b
+            (?:(?!(?<!\b(?:NR|REK))\.\s|\b(?:NAAR|OVER\s?MAK|OVERGEMAAKT)\b)[^;]){0,90}? \b(?:VAN|UW)\b
+            (?:(?!(?<!\b(?:NR|REK))\.\s|\b(?:NAAR|OP|KVK|BTW)\b)[^;\n]){0,50}
+          | \bUW\s+(?:BANK)?(?:REK\p{L}*\.?[ ]?(?:NR)?|IBAN)\b (?:(?!(?<!\b(?:NR|REK))\.\s)[^;\n]){0,20}
+        ) \n?$
+        """, RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex VanKlantrekening();
+
+    [GeneratedRegex(@"\b(?:AF(?:GE)?SCHR(?:IJ|E)\p{L}*|(?:GE)?[IÏ]NCASSEE?R\p{L}*|AUTOMATISCHE\s+[IÏ]NCASSO)\b")]
+    private static partial Regex Afschrijving();
 
     /// <summary>
     /// Een woord dat een label of kop is, geen naam: "Factuur", "Factuurdatum", "Invoice", "Debiteurnummer", "Blad",
@@ -674,6 +891,10 @@ public static partial class Factuurtekst
             RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
 
     /// <summary>Wat in dezelfde kolom achter de naam staat en een label is ("… B.V. BTW", "… KvK"), weg.</summary>
+    /// <summary>"B.V" waar de laatste punt af is, weer als "B.V.".</summary>
+    private static string MetSlotpunt(string naam) =>
+        Rechtsvormen.Any(v => v.EndsWith('.') && naam.EndsWith(" " + v[..^1], StringComparison.OrdinalIgnoreCase)) ? naam + "." : naam;
+
     private static string ZonderLabelErachter(string naam)
     {
         var schoon = naam;
@@ -700,8 +921,11 @@ public static partial class Factuurtekst
     /// maildienst en niet van de eigen administratie. Staat de naam ergens als tekst (bijv. in de voettekst), dan die
     /// tekst; anders de naam uit het domein zelf ("p2-projecten.nl" wordt "P2 Projecten").
     /// </summary>
-    private static string? NaamUitDomein(List<string> regels, IEnumerable<string> stukken, IReadOnlyList<string> eigenNamen)
+    /// <param name="erbij">Tekst uit het logo en de titel van het bestand: telt alleen als die bij het domein past.</param>
+    /// <returns>De naam, en of die als tekst op de factuur staat (en niet alleen uit het domein is afgeleid).</returns>
+    private static (string? Naam, bool InTekst) NaamUitDomein(List<string> regels, IEnumerable<string> stukken, IReadOnlyList<string> eigenNamen, IReadOnlyList<string> erbij)
     {
+        stukken = [.. stukken.Select(s => s.Trim()).Where(s => s.Length > 0)];
         var eigen = eigenNamen.Select(Compact).Where(n => n.Length >= 3).ToList();
         var domeinen = regels.SelectMany(r => Domein().Matches(r))
             .Select(m => (Afzender: m.Groups[1].Value.ToLowerInvariant(), Naam: m.Groups[2].Value.ToLowerInvariant()))
@@ -709,30 +933,81 @@ public static partial class Factuurtekst
             .ToList();
         if (domeinen.Count == 0)
         {
-            return null;
+            return (null, false);
         }
 
+        // Een domein waarvan het begin in het logo staat, gaat voor (op een factuur staan soms ook andere webadressen).
+        var logowoorden = erbij.SelectMany(e => e.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Select(Compact).Where(w => w.Length >= 4).ToList();
+        var inLogo = domeinen.Where(d => logowoorden.Any(w => Compact(d.Naam).StartsWith(w, StringComparison.Ordinal))).ToList();
+        domeinen = inLogo.Count > 0 ? inLogo : domeinen;
         var domein = (domeinen.FirstOrDefault(d => AlgemeneAfzenders.Contains(d.Afzender)) is { Naam: not null } algemeen ? algemeen : domeinen[0]).Naam;
         var kern = Compact(domein);
-        if (stukken.FirstOrDefault(t => t.Length <= 60 && Compact(t).StartsWith(kern, StringComparison.Ordinal) && Compact(t).Length <= kern.Length + 12
-                                        && !t.Contains('@', StringComparison.Ordinal) && !t.Contains("www", StringComparison.OrdinalIgnoreCase)) is { } tekst)
+        bool Begint(string t) => Compact(t).StartsWith(kern, StringComparison.Ordinal) && Compact(t).Length <= kern.Length + 12;
+        bool Past(string t) => t.Length <= 60 && (Begint(t) || Begint(t.Replace("&", "en", StringComparison.Ordinal)))
+                               && !t.Contains('@', StringComparison.Ordinal) && !t.Contains("www", StringComparison.OrdinalIgnoreCase) && !Domein().IsMatch(t);
+        if ((stukken.FirstOrDefault(Past) ?? erbij.FirstOrDefault(t => Past(t) && MetRechtsvorm(t)) ?? erbij.FirstOrDefault(Past)) is { } tekst)
         {
             // Een woord dat de tekstherkenning in stukken las ("KRU ID" bij kruid.nl): weer één woord.
-            var gelezen = tekst.Trim(' ', ',', '.', '-', '–', '|');
+            var gelezen = MetSlotpunt(tekst.Trim(' ', ',', '.', '-', '–', '|'));
             var delen = gelezen.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return delen.Length > 1 && Compact(gelezen) == kern && delen.Any(d => d.Length <= 2 && d.All(char.IsLetter)) ? string.Concat(delen) : gelezen;
+            return (delen.Length > 1 && Compact(gelezen) == kern && delen.Any(d => d.Length <= 2 && d.All(char.IsLetter) && !KorteWoorden.Contains(d.ToLowerInvariant())) ? string.Concat(delen) : gelezen, true);
         }
 
-        // Het logo is maar voor een deel gelezen ("Puur Posth" bij puurposthuma.nl): de gelezen tekst geeft de woorden en
-        // de hoofdletters, het domein de rest.
-        if (stukken.FirstOrDefault(t => t.Length <= 60 && Compact(t) is { Length: >= 5 } begin && begin.Length < kern.Length && kern.StartsWith(begin, StringComparison.Ordinal)
-                                        && t.All(c => char.IsLetter(c) || c == ' ')) is { } deel)
+        static string Alsnaam(string deel, string voorbeeld) => Kapitalen(char.ToUpperInvariant(deel[0]) + deel[1..], voorbeeld);
+
+        // Het logo staat in twee regels ("JANSEN" boven "BOUW" bij jansenbouw.nl); een letter die aan het eind van een regel
+        // niet gelezen is, komt uit het domein.
+        var paar = from a in erbij
+                   from b in erbij
+                   let gat = kern.Length - Compact(a).Length - Compact(b).Length
+                   where gat is >= 0 and <= 2 && Compact(a).Length >= 3 && Compact(b).Length >= 3
+                         && kern.StartsWith(Compact(a), StringComparison.Ordinal) && kern.EndsWith(Compact(b), StringComparison.Ordinal)
+                   select Samen(a.Trim() + Kapitalen(kern.Substring(Compact(a).Length, gat), a), Aaneen(b.Trim()));
+        if (paar.FirstOrDefault() is { } samen)
         {
-            return deel.Trim() + kern[Compact(deel).Length..];
+            return (samen, true);
         }
 
-        return string.Join(' ', domein.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(d => char.ToUpperInvariant(d[0]) + d[1..]));
+        // Of de tweede regel is maar half gelezen: dan de rest uit het domein.
+        foreach (var woord in erbij.SelectMany(e => e.Split(' ', StringSplitOptions.RemoveEmptyEntries).Append(e)).Where(w => Compact(w).Length >= 3 && Compact(w).Length < kern.Length))
+        {
+            var begin = Compact(woord);
+            var rest = kern[begin.Length..];
+            if (kern.StartsWith(begin, StringComparison.Ordinal) && rest.Length >= 3
+                && erbij.Select(Compact).Any(e => e.Length >= Math.Max(3, rest.Length * 0.6) && (rest.StartsWith(e, StringComparison.Ordinal) || e.StartsWith(rest, StringComparison.Ordinal))))
+            {
+                return ($"{woord.Trim()} {Alsnaam(rest, woord)}", true);
+            }
+        }
+
+        // Alleen het begin of het eind van de naam staat in het logo ("POOLSTER" bij zeilmakerijpoolster.nl).
+        foreach (var deel in erbij.Where(e => Compact(e) is { Length: >= 5 } c && kern.Length - c.Length >= 4 && e.All(x => char.IsLetter(x) || x == ' ')))
+        {
+            var c = Compact(deel);
+            if (kern.StartsWith(c, StringComparison.Ordinal))
+            {
+                return ($"{deel.Trim()} {Alsnaam(kern[c.Length..], deel)}", true);
+            }
+
+            if (kern.EndsWith(c, StringComparison.Ordinal))
+            {
+                return ($"{Alsnaam(kern[..^c.Length], deel)} {deel.Trim()}", true);
+            }
+        }
+
+        // De naam is maar voor een deel gelezen ("Puur Posth" bij puurposthuma.nl): de gelezen tekst geeft de woorden en
+        // de hoofdletters, het domein de rest.
+        if (stukken.Concat(erbij).FirstOrDefault(t => t.Length <= 60 && Compact(t) is { Length: >= 5 } begin && begin.Length < kern.Length && kern.StartsWith(begin, StringComparison.Ordinal)
+                                        && t.All(c => char.IsLetter(c) || c == ' ')) is { } half)
+        {
+            return (half.Trim() + kern[Compact(half).Length..], false);
+        }
+
+        return (string.Join(' ', domein.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(d => char.ToUpperInvariant(d[0]) + d[1..])), false);
     }
+
+    /// <summary>Korte woorden die echt in een naam staan ("De Trapper", "Pannen en Zo"): geen stuk van een kapot gelezen woord.</summary>
+    private static readonly HashSet<string> KorteWoorden = ["de", "en", "te", "in", "op", "of", "je", "la", "le", "it", "zo", "al", "us", "bv", "nv", "x"];
 
     private static string Compact(string tekst) => string.Concat(tekst.Where(char.IsLetterOrDigit)).ToLowerInvariant();
 
@@ -769,6 +1044,7 @@ public static partial class Factuurtekst
     /// <summary>Btw-nummers: Nederlandse overal in de tekst, buitenlandse (EU) na een label als "VAT" of "BTW".</summary>
     private static IEnumerable<string> BtwNummers(string hoofdletters) =>
         BtwPatroon().Matches(hoofdletters).Select(m => BtwNummer.Normaliseer(m.Value))
+            .Concat(BtwZonderLand().Matches(hoofdletters).Select(m => "NL" + BtwNummer.Normaliseer(m.Groups[1].Value)))
             .Concat(BuitenlandsBtw().Matches(hoofdletters).Select(m => BtwNummer.Normaliseer(m.Groups[1].Value)))
             .Where(BtwNummer.IsGeldig)
             .Where(n => n.StartsWith("NL", StringComparison.Ordinal) || (BtwNummer.IsEuLand(n[..2]) && n.Count(char.IsAsciiDigit) >= 5));
@@ -776,8 +1052,16 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"\b[A-Z]{2}[0-9]{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b")]
     private static partial Regex IbanPatroon();
 
-    [GeneratedRegex(@"\b[A-Z]{2}\s?[0-9](?:[.\s]?[0-9]){8}[.\s]?B\s?[0-9]{2}\b")]
+    /// <summary>Iets dat eruitziet als een Nederlands IBAN (18 tekens), ook met een leesfout erin.</summary>
+    [GeneratedRegex(@"\bN[L1I][0-9OQDILSGBZ]{2}\s?[A-Z0-9]{4}\s?[0-9OQDILSGBZ]{4}\s?[0-9OQDILSGBZ]{4}\s?[0-9OQDILSGBZ]{2}\b")]
+    private static partial Regex NederlandsIban();
+
+    [GeneratedRegex(@"\b[A-Z]{2}\s?[0-9](?:[.\s]?[0-9]){8}[.\s]?B[.\s]?[0-9]{2}\b")]
     private static partial Regex BtwPatroon();
+
+    /// <summary>Een Nederlands btw-nummer zonder NL ervoor, na een label: "BTW nr. 0012.34.567.B.01".</summary>
+    [GeneratedRegex(@"\b(?:BTW|OB|VAT)\s*-?\s*(?:NR|NUMMER|ID|NO)?\.?\s*:?\s*([0-9](?:[.\s]?[0-9]){8}[.\s]?B[.\s]?[0-9]{2})\b")]
+    private static partial Regex BtwZonderLand();
 
     [GeneratedRegex(@"\b(?:VAT|BTW|TVA|IVA|UST-?IDNR\.?|USTID|MWST|VAT\s*(?:NO|NUMBER|REG\.?\s*NO)\.?)\s*(?:NR\.?|NUMMER|ID)?\s*:?\s*([A-Z]{2}\s?[0-9A-Z][0-9A-Z ]{6,13}[0-9A-Z])\b")]
     private static partial Regex BuitenlandsBtw();
@@ -840,6 +1124,21 @@ public static partial class Factuurtekst
     [GeneratedRegex(@"(?:betalingstermijn|betaaltermijn|binnen|payment terms?)\D{0,15}([0-9]{1,3})\s*dagen", RegexOptions.IgnoreCase)]
     private static partial Regex Termijn();
 
+    /// <summary>De pas of het kenteken op een verzamelfactuur van een tankstation: geen artikel.</summary>
+    [GeneratedRegex(@"^(?:tank)?(?:kaart|pas)\s*(?:(?:nr|nummer)\b|[:*\s]*[0-9*]{4,})|^kenteken\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Pasregel();
+
+    /// <summary>"Totaal volume  Euro 95  78,89": het gaat om de brandstof erachter.</summary>
+    [GeneratedRegex(@"^totaal\s+volume\s+(?=\p{L})", RegexOptions.IgnoreCase)]
+    private static partial Regex VolumeVooraan();
+
+    /// <summary>Logo's van een keurmerk, branchevereniging of betaalmethode: niet van de leverancier.</summary>
+    [GeneratedRegex(@"\b(?:ideal|keurmerk|gecertificeerd|certified|iso\s?[0-9]{4,5}|vca|bovag|techniek nederland|thuiswinkel|erkend|lid van|sinds\s+[0-9]{4}|betaald|voldaan|paid|kopie)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Keurmerk();
+
+    [GeneratedRegex(@"\s*[/|–]\s*|\s+-\s+")]
+    private static partial Regex Titeldelen();
+
     /// <summary>Ruilen, terugbrengen, garantie: een termijn die niet over betalen gaat.</summary>
     [GeneratedRegex(@"ruil|retour|garantie|bedenktijd|terug|\breturns?\b", RegexOptions.IgnoreCase)]
     private static partial Regex Ruiltermijn();
@@ -892,6 +1191,9 @@ public static partial class Factuurtekst
 
     [GeneratedRegex(@"^([\p{L}][\p{L}'.\- ]*(?:straat|weg|laan|plein|singel|gracht|kade|dijk|steeg|dreef|centrum|boulevard))([0-9]{1,4}[ \t]?[a-zA-Z]?)(?=[ \t\r,]|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex HuisnummerVast();
+
+    [GeneratedRegex(@"(?<![\p{L}0-9])O(?=[0-9]{7}(?![0-9]))|(?<=[0-9][.\s]?B[.\s]?)O(?=[0-9](?![0-9]))")]
+    private static partial Regex NulAlsLetter();
 
     [GeneratedRegex(@"(?<![\p{L}])([Tt]) (ota+l)\b")]
     private static partial Regex GesplitstTotaal();

@@ -94,7 +94,7 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
         {
             if (regel.WordResults is { Length: > 0 } losse)
             {
-                woorden.AddRange(losse.Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.Score >= MinsteZekerheid).Select(w => Woord(w.Text, w.BoxPoints, w.Score)));
+                woorden.AddRange(Aaneen([.. losse.Select(w => (w.Text, w.BoxPoints, w.Score))], regel.Text).Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.Score >= MinsteZekerheid).Select(w => Woord(w.Text, w.BoxPoints, w.Score)));
             }
             else if (!string.IsNullOrWhiteSpace(regel.Text) && (regel.CharScores is not { Length: > 0 } c || c.Average() >= MinsteZekerheid))
             {
@@ -106,6 +106,39 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
         var regels = (resultaat.TextBlocks ?? []).Where(r => r.Text is { Length: >= 5 }).ToList();
         var ondersteboven = regels.Where(r => r.AngleIndex == 1).Sum(r => r.Text.Length) > regels.Sum(r => r.Text.Length) * 0.6;
         return new OcrUitkomst(beeld.Width, beeld.Height, woorden, ondersteboven);
+    }
+
+    /// <summary>
+    /// De losse woorden zijn geknipt op de ruimte tussen de letters. Staan die ver uit elkaar (een logo als "B O U W"), dan
+    /// raakt een woord in stukken; de regel als geheel is dan wel goed gelezen. Stukken van één woord gaan weer bij elkaar.
+    /// </summary>
+    private static List<(string Text, SKPointI[] BoxPoints, float Score)> Aaneen(List<(string Text, SKPointI[] BoxPoints, float Score)> stukken, string? regel)
+    {
+        var heel = (regel ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (stukken.Count <= heel.Length || string.Concat(stukken.Select(s => s.Text)) != string.Concat(heel))
+        {
+            return stukken;
+        }
+
+        var uit = new List<(string Text, SKPointI[] BoxPoints, float Score)>();
+        var i = 0;
+        foreach (var woord in heel)
+        {
+            var deel = new List<(string Text, SKPointI[] BoxPoints, float Score)>();
+            for (var lengte = 0; lengte < woord.Length && i < stukken.Count; lengte += stukken[i++].Text.Length)
+            {
+                deel.Add(stukken[i]);
+            }
+
+            if (string.Concat(deel.Select(d => d.Text)) != woord)
+            {
+                return stukken;
+            }
+
+            uit.Add((woord, [.. deel.SelectMany(d => d.BoxPoints)], deel.Sum(d => d.Score * d.Text.Length) / woord.Length));
+        }
+
+        return uit;
     }
 
     /// <summary>De tekst alleen zoeken, niet lezen, op de maat van het voorbeeld: dat kost een halve seconde.</summary>

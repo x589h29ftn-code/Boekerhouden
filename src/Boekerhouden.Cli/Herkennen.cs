@@ -72,7 +72,7 @@ internal static class Herkennen
 
         await using var stream = File.OpenRead(pad);
         var ocr = ((IOcrMotor?)PaddleOcr.Zoek() ?? TesseractOcr.Zoek()) is { } motor ? new OcrLezer(motor) : null;
-        var resultaat = await Factuurherkenning.Standaard(eigen, scanner, ocr).HerkenAsync(stream, Path.GetFileName(pad));
+        var resultaat = await Factuurherkenning.Standaard(eigen, scanner, ocr, leveranciers: () => Task.FromResult<IReadOnlyList<Relatie>>([])).HerkenAsync(stream, Path.GetFileName(pad));
         if (tekst && resultaat.Ocr is { } laag)
         {
             Console.WriteLine($"── Tekst uit de tekstherkenning ({laag.Woorden.Count} woorden) ──");
