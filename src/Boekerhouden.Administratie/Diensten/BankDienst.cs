@@ -104,6 +104,10 @@ public sealed record Bankverwerking(
     public string Omschrijving(Guid post) => Omschrijvingen?.GetValueOrDefault(post) ?? "";
 }
 
+/// <summary>Een mutatie die al geboekt is, om alsnog (of anders) af te letteren: de posten zoals ze zonder die boeking openstaan.</summary>
+/// <param name="Posten">Wat vast gekozen is: de posten van de boeking zelf, of anders de factuur die bij de mutatie past.</param>
+public sealed record Geboektebetaling(Bankverwerking Verwerking, IReadOnlyList<Guid> Posten);
+
 /// <summary>
 /// De regel die bij een mutatie past (<see cref="Past"/>), of anders de eerste die bijna past (alles behalve het
 /// bedrag): om die regel vanaf de mutatie aan te passen.
@@ -520,6 +524,83 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
     }
 
     /// <summary>
+    /// Een geboekte mutatie met de openstaande posten, om hem alsnog af te letteren (<see cref="AlsnogAfletteren"/>). De
+    /// posten staan er zoals ze zonder deze boeking zijn: wat hij nu afletterde, is weer te kiezen. Leeg als de mutatie
+    /// niet (meer) geboekt is.
+    /// </summary>
+    public async Task<Geboektebetaling?> Geboekt(Uitvoerder wie, Guid administratie, Guid mutatie)
+    {
+        await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
+        if (await MetBoeking(db, mutatie) is not var (t, boeking))
+        {
+            return null;
+        }
+
+        var context = await Context(db, administratie, [t], Sinds(t.Datum));
+        var betaald = boeking.NaarDomein().Regels.Select(r => (Post: GrootboekDienst.Postsleutel(r, context.Schema), r.Bedrag)).Where(x => x.Post is not null)
+            .GroupBy(x => x.Post!.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Bedrag));
+        var nummers = betaald.Keys.Select(k => k.Factuurnummer).ToList();
+        var eigen = (await db.OpenstaandePosten.AsNoTracking().Where(p => nummers.Contains(p.Factuurnummer)).OrderBy(p => p.Datum).ToListAsync())
+            .Select(p => p.NaarDomein()).Where(p => betaald.ContainsKey((p.Soort, p.Relatie, p.Factuurnummer)))
+            .DistinctBy(p => (p.Soort, p.Relatie, p.Factuurnummer))
+            .Select(p => p with { Openstaand = p.Openstaand - betaald[(p.Soort, p.Relatie, p.Factuurnummer)] })
+            .ToDictionary(p => p.Id);
+        var posten = context.OpenPosten.Where(p => !eigen.ContainsKey(p.Id)).Concat(eigen.Values).ToList();
+        var voorstel = Voorstel(t, context with { OpenPosten = posten });
+        var open = posten.Where(p => !p.IsBetaald).OrderByDescending(p => Math.Sign(p.Openstaand) == Math.Sign(t.Bedrag)).ThenBy(p => p.Datum).ToList();
+        IEnumerable<Guid> gekozen = eigen.Count > 0 ? eigen.Keys : voorstel.Afletteren.Kandidaten is [var beste, ..] ? beste.Posten.Select(p => p.Id) : [];
+        return new Geboektebetaling(
+            new Bankverwerking(Regel(t), voorstel, open, context.Relaties, context.Schema, context.Btw.Op(t.Datum), Omschrijvingen: await Omschrijvingen(db, [.. eigen.Keys])),
+            [.. gekozen.Where(id => open.Any(p => p.Id == id))]);
+    }
+
+    /// <summary>
+    /// Lettert een mutatie die al geboekt is alsnog af, bijvoorbeeld een betaling die op de kosten staat in plaats van op
+    /// de factuur, of op de verkeerde factuur. De boeking krijgt een nieuwe versie (zelfde dagboek en boekstuk): de facturen
+    /// die hij eerst afletterde staan weer open, en wat Sifer van de vergissing leerde, telt niet meer mee.
+    /// </summary>
+    public async Task<Uitkomst> AlsnogAfletteren(Uitvoerder wie, Guid administratie, Guid mutatie, IReadOnlyList<Guid> posten, Verschilafboeking? verschil = null)
+    {
+        ArgumentNullException.ThrowIfNull(posten);
+        await using var db = await toegang.Open(wie, administratie, Recht.Invoeren);
+        if (await MetBoeking(db, mutatie) is not var (t, boeking))
+        {
+            return Uitkomst.Mislukt("Deze boeking hoort niet (meer) bij een bankmutatie; ververs de pagina.");
+        }
+
+        if (posten.Count == 0)
+        {
+            return Uitkomst.Mislukt("Kies een of meer openstaande posten.");
+        }
+
+        if (await GrootboekDienst.NietAanpasbaar(db, boeking) is { } reden)
+        {
+            return Uitkomst.Mislukt(reden);
+        }
+
+        var stuk = $"{boeking.Dagboek} {boeking.Boekstuk}";
+        if (await db.Activa.AsNoTracking().Where(a => a.Bron == stuk).Select(a => (int?)a.Nummer).FirstOrDefaultAsync() is { } actief)
+        {
+            return Uitkomst.Mislukt($"Uit deze boeking is vast actief {actief} gemaakt. Verwijder dat eerst bij Vaste activa.");
+        }
+
+        await Vergeet(db, t, boeking);
+        var uitkomst = await BoekAfletteren(db, administratie, t, posten, wie, reden: null, verschil, vervangt: boeking);
+        if (uitkomst.IsGelukt)
+        {
+            await LeerIban(db, administratie, t, posten, wie);
+        }
+
+        return uitkomst;
+    }
+
+    /// <summary>Een geboekte mutatie met zijn geldende boeking.</summary>
+    private static async Task<(Banktransactie Mutatie, Boeking Boeking)?> MetBoeking(AdministratieDbContext db, Guid mutatie) =>
+        await db.Banktransacties.FirstOrDefaultAsync(t => t.Id == mutatie && t.Status == Banktransactiestatus.Geboekt) is { BoekingId: { } id } t
+        && await db.Geldend.AsNoTracking().Include(b => b.Regels).FirstOrDefaultAsync(b => b.Id == id) is { } boeking
+            ? (t, boeking) : null;
+
+    /// <summary>
     /// Verdeelt een mutatie: de gekozen openstaande posten helemaal, de rest over regels op grootboekrekeningen (elk met
     /// btw-code en omschrijving). Posten en regels samen zijn precies het bedrag van de mutatie.
     /// </summary>
@@ -808,13 +889,17 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         ];
     }
 
-    /// <summary>Per openstaande post (nog niet betaald) de omschrijving van de boeking van de factuur.</summary>
-    private static async Task<Dictionary<Guid, string>> Omschrijvingen(AdministratieDbContext db) =>
+    /// <summary>Per openstaande post (nog niet betaald, en <paramref name="ook"/>) de omschrijving van de boeking van de factuur.</summary>
+    private static async Task<Dictionary<Guid, string>> Omschrijvingen(AdministratieDbContext db, IReadOnlyList<Guid>? ook = null)
+    {
+        var extra = ook ?? [];
+        return
         await (from p in db.OpenstaandePosten
                join b in db.Boekingen on p.BoekingId equals b.Id
-               where p.Openstaand != 0
+               where p.Openstaand != 0 || extra.Contains(p.Id)
                select new { p.Id, b.Omschrijving })
             .ToDictionaryAsync(x => x.Id, x => x.Omschrijving ?? "");
+    }
 
     /// <summary>
     /// Per bankdagboek: de datum en het eindsaldo van het laatste ingelezen afschrift, hoeveel mutaties er nog te
@@ -1084,9 +1169,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
     }
 
     /// <param name="context">Bij automatisch verwerken: het schema, de dagboeken en de btw-tabel die al geladen zijn.</param>
+    /// <param name="vervangt">De boeking waarmee de mutatie al geboekt is: die krijgt een nieuwe versie en wat hij afletterde staat weer open.</param>
     private async Task<Uitkomst> BoekAfletteren(
         AdministratieDbContext db, Guid administratie, Banktransactie t, IReadOnlyList<Guid> postIds, Uitvoerder wie, string? reden, Verschilafboeking? verschil = null,
-        Bankcontext? context = null)
+        Bankcontext? context = null, Boeking? vervangt = null)
     {
         var (schema, dagboeken) = context is null ? await GrootboekDienst.Inrichting(db) : (context.Schema, context.Dagboeken);
         if (dagboeken.FirstOrDefault(d => d.Code == t.Dagboek) is not { } dagboek)
@@ -1118,9 +1204,10 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         await using var transactie = await db.Database.BeginTransactionAsync();
         await db.Vergrendel(administratie);
-        if (!await NogTeVerwerken(db, t.Id))
+        if (vervangt is null ? !await NogTeVerwerken(db, t.Id)
+            : !await db.Banktransacties.AsNoTracking().AnyAsync(x => x.Id == t.Id && x.Status == Banktransactiestatus.Geboekt && x.BoekingId == vervangt.Id))
         {
-            return Uitkomst.Mislukt("Deze mutatie is intussen al geboekt.");
+            return Uitkomst.Mislukt(vervangt is null ? "Deze mutatie is intussen al geboekt." : "Deze boeking is intussen gewijzigd; ververs de pagina.");
         }
 
         var ids = postIds.Distinct().ToList();
@@ -1131,6 +1218,13 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         {
             await db.Entry(p).ReloadAsync();
         }
+
+        if (vervangt is not null)
+        {
+            // Eerst de posten zoals ze zonder die boeking zijn: wat hij afletterde, staat weer open.
+            await GrootboekDienst.WerkOpenstaandePostenBij(db, vervangt.NaarDomein().Tegenboeking(vervangt.Boekstuk, vervangt.Datum, vervangt.Omschrijving), schema, vervangt, memoriaal: false);
+        }
+
         // Een post die al betaald is, mag alleen als enige en in dezelfde richting als de factuur: een dubbele betaling
         // (te vorderen op die factuur).
         // Posten met een ander teken (een creditnota) alleen als ze samen precies het bedrag zijn, of met een afboeking.
@@ -1144,7 +1238,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return Uitkomst.Mislukt("Een van de openstaande posten is intussen betaald of past niet bij deze mutatie.");
         }
 
-        var boekstuk = await GrootboekDienst.VolgendBoekstuk(db, dagboek.Code, t.Datum.Year);
+        var boekstuk = vervangt?.Boekstuk ?? await GrootboekDienst.VolgendBoekstuk(db, dagboek.Code, t.Datum.Year);
         Journaalpost post;
         IReadOnlyList<OpenPost> bijgewerkt;
         try
@@ -1161,10 +1255,15 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             return Uitkomst.Mislukt([.. controle]);
         }
 
+        if (vervangt is not null && Kern(vervangt.NaarDomein()).SequenceEqual(Kern(post)))
+        {
+            return Uitkomst.Mislukt("Deze betaling is al zo afgeletterd.");
+        }
+
         Boeking boeking;
         try
         {
-            boeking = await grootboek.VoegToeAanKeten(db, administratie, post, wie);
+            boeking = vervangt is null ? await grootboek.VoegToeAanKeten(db, administratie, post, wie) : await grootboek.NieuweVersie(db, administratie, vervangt, post, wie);
         }
         catch (PeriodeAfgeslotenException fout)
         {
@@ -1183,11 +1282,15 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         t.Verwerking = reden is null ? Verwerkingswijze.Handmatig : Verwerkingswijze.Afgeletterd;
         db.Banktransacties.Update(t);
         audit.Voeg(db, wie, reden is null ? AuditActies.Afgeletterd : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
-            $"{t.Bedrag:0.00} op {string.Join(", ", bijgewerkt.Select(p => $"{p.Relatie} {p.Factuurnummer}"))}{(afboeking is null ? null : $"; verschil op {afboeking.Rekeningnummer}")}", administratie);
+            $"{(vervangt is null ? null : $"versie {boeking.Versie}, was {string.Join(", ", vervangt.Regels.Select(r => r.Rekeningnummer).Where(r => r != dagboek.Rekeningnummer).Distinct())}; ")}{t.Bedrag:0.00} op {string.Join(", ", bijgewerkt.Select(p => $"{p.Relatie} {p.Factuurnummer}"))}{(afboeking is null ? null : $"; verschil op {afboeking.Rekeningnummer}")}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
         return Uitkomst.Gelukt;
     }
+
+    /// <summary>Waar een boeking op staat, los van de omschrijvingen: om te zien of een andere aflettering iets verandert.</summary>
+    private static IEnumerable<(string, decimal, string?, string?)> Kern(Journaalpost post) =>
+        post.Regels.Select(r => (r.Rekeningnummer, r.Bedrag, r.Relatie, r.Factuurnummer)).Order();
 
     /// <param name="context">Bij automatisch verwerken: het schema, de dagboeken en de btw-tabel die al geladen zijn, en het
     /// leergeheugen dat de aanroeper bijhoudt (de keuze komt er ook in).</param>

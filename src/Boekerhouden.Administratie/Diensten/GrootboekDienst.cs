@@ -26,6 +26,7 @@ public sealed record Herboekregel(string Dagboek, string Boekstuk, int Regel);
 /// <param name="Eerder">De eerdere versies, de nieuwste eerst.</param>
 /// <param name="Herstelt">Is dit een tegenboeking (terugdraaien): de boeking die hij ongedaan maakt.</param>
 /// <param name="Vast">Waarom de boeking hier niet aan te passen is (bijv. via de factuur); leeg = wel.</param>
+/// <param name="Mutatie">De bankmutatie die met deze boeking is geboekt: die is hier alsnog af te letteren (<see cref="BankDienst.AlsnogAfletteren"/>).</param>
 public sealed record Boekingsdetail(
     GeboektePost Boeking,
     Guid? Document,
@@ -33,7 +34,8 @@ public sealed record Boekingsdetail(
     int Versie = 1,
     IReadOnlyList<Boekingsversie>? Eerder = null,
     string? Herstelt = null,
-    string? Vast = null);
+    string? Vast = null,
+    Guid? Mutatie = null);
 
 /// <summary>
 /// Rekeningschema, boeken en de overzichten (grootboekkaart, proefbalans, balans en W&amp;V) van één administratie.
@@ -407,28 +409,28 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
         return Uitkomst<int>.Met(geboekt);
     }
 
-    /// <summary>
-    /// Een regel op debiteuren of crediteuren met relatie en factuurnummer (bijv. een betaling of correctie in het
-    /// memoriaal) werkt de openstaande post van die factuur bij, net als afletteren via de bank. Bij een aanpassing
-    /// blijven die regels gelijk (<see cref="Boekingscorrectie"/>), dus alleen bij een nieuwe boeking.
-    /// </summary>
+    /// <summary>De openstaande post die een regel raakt: op debiteuren of crediteuren, met een relatie en een factuurnummer. Anders leeg.</summary>
+    internal static (Factuursoort Soort, string Relatie, string Factuurnummer)? Postsleutel(Journaalregel regel, Rekeningschema schema) =>
+        Leeg(regel.Relatie) is not { } relatie || Leeg(regel.Factuurnummer) is not { } nummer ? null
+            : schema.Zoek(regel.Rekeningnummer)?.Functie switch
+            {
+                Rekeningfunctie.Crediteuren => (Factuursoort.Inkoop, relatie, nummer),
+                Rekeningfunctie.Debiteuren => (Factuursoort.Verkoop, relatie, nummer),
+                _ => null,
+            };
+
     /// <summary>
     /// Een regel op debiteuren of crediteuren met een relatie en een factuurnummer: werkt de openstaande post van die
     /// factuur bij. In het memoriaal maakt een regel in de richting van een factuur (debet op debiteuren, credit op
     /// crediteuren) de post aan als hij er nog niet is (bijv. een factuur van vorig jaar), zodat de bank erop kan
-    /// afletteren; een betaling op een onbekend nummer blijft los staan.
+    /// afletteren; een betaling op een onbekend nummer blijft los staan. Bij een aanpassing blijven die regels gelijk
+    /// (<see cref="Boekingscorrectie"/>), dus alleen bij een nieuwe boeking of een tegenboeking.
     /// </summary>
     internal static async Task WerkOpenstaandePostenBij(AdministratieDbContext db, Journaalpost post, Rekeningschema schema, Boeking boeking, bool memoriaal)
     {
         foreach (var regel in post.Regels)
         {
-            Factuursoort? soort = schema.Zoek(regel.Rekeningnummer)?.Functie switch
-            {
-                Rekeningfunctie.Crediteuren => Factuursoort.Inkoop,
-                Rekeningfunctie.Debiteuren => Factuursoort.Verkoop,
-                _ => null,
-            };
-            if (soort is null || Leeg(regel.Relatie) is not { } relatie || Leeg(regel.Factuurnummer) is not { } nummer)
+            if (Postsleutel(regel, schema) is not var (soort, relatie, nummer))
             {
                 continue;
             }
@@ -450,7 +452,7 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             {
                 Id = Guid.NewGuid(),
                 AdministratieId = boeking.AdministratieId,
-                Soort = soort.Value,
+                Soort = soort,
                 Relatie = relatie,
                 Factuurnummer = nummer,
                 Datum = post.Datum,
@@ -632,7 +634,8 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
             ? await db.Boekingen.AsNoTracking().Where(b => b.Id == id).Select(b => b.Dagboek + " " + b.Boekstuk).FirstOrDefaultAsync()
             : null;
         return new Boekingsdetail(Geboekt(boeking), document?.Id, document?.Bestandsnaam, boeking.Versie,
-            [.. eerder.Select(b => new Boekingsversie(b.Versie, Geboekt(b)))], hersteld, await NietAanpasbaar(db, boeking));
+            [.. eerder.Select(b => new Boekingsversie(b.Versie, Geboekt(b)))], hersteld, await NietAanpasbaar(db, boeking),
+            await db.Banktransacties.AsNoTracking().Where(t => t.BoekingId == boeking.Id && t.Status == Banktransactiestatus.Geboekt).Select(t => (Guid?)t.Id).FirstOrDefaultAsync());
     }
 
     private static GeboektePost Geboekt(Boeking b) => new(b.Volgnummer, b.NaarDomein(), b.GeboektOp, b.GeboektDoor);
@@ -672,7 +675,7 @@ public sealed partial class GrootboekDienst(Toegang toegang, AuditDienst audit, 
     }
 
     /// <summary>Waarom een boeking niet via <see cref="PasAan"/> aan te passen is, of leeg als dat wel kan.</summary>
-    private static async Task<string?> NietAanpasbaar(AdministratieDbContext db, Boeking boeking)
+    internal static async Task<string?> NietAanpasbaar(AdministratieDbContext db, Boeking boeking)
     {
         if (boeking.Regels.Count == 0)
         {

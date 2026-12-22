@@ -23,6 +23,7 @@ scripts/ui/herstart.sh && node scripts/ui/bankweergave.js [/tmp/schermen]   # ba
 scripts/ui/herstart.sh && node scripts/ui/dashboard.js [/tmp/schermen]   # dashboard: tegels in een rij even hoog (4, 2 en 1 kolom), titel als link, schakelaar Grafiek/Tabel, liquiditeit met nullijn, donker
 scripts/ui/herstart.sh && node scripts/ui/startpagina.js [/tmp/schermen]   # startpagina, Nieuwe administratie en Beheer op een wit vlak; voorbeeldtekst niet afgekapt; naam op één regel; menu per regel binnen de tabel; 1600/1366/900/520, donker
 scripts/ui/herstart.sh && node scripts/ui/grootboekkaart.js /tmp/afdruk.xaf [/tmp/schermen]   # grootboekkaart: dezelfde pijltjes voor rekening en periode, geen losse terugknop, terug met dezelfde periode, acties als één groep; 1366, donker
+scripts/ui/herstart.sh && node scripts/ui/alsnogafletteren.js /tmp/schermen   # een betaling op de kosten vanaf de boeking (via kolommenbalans en grootboekkaart) op de factuur afletteren
 scripts/ui/herstart.sh && node scripts/ui/kopknoppen.js [/tmp/schermen]   # knoppen in de kop: Afschrift inlezen met PDF omzetten in het menu, Nieuw… rechtsboven, tabbladen bij Bank; met BANKPDF=afschrift.pdf ook het omzetten
 scripts/ui/herstart.sh && node scripts/ui/openen.js /tmp/afdruk.xaf [/tmp/schermen]   # bestanden openen vanuit Windows (openen.js): de pagina blijft staan, wachtrij, melding, loslaten, binnengekomen in een andere administratie
 scripts/ui/herstart.sh && node scripts/ui/afdrukken.js /tmp/afdruk.xaf /tmp/afdruk   # elk overzicht afdrukken (licht en donker), meldt fouten

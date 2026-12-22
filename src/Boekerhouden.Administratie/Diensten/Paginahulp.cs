@@ -193,6 +193,7 @@ public static class Paginahulp
                 "Als je een boeking aanpast, ontstaat er een nieuwe versie; de oude blijft in het journaal bewaard.",
                 "In het memoriaal kun je alles aanpassen, behalve regels op debiteuren of crediteuren met een factuurnummer.",
                 "Bij een bankboeking veranderen de bankregel en de datum niet.",
+                "Hoort een betaling bij een factuur in plaats van bij de kosten, kies dan *Afletteren* en daarna de factuur.",
                 "In een afgesloten periode kun je niets meer aanpassen.",
             ]),
         ["kolommenbalans"] = new("Kolommenbalans",

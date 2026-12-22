@@ -136,6 +136,7 @@
     private string? btwCode;
     private string? omschrijving;
     private bool bezig;
+    private bool bevestigd;
     private string relatie = "";
     private string soort = "";
     private bool alleenTegenpartij;
@@ -253,8 +254,10 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        // Na een melding staat de knop nergens meer in de aandacht: terug naar het zoekveld, zodat Esc en de pijltjes blijven werken.
+        if (firstRender || (bevestigd && !bezig && Fouten is { Count: > 0 }))
         {
+            bevestigd = false;
             await zoekveld.FocusAsync();
         }
     }
@@ -307,7 +310,7 @@
 
     private async Task Bevestig()
     {
-        bezig = true;
+        (bezig, bevestigd) = (true, true);
         var verschil = !Kiezen && afboeken && Verschil != 0 ? new Verschilafboeking(rekening ?? "", btwCode, omschrijving) : null;
         await Afletteren.InvokeAsync(([.. gekozen], verschil));
         bezig = false;

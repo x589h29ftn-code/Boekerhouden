@@ -2,6 +2,7 @@
 @using Boekerhouden.Boekhouding.Grootboek
 @inject GrootboekDienst Grootboek
 @inject ActivaDienst Activa
+@inject BankDienst Bank
 
 <AdministratieKader Id="Id" Titel="Boeking" Actief="/journaal" BijOpenen="Open" Terug="@Terug">
     <Acties>
@@ -16,6 +17,10 @@
         else if (detail is { Vast: null } && !aanpassen && geopend is not null && MagAanpassen(geopend.Kop))
         {
             <button class="btn btn-sm btn-outline-secondary" @onclick="BeginAanpassen">Aanpassen</button>
+        }
+        @if (detail is { Mutatie: not null, Vast: null } && geopend?.Kop.Mag(Recht.Invoeren) == true)
+        {
+            <button class="btn btn-sm btn-outline-secondary" title="Deze betaling op een of meer openstaande facturen boeken" disabled="@bezig" @onclick="BeginAfletteren">Afletteren</button>
         }
         @if (detail is { Document: null, Herstelt: null } && !aanpassen && geopend?.Kop.Mag(Recht.Boekhouden) == true && IsMemoriaal)
         {
@@ -148,6 +153,10 @@
             }
             </div>
         }
+        @if (betaling is { } bij)
+        {
+            <OpenpostenVenster Verwerking="bij.Verwerking" Kader="geopend" Voorgekozen="bij.Posten" Fouten="fouten" Afletteren="Afletteren" Gesloten="() => betaling = null" />
+        }
     </ChildContent>
 </AdministratieKader>
 
@@ -188,7 +197,7 @@
         // Ook na een boeking die niet bestond (detail leeg): vergelijken met wat er het laatst is geladen.
         if (geopend is not null && geladenStuk != (Dagboek, Boekstuk))
         {
-            (toonEerder, bericht) = (false, null);
+            (toonEerder, bericht, betaling) = (false, null, null);
             await Laad();
         }
     }
@@ -241,6 +250,43 @@
     private void BeginAanpassen() => (aanpassen, bericht) = (true, null);
 
     private void Annuleren() => aanpassen = false;
+
+    private Geboektebetaling? betaling;
+    private IReadOnlyList<string>? fouten;
+    private bool bezig;
+
+    /// <summary>De openstaande posten bij de bankmutatie van deze boeking: een betaling die op de kosten staat, hoort bij een factuur.</summary>
+    private async Task BeginAfletteren()
+    {
+        (bezig, fouten, bericht) = (true, null, null);
+        betaling = await Bank.Geboekt(geopend!.Wie, Id, detail!.Mutatie!.Value);
+        bezig = false;
+        if (betaling is null)
+        {
+            await Laad();
+        }
+    }
+
+    private async Task Afletteren((IReadOnlyList<Guid> Posten, Verschilafboeking? Verschil) keuze)
+    {
+        if (bezig || betaling is not { } bij)
+        {
+            return;
+        }
+
+        bezig = true;
+        var uitkomst = await Bank.AlsnogAfletteren(geopend!.Wie, Id, bij.Verwerking.Mutatie.Id, keuze.Posten, keuze.Verschil);
+        bezig = false;
+        fouten = uitkomst.Fouten;
+        if (uitkomst.IsGelukt)
+        {
+            betaling = null;
+            await Laad();
+            bericht = bij.Verwerking.OpenPosten.Where(p => keuze.Posten.Contains(p.Id)).ToList() is [var enige]
+                ? $"Afgeletterd op {bij.Verwerking.Relaties.FirstOrDefault(r => r.Code == enige.Relatie)?.Naam ?? enige.Relatie}, factuur {enige.Factuurnummer}."
+                : $"Afgeletterd op {keuze.Posten.Count} facturen.";
+        }
+    }
 
     private async Task Opgeslagen(string melding)
     {

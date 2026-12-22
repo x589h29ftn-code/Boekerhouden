@@ -552,6 +552,11 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     een teruggedraaide mutatie niet nog eens uit het geheugen boeken (`BankLerenTests`,
     `AutoherkenningTests`). Voorgesteld en nog niet gebouwd: zie §2, *Automatisch boeken slimmer*.
 
+57. **Een betaling op de kosten alsnog afletteren** (22 december), op verzoek: via kolommenbalans, grootboekkaart en boeking
+    kwam de gebruiker bij *Aanpassen* uit, en daar was geen factuur te kiezen. Op een bankboeking staat nu *Afletteren*, met
+    het venster van de openstaande posten; de boeking krijgt een nieuwe versie op de factuur (`BankDienst.AlsnogAfletteren`,
+    `BankAlsnogAfletterenTests`). Werkt ook van de verkeerde factuur naar de goede.
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 
