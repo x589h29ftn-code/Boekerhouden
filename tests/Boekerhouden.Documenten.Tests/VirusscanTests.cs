@@ -15,7 +15,7 @@ public sealed class VirusscanTests
     {
         using var clamd = new NepClamd();
 
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, clamd.Scanner)
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(), clamd.Scanner)
             .HerkenAsync(new MemoryStream(PdfHerkenningTests.Webwinkelfactuur()), "factuur.pdf");
 
         Assert.NotNull(resultaat.Factuur);
@@ -29,7 +29,7 @@ public sealed class VirusscanTests
         using var clamd = new NepClamd();
         var bestand = Encoding.ASCII.GetBytes("%PDF-1.7 " + Teken);
 
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, clamd.Scanner).HerkenAsync(new MemoryStream(bestand), "factuur.pdf");
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(), clamd.Scanner).HerkenAsync(new MemoryStream(bestand), "factuur.pdf");
 
         Assert.True(resultaat.Geweigerd);
         Assert.Null(resultaat.Factuur);
@@ -46,7 +46,7 @@ public sealed class VirusscanTests
             poort = ((IPEndPoint)vrij.LocalEndpoint).Port;
         }
 
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new ClamAvScanner("127.0.0.1", poort))
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(), new ClamAvScanner("127.0.0.1", poort))
             .HerkenAsync(new MemoryStream(PdfHerkenningTests.Webwinkelfactuur()), "factuur.pdf");
 
         Assert.Null(resultaat.Factuur);

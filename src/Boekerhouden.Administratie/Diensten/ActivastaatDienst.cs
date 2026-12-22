@@ -26,7 +26,7 @@ public sealed record Staatvoorstel(string Bestandsnaam, Ingelezenstaat Staat, Da
 /// Eerst een voorstel met per groep de rekeningen en de aansluiting op de totalen van de staat en op het grootboek per
 /// de dag na de staat; overnemen pas als de gebruiker dat kiest. Recht Boekhouden.
 /// </summary>
-public sealed class ActivastaatDienst(Toegang toegang, ActivaDienst activa, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners)
+public sealed class ActivastaatDienst(Toegang toegang, ActivaDienst activa, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners, Documenten.IDocumentlezer lezer)
 {
     public const int MaximumBytes = 20 * 1024 * 1024;
 
@@ -64,7 +64,7 @@ public sealed class ActivastaatDienst(Toegang toegang, ActivaDienst activa, Audi
         Ingelezenstaat staat;
         try
         {
-            staat = soort == "pdf" ? Documenten.PdfActivastaat.Lees(bytes) : Documenten.ExcelActivastaat.Lees(new MemoryStream(bytes));
+            staat = soort == "pdf" ? Documenten.PdfActivastaat.Lees(await lezer.Woorden(bytes, annulering)) : await lezer.Excelstaat(bytes, annulering);
         }
         catch (Documenten.DocumentException fout)
         {

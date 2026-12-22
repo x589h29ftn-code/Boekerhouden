@@ -187,24 +187,8 @@ public static class Opstart
             services.AddSingleton<IVirusscanner, OntbrekendeVirusscanner>();
         }
 
-        // Tekstherkenning (OCR) voor scans en foto's: PaddleOCR (de modellen naast de app; leest foto's van bonnen veel
-        // beter), anders Tesseract als hij te starten is (pad in "Ocr:Tesseract", anders het zoekpad en de gebruikelijke
-        // installatiemappen). "Ocr:Motor" = "tesseract" kiest Tesseract. Zonder motor blijven scans in Te verwerken met
-        // een melding. De modellen van PaddleOCR laden pas bij de eerste scan of foto (het laden kost tijd en geheugen,
-        // en de meeste facturen zijn PDF's met tekst); laden ze dan niet, dan Tesseract. De container ruimt ze op.
-        if (configuratie.GetValue("Ocr:Aan", true))
-        {
-            var ingesteld = configuratie["Ocr:Tesseract"];
-            var kiesTesseract = string.Equals(configuratie["Ocr:Motor"], "tesseract", StringComparison.OrdinalIgnoreCase);
-            if (!kiesTesseract && PaddleOcr.ModellenAanwezig())
-            {
-                services.AddSingleton<IOcrMotor>(_ => new UitgesteldeOcr(() => PaddleOcr.Zoek(), () => TesseractOcr.Zoek(ingesteld)));
-            }
-            else if (TesseractOcr.Zoek(ingesteld) is { } tesseract)
-            {
-                services.AddSingleton<IOcrMotor>(tesseract);
-            }
-        }
+        // Documenten van buiten opent de app nooit zelf, maar een apart, afgeschermd proces (beveiliging §4.15).
+        Documentlezing.Voegtoe(services, configuratie);
 
         return identiteit;
     }

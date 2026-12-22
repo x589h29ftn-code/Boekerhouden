@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Boekerhouden.Documenten\Boekerhouden.Documenten.csproj" />
     <ProjectReference Include="..\Boekerhouden.Huisstijl\Boekerhouden.Huisstijl.csproj" />
     <ProjectReference Include="..\Boekerhouden.Import\Boekerhouden.Import.csproj" />
+    <!-- Een eigen programma naast de app: opent documenten van buiten in een afgeschermd proces. -->
+    <ProjectReference Include="..\Boekerhouden.Lezer\Boekerhouden.Lezer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

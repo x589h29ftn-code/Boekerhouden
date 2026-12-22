@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Boekerhouden.Documenten\Boekerhouden.Documenten.csproj" />
+    <ProjectReference Include="..\..\src\Boekerhouden.Lezer\Boekerhouden.Lezer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

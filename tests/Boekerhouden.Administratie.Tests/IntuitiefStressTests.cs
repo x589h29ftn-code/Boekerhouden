@@ -46,7 +46,7 @@ public sealed class IntuitiefStressTests(AdministratieFixture app, ITestOutputHe
         foreach (var b in bestanden)
         {
             var verwacht = b.Map switch { "bank" => Inleessoort.Bank, "verkoop" => Inleessoort.Verkoop, _ => Inleessoort.Inkoop };
-            var soort = InleesDienst.Herken(b.Naam, b.Inhoud, Eigen, PdfTekst.Woorden);
+            var soort = InleesDienst.Herken(b.Naam, b.Inhoud, Eigen, InleesDienst.IsPdf(b.Inhoud) ? PdfTekst.Woorden(b.Inhoud) : null);
             if (soort != verwacht)
             {
                 fout.Add($"{b.Map}/{b.Naam}: {soort}");

@@ -33,7 +33,7 @@ public sealed class VerkoopimportDienst(
     AuditDienst audit,
     TimeProvider tijd,
     IEnumerable<IVirusscanner> virusscanners,
-    IEnumerable<IOcrMotor> ocrMotoren,
+    IDocumentlezer lezer,
     Inzagelog inzage)
 {
     public Task<Verkoopinleesuitkomst> Lees(Uitvoerder wie, Guid administratie, Stream inhoud, string bestandsnaam, string? inhoudstype, CancellationToken annulering = default) =>
@@ -101,8 +101,7 @@ public sealed class VerkoopimportDienst(
 
             var a = await db.Administraties.AsNoTracking().SingleAsync(x => x.Id == administratie, annulering);
             var eigen = new EigenGegevens(a.Ibans, a.BtwNummer is null ? [] : [a.BtwNummer], [a.Naam]);
-            var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
-            var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
+            var herkenning = await Factuurherkenning.Standaard(eigen, lezer, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
             var herkend = ZonderEigenKvk(herkenning.Factuur ?? new HerkendeFactuur(Herkenningsbron.Tekst), a.KvkNummer);
 
             var context = await verkoop.Context(wie, administratie);
@@ -238,14 +237,13 @@ public sealed class VerkoopimportDienst(
             return null;
         }
 
-        var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
         if (bestand.Inhoudstype == "application/pdf")
         {
             IReadOnlyList<Tekstwoord> woorden;
             try
             {
-                woorden = PdfTekst.Woorden(bestand.Inhoud);
-                if (woorden.Count < 5 && ocr is not null && await ocr.LeesAsync(bestand.Inhoud, annulering) is { } laag)
+                woorden = await lezer.Woorden(bestand.Inhoud, annulering);
+                if (woorden.Count < 5 && lezer.KanOcr && await lezer.Ocr(bestand.Inhoud, annulering) is { } laag)
                 {
                     woorden = laag.Woorden;
                 }
@@ -265,7 +263,7 @@ public sealed class VerkoopimportDienst(
 
         try
         {
-            if (ocr is not null && await ocr.LeesAsync(bestand.Inhoud, annulering) is { Pdf: { } pdf } foto)
+            if (lezer.KanOcr && await lezer.Ocr(bestand.Inhoud, annulering) is { Pdf: { } pdf } foto)
             {
                 return new(pdf, null, foto.Woorden, bestand.Bestandsnaam);
             }

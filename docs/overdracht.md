@@ -437,7 +437,7 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     migratie `Rijbeveiliging`): valkuil voor nieuwe tabellen met een `AdministratieId`: in de migratie
     `Rijbeveiligingsregels.Zet("Tabel")` toevoegen (`RijbeveiligingTests` faalt anders); code die buiten `Toegang`
     om over administraties heen moet, zet `Systeemtaak` (bewust en met een reden); de testrol mag geen superuser zijn
-    (de CI maakt de rol `sifer`). Nog open in §4.14: aparte databaserollen, documenten lezen in een apart proces, de
+    (de CI maakt de rol `sifer`). Nog open in §4.14: aparte databaserollen, de
     toegangstest per route voor de API, de tweede back-uplocatie, ondertekenen van de apps.
 
 41. **Externe review van punt 39 en 40** (21 december): kritisch nagelopen, ook door een lezer zonder voorkennis. Gevonden
@@ -449,6 +449,15 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     oude leesbare sleutels bleven geldig; de Windows-app werd zonder controle van de lockbestanden gemaakt. In de app:
     contrast (WCAG AA, bewaakt in `BronTests`), de loep altijd boven de vinger, ook gedraaid. Les: bij elke controle ook
     proberen hem te omzeilen, en bij elke beperking nagaan hoe iemand er weer in komt.
+
+42. **Documenten lezen in een apart proces** (22 december, beveiliging §4.15): de app opent geen PDF, foto of Excel meer
+    zelf. `Sifer.Lezer` (`src/Boekerhouden.Lezer`) staat naast de app, krijgt per document een nieuw proces en sluit zich
+    af (Linux: Landlock en seccomp; Windows: een job en lage betrouwbaarheid, lezen en netwerk blijven daar open).
+    Diensten vragen `IDocumentlezer`: in de app is dat `Leesproces`, in tests en de opdrachtregel mag `DirecteLezer`.
+    Valkuilen: een bibliotheek in het leesproces mag geen bestand, tijdelijk bestand, lettertype of verbinding nodig
+    hebben (Excel lezen deed dat alle drie: `Vooruitstroom` en `ZonderLettertypen` in `ExcelActivastaat`); de fout
+    ziet eruit als een onleesbaar bestand, dus test een nieuwe soort altijd via `Leesproces` en niet alleen direct. Controleren:
+    `Sifer.Lezer --proef` (procedures §5). Nog open: AppContainer op Windows.
 
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste

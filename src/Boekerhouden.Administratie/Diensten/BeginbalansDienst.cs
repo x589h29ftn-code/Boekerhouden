@@ -19,7 +19,7 @@ public sealed record Beginbalansinvoer(string Rekening, decimal Bedrag, string? 
 /// De beginbalans uit de jaarrekening van vorig jaar: de PDF lezen (eerst de virusscan), per post een rekening
 /// voorstellen en de balans als één memoriaalboeking boeken, alleen als activa en passiva gelijk zijn.
 /// </summary>
-public sealed class BeginbalansDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners)
+public sealed class BeginbalansDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners, Documenten.IDocumentlezer lezer)
 {
     public const int MaximumBytes = 20 * 1024 * 1024;
 
@@ -53,7 +53,7 @@ public sealed class BeginbalansDienst(Toegang toegang, GrootboekDienst grootboek
         Jaarrekeningbalans? balans;
         try
         {
-            balans = Documenten.PdfJaarrekening.Lees(pdf);
+            balans = Documenten.PdfJaarrekening.Lees(await lezer.Woorden(pdf, annulering));
         }
         catch (Documenten.DocumentException fout)
         {

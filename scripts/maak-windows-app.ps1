@@ -24,6 +24,10 @@ foreach ($bestand in "Boekerhouden.Administratie.exe", "Boekerhouden.Administrat
     $pad = Join-Path $app $bestand
     if (Test-Path $pad) { Remove-Item $pad }
 }
+# Het aparte leesproces: zonder opent de app geen enkel document.
+foreach ($bestand in "Sifer.exe", "Sifer.Lezer.exe", "Sifer.Lezer.runtimeconfig.json") {
+    if (-not (Test-Path (Join-Path $app $bestand))) { throw "$bestand ontbreekt" }
+}
 Copy-Item scripts\windows\LEESMIJ.txt $app
 
 Write-Host "Zip maken..."

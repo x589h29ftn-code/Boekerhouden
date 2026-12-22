@@ -15,7 +15,7 @@ public sealed record Loonjournaalvoorstel(string Bestandsnaam, Loonjournaal Jour
 /// salarispakket een rekening van de administratie voorstellen (onthouden, hetzelfde nummer of dezelfde naam) en de
 /// koppelingen onthouden voor de volgende keer. Boeken gaat daarna via het memoriaal, in balans.
 /// </summary>
-public sealed class LoonjournaalDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners)
+public sealed class LoonjournaalDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, IEnumerable<Documenten.IVirusscanner> virusscanners, Documenten.IDocumentlezer lezer)
 {
     public const int MaximumBytes = 20 * 1024 * 1024;
 
@@ -51,7 +51,7 @@ public sealed class LoonjournaalDienst(Toegang toegang, GrootboekDienst grootboe
         Loonjournaal? journaal;
         try
         {
-            journaal = Documenten.PdfLoonjournaal.Lees(pdf);
+            journaal = Documenten.PdfLoonjournaal.Lees(await lezer.Woorden(pdf, annulering));
         }
         catch (Documenten.DocumentException fout)
         {

@@ -28,33 +28,34 @@ public sealed class UblHerkenner : IFactuurHerkenner
 /// Een PDF: eerst een ingesloten e-factuur (UBL als bijlage in de PDF), anders de tekstlaag met de tekstanalyse.
 /// Een PDF zonder tekst (een scan) levert niets op; die is voor de OCR-motor.
 /// </summary>
+/// <param name="lezer">Opent de PDF (in de app een apart proces).</param>
 /// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
-public sealed class PdfFactuurHerkenner(EigenGegevens eigen, PdfInhoud? gelezen = null) : IFactuurHerkenner
+public sealed class PdfFactuurHerkenner(EigenGegevens eigen, IDocumentlezer lezer, PdfInhoud? gelezen = null) : IFactuurHerkenner
 {
     public bool Kan(string bestandsnaam, string? inhoudstype) =>
         Path.GetExtension(bestandsnaam).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || inhoudstype is "application/pdf";
 
-    public Task<HerkendeFactuur?> HerkenAsync(Stream inhoud, string bestandsnaam, CancellationToken annulering = default)
+    public async Task<HerkendeFactuur?> HerkenAsync(Stream inhoud, string bestandsnaam, CancellationToken annulering = default)
     {
-        var pdf = gelezen ?? PdfTekst.Lees(inhoud);
+        var pdf = gelezen ?? await lezer.Lees(PdfTekst.LeesBegrensd(inhoud), annulering).ConfigureAwait(false);
         foreach (var bijlage in pdf.Bijlagen.Where(b => b.Naam.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
         {
             using var xml = new MemoryStream(bijlage.Inhoud);
             if (UblFactuurLezer.IsUbl(xml))
             {
-                return Task.FromResult<HerkendeFactuur?>(UblFactuurLezer.Lees(xml));
+                return UblFactuurLezer.Lees(xml);
             }
         }
 
         if (pdf.IsScan)
         {
-            return Task.FromResult<HerkendeFactuur?>(null);
+            return null;
         }
 
         var herkend = Factuurtekst.Analyseer(pdf.Tekst, Herkenningsbron.Tekst, eigen.Ibans, eigen.BtwNummers, eigen.Namen);
         var zichtbaar = Factuurtekst.Ibans(pdf.Tekst).ToHashSet(StringComparer.Ordinal);
         List<string> verborgen = [.. Factuurtekst.Ibans(pdf.Verborgen, eigen.Ibans).Where(i => !zichtbaar.Contains(i))];
-        return Task.FromResult<HerkendeFactuur?>(verborgen.Count > 0 ? herkend with { VerborgenIbans = verborgen } : herkend);
+        return verborgen.Count > 0 ? herkend with { VerborgenIbans = verborgen } : herkend;
     }
 }
 
@@ -72,11 +73,12 @@ public sealed record Herkenningsresultaat(HerkendeFactuur? Factuur, string? Meld
 /// Een scan of foto (een PDF zonder tekst, of een JPEG of PNG) gaat daarna door de OCR, als die er is; de tekst gaat door
 /// dezelfde tekstanalyse als een PDF.
 /// </remarks>
-public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, EigenGegevens? eigen = null)
+public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IDocumentlezer lezer, IVirusscanner? virusscanner = null, EigenGegevens? eigen = null)
 {
+    /// <param name="lezer">Opent PDF's, scans en foto's (in de app een apart proces).</param>
     /// <param name="gelezen">De PDF als die al gelezen is (van precies dit bestand): dan niet nog eens.</param>
-    public static Factuurherkenning Standaard(EigenGegevens eigen, IVirusscanner? virusscanner = null, OcrLezer? ocr = null, PdfInhoud? gelezen = null) =>
-        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen, gelezen)], virusscanner, ocr, eigen);
+    public static Factuurherkenning Standaard(EigenGegevens eigen, IDocumentlezer lezer, IVirusscanner? virusscanner = null, PdfInhoud? gelezen = null) =>
+        new([new UblHerkenner(), new PdfFactuurHerkenner(eigen, lezer, gelezen)], lezer, virusscanner, eigen);
 
     public Task<Herkenningsresultaat> HerkenAsync(Stream inhoud, string bestandsnaam, string? inhoudstype = null, CancellationToken annulering = default) =>
         HerkenAsync(inhoud, bestandsnaam, inhoudstype, null, annulering);
@@ -131,7 +133,7 @@ public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IV
             return new(Factuurtekst.Analyseer(gelezen, Herkenningsbron.Ocr, bekend.Ibans, bekend.BtwNummers, bekend.Namen), null, Ocr: new Ocrlaag(bekendeTekst, null));
         }
 
-        if (ocr is null)
+        if (!lezer.KanOcr)
         {
             return new(null, "Geen tekst gevonden: dit lijkt een scan of foto. Daarvoor is tekstherkenning (Tesseract) nodig, en die is hier niet geïnstalleerd.");
         }
@@ -139,9 +141,9 @@ public sealed class Factuurherkenning(IEnumerable<IFactuurHerkenner> motoren, IV
         Ocrlaag? laag;
         try
         {
-            laag = await ocr.LeesAsync(kopie.ToArray(), annulering).ConfigureAwait(false);
+            laag = await lezer.Ocr(kopie.ToArray(), annulering).ConfigureAwait(false);
         }
-        catch (Exception fout) when (fout is DocumentException or TimeoutException)
+        catch (DocumentException fout)
         {
             return new(null, fout.Message);
         }

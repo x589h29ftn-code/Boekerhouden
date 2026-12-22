@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- De Windows-job om het leesproces (Lezen/Leesjob.cs, LibraryImport). -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Boekerhouden.Boekhouding\Boekerhouden.Boekhouding.csproj" />
   </ItemGroup>
@@ -19,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Boekerhouden.Documenten.Tests" />
+    <InternalsVisibleTo Include="Sifer.Lezer" />
   </ItemGroup>
 
 </Project>

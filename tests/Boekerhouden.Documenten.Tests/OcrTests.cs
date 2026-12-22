@@ -66,7 +66,7 @@ public sealed class OcrTests
     [OcrFact]
     public async Task Foto_van_een_factuur_wordt_herkend_en_een_pdf()
     {
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, ocr: new OcrLezer(OcrFactAttribute.Tesseract))
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(OcrFactAttribute.Tesseract))
             .HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
 
         var f = resultaat.Factuur!;
@@ -81,7 +81,7 @@ public sealed class OcrTests
     [OcrFact]
     public async Task Gescande_pdf_zonder_tekst_gaat_door_de_ocr()
     {
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, ocr: new OcrLezer(OcrFactAttribute.Tesseract))
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(OcrFactAttribute.Tesseract))
             .HerkenAsync(new MemoryStream(GescandePdf()), "scan.pdf", "application/pdf");
 
         Assert.Equal(("KV-2026-0815", 484m), (resultaat.Factuur!.Factuurnummer, resultaat.Factuur.TotaalInclusief));
@@ -105,7 +105,7 @@ public sealed class OcrTests
     [Fact]
     public async Task Zonder_ocr_blijft_een_foto_liggen_met_een_melding()
     {
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen).HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer()).HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
 
         Assert.Null(resultaat.Factuur);
         Assert.Contains("tekstherkenning (Tesseract)", resultaat.Melding, StringComparison.Ordinal);
@@ -165,7 +165,7 @@ public sealed class OcrTests
         Assert.Equal("De tekstherkenning (OCR) kon niet starten.", fout.Message);
 
         // Als bij een scan die de motor niet kan lezen: de herkenning geeft de melding, de factuur blijft liggen.
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, ocr: new OcrLezer(uitgesteld)).HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(uitgesteld)).HerkenAsync(new MemoryStream(Scan()), "bon.png", "image/png");
         Assert.Equal((null, fout.Message), (resultaat.Factuur, resultaat.Melding));
     }
 

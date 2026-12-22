@@ -340,7 +340,7 @@ public static class PdfTekst
         }
     }
 
-    private static byte[] LeesBegrensd(Stream stream)
+    internal static byte[] LeesBegrensd(Stream stream)
     {
         using var kopie = new MemoryStream();
         var buffer = new byte[81920];

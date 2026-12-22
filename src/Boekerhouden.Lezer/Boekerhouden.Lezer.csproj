@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Het leesproces: opent PDF's, scans, foto's en Excel van buiten, apart van de app en afgeschermd (beveiliging §4.15).
+       Verwijst bewust alleen naar het lezen van documenten: geen database, geen webserver. Het staat naast de app. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Zichtbaar voor de gebruiker (Taakbeheer, een melding van een virusscanner): de productnaam. -->
+    <AssemblyName>Sifer.Lezer</AssemblyName>
+    <AssemblyTitle>Sifer documentlezer</AssemblyTitle>
+    <Product>Sifer</Product>
+    <RootNamespace>Boekerhouden.Lezer</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>nl</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Boekerhouden.Documenten\Boekerhouden.Documenten.csproj" />
+  </ItemGroup>
+
+</Project>

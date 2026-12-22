@@ -139,20 +139,21 @@ public sealed class LokaleAppTests(ITestOutputHelper uitvoer) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task De_tekstherkenning_laadt_pas_bij_de_eerste_scan()
+    public async Task Het_leesproces_start_pas_bij_het_eerste_document()
     {
-        // De diensten die hem gebruiken zijn er, maar de modellen zijn nog niet geladen (dat kost tijd en geheugen bij
-        // elke start, ook als er die dag geen scan komt).
+        // De diensten die het gebruiken zijn er, maar er draait nog niets (dat kost tijd en geheugen bij elke start, ook als
+        // er die dag geen document komt).
         Assert.True(PaddleOcr.ModellenAanwezig());
         var eigen = Bouw();
         _ = eigen.GetRequiredService<InkoopDienst>();
         _ = eigen.GetRequiredService<StapelDienst>();
-        var motor = Assert.IsType<UitgesteldeOcr>(Assert.Single(eigen.GetServices<IOcrMotor>()));
-        Assert.False(motor.Geladen);
+        var lezer = Assert.IsType<Leesproces>(Assert.Single(eigen.GetServices<IDocumentlezer>()));
+        Assert.True(lezer.KanOcr);
+        Assert.Null(lezer.Afscherming);
 
-        // De container ruimt hem op (een geregistreerde instantie zou blijven hangen).
+        // De container ruimt hem op, met de processen die klaarstaan.
         await eigen.DisposeAsync();
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => motor.LeesAsync([1]));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => lezer.Lees("%PDF-"u8.ToArray()));
     }
 
     private ServiceProvider Bouw(Action<IServiceCollection>? extra = null)

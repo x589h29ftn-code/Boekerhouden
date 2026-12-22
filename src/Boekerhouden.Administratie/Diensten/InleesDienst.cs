@@ -40,7 +40,8 @@ public sealed class InleesDienst(
     InkoopDienst inkoop,
     VerkoopimportDienst verkoop,
     BankDienst bank,
-    IEnumerable<IVirusscanner> virusscanners)
+    IEnumerable<IVirusscanner> virusscanners,
+    IDocumentlezer lezer)
 {
     /// <summary>Hoe groot een bestand mag zijn: het grootste van wat de werklijsten aannemen.</summary>
     public const int MaximumBytes = 20 * 1024 * 1024;
@@ -74,22 +75,23 @@ public sealed class InleesDienst(
         // Een PDF wordt hier één keer gelezen (na de scan); inkoop en verkoop krijgen hem zo mee en lezen of scannen hem
         // niet nog eens.
         PdfInhoud? pdf = null;
-        IReadOnlyList<Tekstwoord> LeesPdf(byte[] bytes)
+        IReadOnlyList<Tekstwoord>? woorden = null;
+        if (IsPdfbestand(naam, inhoud) && await MagOpenen(inhoud, annulering))
         {
             try
             {
-                pdf = PdfTekst.Lees(bytes);
-                return pdf.Woorden;
+                pdf = await lezer.Lees(inhoud, annulering);
+                woorden = pdf.Woorden;
             }
             catch (DocumentException)
             {
                 // Bijv. een kapotte bijlage: dan alleen de woorden om te zien wat het is; inkoop of verkoop leest hem dan
                 // zelf (en meldt wat er mis is).
-                return PdfTekst.Woorden(bytes);
+                woorden = await WoordenOfNiets(inhoud, annulering);
             }
         }
 
-        var soort = Herken(naam, inhoud, eigen, await MagOpenen(inhoud, naam, annulering) ? LeesPdf : null);
+        var soort = Herken(naam, inhoud, eigen, woorden);
         switch (soort)
         {
             case Inleessoort.Bank:
@@ -134,14 +136,8 @@ public sealed class InleesDienst(
     }
 
     /// <summary>Of een PDF geopend mag worden om te herkennen: alleen na een schone virusscan (zonder scanner: lokaal, mag).</summary>
-    private async Task<bool> MagOpenen(byte[] inhoud, string naam, CancellationToken annulering)
+    private async Task<bool> MagOpenen(byte[] inhoud, CancellationToken annulering)
     {
-        // Op naam én op inhoud: een PDF met een andere extensie wordt ook als PDF geopend (Herken), dus ook gescand.
-        if (!naam.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !IsPdf(inhoud))
-        {
-            return true;
-        }
-
         if (virusscanners.FirstOrDefault() is not { } scanner)
         {
             return true;
@@ -150,6 +146,26 @@ public sealed class InleesDienst(
         var scan = await scanner.ScanAsync(new MemoryStream(inhoud), annulering);
         return scan.Uitslag == Scanuitslag.Schoon;
     }
+
+    private async Task<IReadOnlyList<Tekstwoord>?> WoordenOfNiets(byte[] pdf, CancellationToken annulering)
+    {
+        try
+        {
+            return await lezer.Woorden(pdf, annulering);
+        }
+        catch (DocumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Of dit als PDF gelezen moet worden om te zien wat het is. Op naam én op inhoud: een PDF met een andere extensie
+    /// telt ook, behalve als de extensie al zegt wat het is (een bankbestand of een foto).
+    /// </summary>
+    private static bool IsPdfbestand(string naam, byte[] inhoud) =>
+        Path.GetExtension(naam).ToLowerInvariant() is var extensie && !Bankextensies.Contains(extensie) && !Afbeeldingen.Contains(extensie)
+        && (extensie == ".pdf" || IsPdf(inhoud));
 
     internal static bool IsPdf(byte[] inhoud) =>
         Encoding.Latin1.GetString(inhoud, 0, Math.Min(inhoud.Length, 4096)).StartsWith("%PDF-", StringComparison.Ordinal);
@@ -184,10 +200,10 @@ public sealed class InleesDienst(
     }
 
     /// <summary>
-    /// De soort van een bestand, op naam en inhoud. <paramref name="pdfWoorden"/> leest de tekst van een PDF; leeg als
-    /// de PDF niet geopend mag worden (dan inkoop).
+    /// De soort van een bestand, op naam en inhoud. <paramref name="pdfWoorden"/> is de tekst van een PDF; leeg als de PDF
+    /// niet geopend mag worden of niet te lezen is (dan inkoop).
     /// </summary>
-    internal static Inleessoort Herken(string naam, byte[] inhoud, Eigengegevens eigen, Func<byte[], IReadOnlyList<Tekstwoord>>? pdfWoorden)
+    internal static Inleessoort Herken(string naam, byte[] inhoud, Eigengegevens eigen, IReadOnlyList<Tekstwoord>? pdfWoorden)
     {
         var extensie = Path.GetExtension(naam).ToLowerInvariant();
         if (Bankextensies.Contains(extensie))
@@ -203,22 +219,7 @@ public sealed class InleesDienst(
         var begin = Encoding.UTF8.GetString(inhoud, 0, Math.Min(inhoud.Length, 4096));
         if (extensie == ".pdf" || begin.StartsWith("%PDF-", StringComparison.Ordinal))
         {
-            if (pdfWoorden is null)
-            {
-                return Inleessoort.Inkoop;
-            }
-
-            IReadOnlyList<Tekstwoord> woorden;
-            try
-            {
-                woorden = pdfWoorden(inhoud);
-            }
-            catch (DocumentException)
-            {
-                return Inleessoort.Inkoop;
-            }
-
-            return HerkenTekst(string.Join(' ', woorden.Select(w => w.Tekst)), eigen);
+            return pdfWoorden is null ? Inleessoort.Inkoop : HerkenTekst(string.Join(' ', pdfWoorden.Select(w => w.Tekst)), eigen);
         }
 
         if (begin.Contains("camt.053", StringComparison.OrdinalIgnoreCase))

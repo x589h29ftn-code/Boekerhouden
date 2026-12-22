@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Writer;
@@ -62,6 +63,27 @@ public sealed partial class TesseractOcr : IOcrMotor
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tesseract-OCR", "tesseract.exe");
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Tesseract-OCR", "tesseract.exe");
         }
+    }
+
+    /// <summary>
+    /// Het volledige pad van Tesseract als het geïnstalleerd is, zonder het te starten; anders leeg. Een instelling die
+    /// nergens naar verwijst, telt niet.
+    /// </summary>
+    public static string? Pad(string? ingesteld = null)
+    {
+        var zoekpad = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var kandidaat in Kandidaten(ingesteld))
+        {
+            var naam = OperatingSystem.IsWindows() && !Path.HasExtension(kandidaat) ? kandidaat + ".exe" : kandidaat;
+            var paden = Path.IsPathRooted(naam) ? [naam] : zoekpad.Select(m => Path.Combine(m, naam));
+            if (paden.FirstOrDefault(File.Exists) is { } pad)
+            {
+                // Het echte bestand, niet een verwijzing: de afscherming staat precies dat ene programma toe.
+                return File.ResolveLinkTarget(pad, returnFinalTarget: true)?.FullName ?? Path.GetFullPath(pad);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Tesseract als hij te starten is (met de beschikbare talen), anders leeg: dan is er geen OCR.</summary>
@@ -236,9 +258,34 @@ public sealed class OcrLezer(IOcrMotor motor)
         : inhoud.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']) ? "png"
         : null;
 
-    /// <summary>De woorden van één afbeelding uit een PDF (zie <see cref="Afbeeldingen(byte[], long, int)"/>), in PDF-punten.</summary>
-    public async Task<IReadOnlyList<Tekstwoord>> LeesPaginaAsync(int pagina, byte[] afbeelding, PdfPlek plek, CancellationToken annulering = default) =>
-        [.. NaarPunten(pagina, await motor.LeesAsync(Scan(afbeelding), annulering).ConfigureAwait(false), plek)];
+    /// <summary>
+    /// De scans van deze pagina's van een PDF een voor een, met eigen grenzen (een stapel mag groter zijn dan een factuur).
+    /// Een pagina zonder beeld, of een die niet te lezen is, komt terug zonder woorden.
+    /// </summary>
+    public async IAsyncEnumerable<Stapelscan> LeesPaginasAsync(byte[] pdf, IReadOnlyList<int> paginas, [EnumeratorCancellation] CancellationToken annulering = default)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ArgumentNullException.ThrowIfNull(paginas);
+        using var document = Open(pdf, PdfStapel.MaximumBytes);
+        foreach (var pagina in paginas)
+        {
+            annulering.ThrowIfCancellationRequested();
+            IReadOnlyList<Tekstwoord> woorden = [];
+            try
+            {
+                if (Beeld(document, pagina) is var (afbeelding, plek))
+                {
+                    woorden = [.. NaarPunten(pagina, await motor.LeesAsync(Scan(afbeelding), annulering).ConfigureAwait(false), plek)];
+                }
+            }
+            catch (Exception fout) when (fout is TimeoutException or DocumentException && motor is not UitgesteldeOcr { ZonderMotor: true })
+            {
+                // Een pagina die niet te lezen is, blijft zonder tekst.
+            }
+
+            yield return new Stapelscan(pagina, woorden);
+        }
+    }
 
     /// <summary>
     /// Een gescande pagina klaar voor de tekstherkenning: grijs met vloeiende randen op een werkbare maat en met het
@@ -321,47 +368,66 @@ public sealed class OcrLezer(IOcrMotor motor)
     /// Per pagina van een PDF zonder tekst de grootste afbeelding (de scan) met zijn plek: JPEG zoals hij erin staat,
     /// andere soorten als PNG. Een afbeelding die niet te lezen is, slaat de OCR over.
     /// </summary>
-    public static IReadOnlyList<(int Pagina, byte[] Afbeelding, PdfPlek Plek)> Afbeeldingen(byte[] pdf) => Afbeeldingen(pdf, PdfTekst.MaximumBytes, PdfTekst.MaximumPaginas);
-
-    /// <summary>Als <see cref="Afbeeldingen(byte[])"/>, met eigen grenzen (een stapel mag groter zijn dan een factuur).</summary>
-    public static IReadOnlyList<(int Pagina, byte[] Afbeelding, PdfPlek Plek)> Afbeeldingen(byte[] pdf, long maximumBytes, int maximumPaginas)
+    public static IReadOnlyList<(int Pagina, byte[] Afbeelding, PdfPlek Plek)> Afbeeldingen(byte[] pdf)
     {
         ArgumentNullException.ThrowIfNull(pdf);
-        if (pdf.Length > maximumBytes || pdf.AsSpan(0, Math.Min(pdf.Length, 1024)).IndexOf("%PDF-"u8) < 0)
-        {
-            return [];
-        }
-
-        var lijst = new List<(int, byte[], PdfPlek)>();
         try
         {
-            using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
-            foreach (var pagina in document.GetPages().Take(maximumPaginas))
+            using var document = Open(pdf, PdfTekst.MaximumBytes);
+            var lijst = new List<(int, byte[], PdfPlek)>();
+            for (var pagina = 1; pagina <= Math.Min(document.NumberOfPages, PdfTekst.MaximumPaginas); pagina++)
             {
-                if (pagina.GetImages().MaxBy(i => i.BoundingBox.Width * i.BoundingBox.Height) is not { } beeld)
+                if (Beeld(document, pagina) is var (afbeelding, plek))
                 {
-                    continue;
-                }
-
-                var b = beeld.BoundingBox;
-                var plek = new PdfPlek(pagina.Number, b.Left, b.Bottom, b.Right, b.Top);
-                var ruw = beeld.RawBytes.ToArray();
-                if (Afbeeldingssoort(ruw) == "jpeg")
-                {
-                    lijst.Add((pagina.Number, ruw, plek));
-                }
-                else if (beeld.TryGetPng(out var png))
-                {
-                    lijst.Add((pagina.Number, png, plek));
+                    lijst.Add((pagina, afbeelding, plek));
                 }
             }
+
+            return lijst;
         }
-        catch (Exception fout) when (fout is not OutOfMemoryException)
+        catch (DocumentException)
         {
             // Beschadigd of onbekend: dan geen OCR.
             return [];
         }
+    }
 
-        return lijst;
+    private static PdfDocument Open(byte[] pdf, long maximumBytes)
+    {
+        if (pdf.Length > maximumBytes || pdf.AsSpan(0, Math.Min(pdf.Length, 1024)).IndexOf("%PDF-"u8) < 0)
+        {
+            throw new DocumentException("Het bestand is geen PDF of is te groot.");
+        }
+
+        try
+        {
+            return PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+        }
+        catch (Exception fout) when (fout is not OutOfMemoryException)
+        {
+            throw new DocumentException("De PDF is niet te lezen (beschadigd of beveiligd met een wachtwoord).", fout);
+        }
+    }
+
+    /// <summary>De grootste afbeelding van een pagina met zijn plek; leeg zonder afbeelding.</summary>
+    private static (byte[] Afbeelding, PdfPlek Plek)? Beeld(PdfDocument document, int nummer)
+    {
+        try
+        {
+            var pagina = document.GetPage(nummer);
+            if (pagina.GetImages().MaxBy(i => i.BoundingBox.Width * i.BoundingBox.Height) is not { } beeld)
+            {
+                return null;
+            }
+
+            var b = beeld.BoundingBox;
+            var plek = new PdfPlek(nummer, b.Left, b.Bottom, b.Right, b.Top);
+            var ruw = beeld.RawBytes.ToArray();
+            return Afbeeldingssoort(ruw) == "jpeg" ? (ruw, plek) : beeld.TryGetPng(out var png) ? (png, plek) : null;
+        }
+        catch (Exception fout) when (fout is not OutOfMemoryException)
+        {
+            throw new DocumentException($"Pagina {nummer} is niet te lezen.", fout);
+        }
     }
 }

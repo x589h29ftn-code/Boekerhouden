@@ -11,6 +11,7 @@
     <Project Path="src/Boekerhouden.Domain/Boekerhouden.Domain.csproj" />
     <Project Path="src/Boekerhouden.Huisstijl/Boekerhouden.Huisstijl.csproj" />
     <Project Path="src/Boekerhouden.Import/Boekerhouden.Import.csproj" />
+    <Project Path="src/Boekerhouden.Lezer/Boekerhouden.Lezer.csproj" />
     <Project Path="src/Boekerhouden.Server/Boekerhouden.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -1,5 +1,7 @@
 using Boekerhouden.Boekhouding.Activa;
 using ClosedXML.Excel;
+using ClosedXML.Excel.Drawings;
+using ClosedXML.Graphics;
 
 namespace Boekerhouden.Documenten;
 
@@ -14,13 +16,17 @@ public static class ExcelActivastaat
     private const int MaxRijen = 5000;
     private const int MaxKolommen = 80;
 
-    public static Ingelezenstaat Lees(Stream inhoud)
+    /// <remarks>
+    /// Zonder iets anders op de computer aan te raken, want het leesproces mag dat niet: geen tijdelijk bestand (dat maakt
+    /// de bibliotheek alleen bij een stroom waarin teruggespoeld kan worden) en geen lettertypen van het systeem.
+    /// </remarks>
+    public static Ingelezenstaat Lees(byte[] inhoud)
     {
         ArgumentNullException.ThrowIfNull(inhoud);
         XLWorkbook boek;
         try
         {
-            boek = new XLWorkbook(inhoud);
+            boek = new XLWorkbook(new Vooruitstroom(inhoud), new LoadOptions { GraphicEngine = new ZonderLettertypen() });
         }
         catch (Exception fout) when (fout is not OutOfMemoryException)
         {
@@ -200,5 +206,27 @@ public static class ExcelActivastaat
         using var stream = new MemoryStream();
         boek.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>Alleen vooruit te lezen, zoals van het netwerk.</summary>
+    private sealed class Vooruitstroom(byte[] inhoud) : MemoryStream(inhoud, writable: false)
+    {
+        public override bool CanSeek => false;
+    }
+
+    /// <summary>Tekst meten is voor kolombreedtes en plaatjes; bij het lezen van waarden doet het er niet toe.</summary>
+    private sealed class ZonderLettertypen : IXLGraphicEngine
+    {
+        public XLPictureInfo GetPictureInfo(Stream imageStream, XLPictureFormat expectedFormat) => new(expectedFormat, 1, 1, 72, 72);
+
+        public double GetDescent(IXLFontBase font, double dpiY) => 4;
+
+        public double GetMaxDigitWidth(IXLFontBase font, double dpiX) => 7;
+
+        public double GetTextHeight(IXLFontBase font, double dpiY) => 20;
+
+        public double GetTextWidth(string text, IXLFontBase font, double dpiX) => 7 * (text?.Length ?? 0);
+
+        public GlyphBox GetGlyphBox(ReadOnlySpan<int> graphemeCluster, IXLFontBase font, Dpi dpi) => new(7, 16, 4);
     }
 }

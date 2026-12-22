@@ -71,8 +71,8 @@ internal static class Herkennen
         }
 
         await using var stream = File.OpenRead(pad);
-        var ocr = ((IOcrMotor?)PaddleOcr.Zoek() ?? TesseractOcr.Zoek()) is { } motor ? new OcrLezer(motor) : null;
-        var resultaat = await Factuurherkenning.Standaard(eigen, scanner, ocr).HerkenAsync(stream, Path.GetFileName(pad));
+        var lezer = new DirecteLezer((IOcrMotor?)PaddleOcr.Zoek() ?? TesseractOcr.Zoek());
+        var resultaat = await Factuurherkenning.Standaard(eigen, lezer, scanner).HerkenAsync(stream, Path.GetFileName(pad));
         if (resultaat.Factuur is not { } herkend)
         {
             Console.WriteLine($"{(resultaat.Geweigerd ? "Geweigerd" : "Niet herkend")}: {resultaat.Melding}");

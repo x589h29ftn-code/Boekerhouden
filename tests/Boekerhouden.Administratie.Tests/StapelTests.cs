@@ -20,13 +20,8 @@ public sealed class StapelFixture : AdministratieFixture
 
     protected override void Diensten(IServiceCollection diensten)
     {
-        // De echte tekstherkenning (als die er is) eruit: de dienst neemt de eerste motor.
-        foreach (var echt in diensten.Where(d => d.ServiceType == typeof(IOcrMotor)).ToList())
-        {
-            diensten.Remove(echt);
-        }
-
-        diensten.AddSingleton<IOcrMotor>(Ocr);
+        // De nagebootste tekstherkenning draait in het eigen proces; de laatste registratie telt.
+        diensten.AddSingleton<IDocumentlezer>(new DirecteLezer(Ocr));
         diensten.AddSingleton<IVirusscanner>(Scanner);
     }
 

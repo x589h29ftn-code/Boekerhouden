@@ -55,7 +55,7 @@ public sealed class ExcelActivastaatTests
     [Fact]
     public void Een_staat_op_een_tweede_blad_met_formules_en_samengevoegde_koppen()
     {
-        var staat = ExcelActivastaat.Lees(new MemoryStream(Staat()));
+        var staat = ExcelActivastaat.Lees(Staat());
 
         Assert.True(staat.Sluit, string.Join(" | ", staat.Signalen));
         Assert.Equal(2025, staat.Jaar);
@@ -67,7 +67,7 @@ public sealed class ExcelActivastaatTests
 
     [Fact]
     public void Geen_excelbestand_geeft_een_duidelijke_fout() =>
-        Assert.Contains(".xlsx", Assert.Throws<DocumentException>(() => ExcelActivastaat.Lees(new MemoryStream("geen excel"u8.ToArray()))).Message, StringComparison.Ordinal);
+        Assert.Contains(".xlsx", Assert.Throws<DocumentException>(() => ExcelActivastaat.Lees("geen excel"u8.ToArray())).Message, StringComparison.Ordinal);
 
     [Fact]
     public void Het_sjabloon_ingevuld_wordt_helemaal_gelezen()
@@ -94,7 +94,7 @@ public sealed class ExcelActivastaatTests
         boek.SaveAs(ingevuld);
         ingevuld.Position = 0;
 
-        var staat = ExcelActivastaat.Lees(ingevuld);
+        var staat = ExcelActivastaat.Lees(ingevuld.ToArray());
 
         Assert.True(staat.Sluit, string.Join(" | ", staat.Signalen));
         Assert.Equal(2025, staat.Jaar);

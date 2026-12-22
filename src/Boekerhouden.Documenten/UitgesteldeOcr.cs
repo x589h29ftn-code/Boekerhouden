@@ -25,6 +25,9 @@ public sealed class UitgesteldeOcr(params Func<IOcrMotor?>[] kandidaten) : IOcrM
         }
     }
 
+    /// <summary>Geen enkele kandidaat wilde starten: dan ligt het niet aan het bestand.</summary>
+    public bool ZonderMotor => Geladen && Motor() is null;
+
     /// <summary>Hangt af van de motor die het wordt, dus die wordt hier al geladen (vlak voor de eerste herkenning).</summary>
     public bool LeestZacht => Motor() is { LeestZacht: true };
 

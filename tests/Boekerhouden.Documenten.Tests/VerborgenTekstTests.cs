@@ -37,7 +37,7 @@ public sealed class VerborgenTekstTests
         Assert.Contains(Verstopt, gelezen.Verborgen, StringComparison.Ordinal);
         Assert.DoesNotContain(PdfTekst.Woorden(pdf), w => w.Tekst.Contains("RABO", StringComparison.Ordinal));
 
-        var herkend = await new PdfFactuurHerkenner(EigenGegevens.Geen).HerkenAsync(new MemoryStream(pdf), "factuur.pdf");
+        var herkend = await new PdfFactuurHerkenner(EigenGegevens.Geen, new DirecteLezer()).HerkenAsync(new MemoryStream(pdf), "factuur.pdf");
         Assert.Equal(Zichtbaar, herkend!.Iban);
         Assert.Null(herkend.AndereIbans);
         Assert.Equal([Verstopt], herkend.VerborgenIbans);
@@ -48,7 +48,7 @@ public sealed class VerborgenTekstTests
     {
         var pdf = Bouw(pagina => pagina.Regel(800, $"IBAN {Zichtbaar}").Verborgen(700, $"IBAN {Zichtbaar}"));
 
-        var herkend = await new PdfFactuurHerkenner(EigenGegevens.Geen).HerkenAsync(new MemoryStream(pdf), "factuur.pdf");
+        var herkend = await new PdfFactuurHerkenner(EigenGegevens.Geen, new DirecteLezer()).HerkenAsync(new MemoryStream(pdf), "factuur.pdf");
 
         Assert.Equal(Zichtbaar, herkend!.Iban);
         Assert.Null(herkend.VerborgenIbans);

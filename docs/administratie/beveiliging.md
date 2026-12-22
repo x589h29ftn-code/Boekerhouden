@@ -1,7 +1,7 @@
 # Beveiliging van het administratiepakket
 
 *Stand van zaken: 26 oktober 2026; besluiten B1–B5 in §7. Bijgewerkt 20 december 2026 met de lessen uit aanvallen van
-2025–2026 (§4.14).*
+2025–2026 (§4.14), en op 22 december 2026 met het aparte leesproces (§4.15).*
 
 Een administratiepakket bevat de hele financiële huishouding van een onderneming:
 
@@ -171,16 +171,16 @@ Documenten van buiten zijn de grootste technische aanvalsroute.
 | **Grenzen**: een PDF hoogstens 20 MB en 50 pagina's, en bijlagen in een PDF hoogstens 5 MB. Een bestand wordt begrensd ingelezen, dus nooit eerst helemaal in het geheugen | ✅ |
 | Een onleesbare of beveiligde PDF geeft een nette melding (`DocumentException`) en laat de app nooit vallen | ✅ |
 | **Type op inhoud, niet op extensie**: PDF aan `%PDF-`, XML aan de root, en afbeeldingen (JPEG, PNG) aan hun *magic bytes*. Al het andere wordt geweigerd | ✅ |
-| **OCR met PaddleOCR in het eigen proces** (ONNX Runtime, alleen de meegeleverde modellen, geen download; een kapotte afbeelding wordt een nette melding) en **Tesseract als eigen proces**: alleen na de virusscan; de afbeelding gaat via stdin, zonder shell en zonder bestandsnamen van de gebruiker; tijdslimiet 90 seconden, daarna wordt het proces gestopt. Een foto wordt bewaard als PDF met de foto als pagina (de foto zelf ongewijzigd erin), zodat de viewer alleen PDF toont | ✅ |
-| **Herkennen in een apart proces** met een tijd- en geheugenlimiet (bijv. 30 seconden en 512 MB), zodat een kwaadaardige PDF de app niet kan raken. Online in een aparte container zonder netwerk | F2 |
+| **Tekstherkenning** met PaddleOCR (ONNX Runtime, alleen de meegeleverde modellen, geen download, de gebruiksmeting van de bibliotheek uit) of Tesseract (de afbeelding via stdin, zonder shell en zonder bestandsnamen van de gebruiker, hoogstens 90 seconden), alleen na de virusscan en in het aparte leesproces (§4.15). Een foto wordt bewaard als PDF met de foto als pagina (de foto zelf ongewijzigd erin), zodat de viewer alleen PDF toont | ✅ |
+| **Lezen in een apart proces** (`Sifer.Lezer`, §4.15): PDF, foto en Excel gaan nooit in de app zelf open. Per document een nieuw proces zonder databasewachtwoord, met een grens aan tijd en geheugen; op Linux ook zonder bestanden, netwerk en andere programma's | ✅ (`LeesprocesTests`); op Windows deels, zie §4.15 |
 | Uploads buiten de webmap (in de database, met de SHA-256 als sleutel). Downloaden met `X-Content-Type-Options: nosniff` en een CSP-sandbox; alleen een PDF wordt getoond, al het andere is `Content-Disposition: attachment`. Nooit HTML of SVG van een gebruiker in de app tonen | ✅ |
 | **Virusscan** (B3) met ClamAV (open source) op de server, **vóórdat** het pakket een bestand opent. Een besmet bestand gaat in quarantaine en wordt niet verwerkt. Is de scanner niet bereikbaar, dan wacht het bestand tot een geslaagde scan (*fail closed*). Elke upload in de app gaat eerst langs de scanner; zonder ingestelde scanner weigert de app buiten Development elke upload | ✅ koppeling en upload, F1 installatie op de server-pc |
 | **Facturen per e-mail**: alleen bijlagen van toegestane typen, controle op SPF, DKIM en DMARC, en een lijst met bekende afzenders per administratie. De rest gaat naar quarantaine | F2 |
 
 ### 4.6 Herkenning, AI en bankkoppeling
 
-- **Herkenning gebeurt lokaal** (UBL, PdfPig, PaddleOCR via ONNX Runtime in het eigen proces, Tesseract): er gaat
-  geen factuur naar buiten.
+- **Herkenning gebeurt lokaal** (UBL, PdfPig, PaddleOCR via ONNX Runtime, Tesseract), in een apart leesproces
+  (§4.15): er gaat geen factuur naar buiten.
 - **Een AI-model als extra motor** (besluit AD3) kan alleen met:
   - een verwerkersovereenkomst;
   - verwerking in de EU;
@@ -383,7 +383,7 @@ basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccou
 | Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | Deels (`Stempelcontrole`) |
 | Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | Deels (negatieve tests per dienst) |
 | **Row Level Security zonder valkuilen** (§4.2): op alle 30 tabellen met een `AdministratieId` (niet het lidmaatschap, het log en de verwijderde administraties) `ENABLE` en `FORCE ROW LEVEL SECURITY` met de regel `per_administratie`: alleen de rijen van `app.administratie`, van de lijst `app.administraties` (kantooroverzicht) of bij een uitdrukkelijke systeemtaak (`app.systeem`). `Rijbeveiliging` (interceptor) zet die bij elke verbinding uit de pool opnieuw (nooit een waarde van een vorig verzoek) en vóór elke opdracht als de context intussen een andere administratie opende; zonder opgave ziet een verbinding niets, en na een teruggedraaide transactie wordt de opgave opnieuw gegeven. Migraties draaien als systeemtaak (anders werkt een migratie ongemerkt geen enkele rij bij). Helpt tegen fouten in onze code, niet tegen SQL-injectie: wie SQL kan uitvoeren, kan ook de opgave veranderen. De back-up heeft een eigen rol nodig ([procedures.md](procedures.md) §4). De tests draaien als gewone rol (geen superuser, die omzeilt RLS; ook in de CI). Nog te doen: aparte databaserollen (de app geen eigenaar van de tabellen), views (er zijn er nu geen) met `security_invoker` | Vergeten controle | F2 | ✅ RLS (`Rijbeveiliging`, `Rijbeveiligingsregels`, `RijbeveiligingTests`); aparte rollen open |
-| Documenten lezen in een **apart proces zonder databasewachtwoord en zonder netwerk**, met tijd- en geheugenlimiet; ClamAV in een eigen container; foto's opnieuw coderen (weg met metadata zoals de locatie). Een lezer die vastloopt (bijv. een te diep genest bestand) mag nooit de hele webapp meenemen | Bestandslezers | F2 | Gepland (§4.5); "zonder databasewachtwoord" nieuw |
+| Documenten lezen in een **apart proces zonder databasewachtwoord en zonder netwerk**, met tijd- en geheugenlimiet; een lezer die vastloopt neemt de webapp niet mee. Verder: ClamAV in een eigen container; foto's opnieuw coderen (weg met metadata zoals de locatie) | Bestandslezers | F2 | ✅ apart proces (§4.15, `LeesprocesTests`); ClamAV in een container en de metadata van foto's open |
 | **Inzage en exports vastleggen**: elk geopend document, elke stapel en elk origineel van een verkoopfactuur (één regel per keer bekijken, ook als de viewer de PDF in delen haalt), en elke download (overzichten, openstaande posten, verkoopfacturen als PDF, e-factuur of e-mail; de auditfile stond er al in) komt in het wijzigingslog met de administratie (`Inzagelog`). Het scherm laat inzage standaard weg (*Ook inzage*) en is verder terug te bladeren. Meer dan 300 in een uur geeft één signaal, dat de beheerder bovenaan het wijzigingslog ziet; boven 1.500 in een uur weigert Sifer verdere documenten | Stelen | F1 | ✅ (`InzagelogTests`); nog open: een melding buiten Sifer, een nieuwe plek (IP-adres) als signaal, en het openen van schermen |
 | **Patchbeleid**: actief misbruikt binnen 24 uur, kritiek binnen 72 uur, hoog binnen 7 dagen, .NET elke maand; de meldingen volgen van .NET, PostgreSQL, ClamAV, Caddy, pdf.js, PdfPig en SkiaSharp | Alle | F1 | ✅ op papier ([procedures.md](procedures.md) §2) |
 | **Productie dicht**: geen demo-gegevens of standaardwachtwoorden, geen ontwikkelaarsfoutpagina of diagnose-adressen (de foutpagina zonder details staat al buiten Development); achtergebleven bestanden (`.git`, `.env`, `*.bak`, `*.sql`, `*.pfx` e.d.) geven altijd "niet gevonden", nog vóór het inloggen; geen `Server`-header; adressen van een administratie (`/a/...`) vallen erbuiten, want een relatie kan "KLANT.OLD" heten; regelmatig een poortscan van buitenaf | Vergeten controle | F2 | ✅ in de app (`Verborgenpaden`, `ProductieTests`); poortscan en de proxy bij online gaan |
@@ -395,6 +395,55 @@ basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccou
 
 Voor de app voor ondernemers: [mobiele-app.md](mobiele-app.md) §12 (schermbeveiliging, tekst nooit als HTML in de
 webweergave, attestatie van de toestelsleutel, de server achter de app).
+
+### 4.15 Documenten lezen in een apart proces (december 2026)
+
+Een PDF, foto of Excel-bestand komt van buiten, en de bibliotheken die het lezen zijn groot. Zit er een fout in zo'n
+bibliotheek, dan mag een kwaadaardig bestand daarmee niet bij de database of de andere administraties komen. Daarom opent
+de app zo'n bestand niet meer zelf: dat doet `Sifer.Lezer` (`src/Boekerhouden.Lezer`), een apart programma naast de app.
+
+**Hoe het werkt.** De app (`Leesproces`) start het programma, geeft het document via stdin, krijgt woorden en bedragen
+terug en stopt het. Elk document krijgt een nieuw proces: het ene document kan het andere niet zien of veranderen. Er
+staan er steeds een paar warm klaar (ongeveer 80 MB per stuk), zodat het openen vlot blijft. Gemeten op 4 kernen: een PDF
+met tekst ongeveer 0,1 seconde extra (de allereerste na het starten 0,9), veel PDF's achter elkaar 0,25 seconde per stuk,
+een foto 0,7 seconde extra, 8 bonnen tegelijk 13% langer; een scan van 20 pagina's gebruikt 0,7 GB, zonder te groeien
+per pagina.
+
+| Grens | Linux (server) | Windows (app en kantoorserver) |
+|---|---|---|
+| Databasewachtwoord, certificaat en andere instellingen uit de omgeving | niet meegegeven | niet meegegeven |
+| Tijd: 60 seconden; tekstherkenning 10 minuten; stapel 5 minuten (met tekstherkenning per pagina) | ✅ | ✅ |
+| Geheugen: 1 GB; tekstherkenning 2 GB; stapel 4 GB | ✅ (`RLIMIT_DATA`) | ✅ (job) |
+| Andere programma's starten | dicht (seccomp); met Tesseract alleen dat ene programma | dicht (job); met Tesseract hoogstens 8 processen |
+| Bestanden schrijven of wijzigen | dicht (Landlock) | dicht voor de bestanden van de gebruiker (lage betrouwbaarheid) |
+| In het geheugen van de app kijken | dicht | dicht (lage betrouwbaarheid) |
+| **Bestanden lezen** | dicht, behalve de eigen programmabestanden, .NET, de systeembibliotheken en `/etc/passwd` (gebruikersnamen) | **open** |
+| **Verbinding maken** | dicht (seccomp; vanaf kernel 6.7 ook Landlock) | **open** |
+
+Op Windows blijft dus over dat een overgenomen leesproces bestanden kan lezen en versturen. Dat sluit alleen een
+AppContainer; die staat open (§6). Een server voor klanten hoort daarom op Linux.
+
+**De app vertrouwt het leesproces niet.** Elke lengte in een antwoord heeft een grens, geheugen groeit pas met wat er
+echt komt, een ontbrekend veld of een verkeerd antwoord telt als een onleesbaar bestand, en losse delen van een stapel
+moeten een PDF zijn. Wat het proces op stderr zet, gaat weg; in het log staat alleen dát het omviel.
+
+**Fail closed.** Start het leesproces niet, dan wordt het bestand niet geopend, met een melding en een regel in het log;
+er is geen instelling om het lezen terug in de app te zetten. Kan een kernel een deel van de afscherming niet, dan gaat
+het lezen wel door en staat in het log wat er ontbreekt. Controleer dat bij het inrichten van een server
+([procedures.md](procedures.md) §5).
+
+**Wat nog in de app zelf gebeurt:** XML (UBL, CAMT.053, auditfile; zonder DTD en begrensd), MT940 en de tekstanalyse.
+Dat is eigen of ingebouwde .NET-code zonder losse bibliotheek. In het samenstelpakket leest de app Excel nog zelf (alleen
+kantoor, eigen bestanden).
+
+**Wat het bouwen opleverde:**
+
+- een PDF van 3 MB nam bij het lezen 2,3 GB geheugen van de app in beslag; dat kost nu hoogstens het leesproces;
+- de stapel werd geopend **vóór** de virusscan, in strijd met B3; nu erna. `EerstScannenTests` controleert dit voor elke
+  weg naar binnen, en dat de app zelf geen document opent;
+- ONNX Runtime (de rekenbibliotheek onder PaddleOCR) maakte bij de eerste scan een kenmerk voor de computer aan en zocht
+  een adres van de maker op, voor gebruiksmeting. Staat nu uit, ook buiten het leesproces (`PaddleOcr.ZonderMeting`).
+  Er is hier geen verzending gezien (het netwerk was dicht) en niet onderzocht wat er verstuurd zou zijn.
 
 ## 5. Wat er nu al gebouwd is
 
@@ -494,6 +543,11 @@ webweergave, attestatie van de toestelsleutel, de server achter de app).
       en na een wissel van certificaat, weigeren zonder certificaat, oude leesbare sleutels ingetrokken);
     - de CI mag alleen lezen, de actions staan op een commit, pakketten worden in *locked mode* hersteld volgens
       `packages.lock.json`, en `nuget.config` laat alleen nuget.org toe (`BouwstraatTests`).
+18. **Documenten lezen in een apart proces** (december 2026, §4.15): `Leesproces` en `Lezerproces`
+    (`src/Boekerhouden.Documenten/Lezen`) in de app, `Boekerhouden.Lezer` als programma ernaast. Getest met bestanden die
+    geheugen of tijd opmaken, een nagebootst vijandig leesproces, en een proef die vanuit het leesproces bestanden,
+    netwerk, programma's en andere processen probeert (`LeesprocesTests`); op Windows doet de CI die proef in de echte app
+    (`Leesproef`).
 
 Bekende beperking: de databaserol van de app is eigenaar van de tabellen en kan de triggers dus uitschakelen. De
 hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eigenaarschap) volgen vóór F2.
@@ -506,8 +560,10 @@ hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eig
 | A7 inkoop ✅ | Scan vóór elke upload, quarantaine, uploads op type en grootte, opslag op hash, bedraglimiet als optie per administratie, afwijkend bedrag, IBAN wijzigen met bevestiging. Nog open: ClamAV installeren op de server-pc, melding aan andere gebruikers bij een IBAN-wijziging |
 | A8 bank | Dubbele mutaties weigeren (sleutel per mutatie ✅ in het domein), bankregels alleen door het kantoor |
 | A10 periodes | Afgesloten periodes, heropenen met een reden |
+| december 2026 ✅ | Documenten lezen in een apart proces zonder databasewachtwoord en, op Linux, zonder bestanden en netwerk (§4.15) |
+| later, Windows | Het leesproces in een AppContainer: ook lezen van bestanden en netwerk dicht (§4.15) |
 | december 2026 ✅ | Bouwstraat alleen-lezen met actions op een commit, NuGet-lockbestanden en alleen nuget.org, Data Protection-sleutels versleuteld met een certificaat buiten Windows (§4.14) |
-| vóór online (F2) | Tweestapsverificatie voor iedereen (kantoor en beheerder alleen passkeys), herstelprocedure, Row Level Security zonder valkuilen, rate limiting, herkennen in een apart proces zonder databasewachtwoord, inzage en exports vastleggen, patchbeleid, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten (§4.14) |
+| vóór online (F2) | Tweestapsverificatie voor iedereen (kantoor en beheerder alleen passkeys), herstelprocedure, Row Level Security zonder valkuilen, rate limiting, inzage en exports vastleggen, patchbeleid, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten (§4.14) |
 | App voor ondernemers (M1–M7) | Klant als eigen soort gebruiker, uitnodigen met link en activatiecode, sleutel per toestel in de chip met biometrie, tokens gebonden aan het toestel, versturen in stukken met controlegetal, push zonder inhoud, pentest van app en API; zie [mobiele-app.md](mobiele-app.md) |
 
 ## 7. Besluiten (26 oktober 2026)

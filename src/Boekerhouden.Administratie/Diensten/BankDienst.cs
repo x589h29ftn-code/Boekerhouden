@@ -128,7 +128,7 @@ public sealed record Pdfomzetting(byte[] Mt940, string Bestandsnaam, Bankafschri
 /// <summary>Meer mutaties tegelijk geboekt: hoeveel, welke niet en waarom.</summary>
 public sealed record Bulkboeking(int Geboekt, IReadOnlyList<Guid> Mislukt, IReadOnlyList<string> Redenen);
 
-public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, TimeProvider tijd, IEnumerable<Documenten.IVirusscanner> virusscanners)
+public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, AuditDienst audit, TimeProvider tijd, IEnumerable<Documenten.IVirusscanner> virusscanners, Documenten.IDocumentlezer lezer)
 {
     /// <summary>Groter is geen bankafschrift.</summary>
     public const int MaximumBytes = 20 * 1024 * 1024;
@@ -1789,7 +1789,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
 
         try
         {
-            return Uitkomst<Bankafschrift>.Met(Documenten.PdfBankafschrift.Lees(pdf));
+            return Uitkomst<Bankafschrift>.Met(Documenten.PdfBankafschrift.Lees(await lezer.Woorden(pdf, annulering)));
         }
         catch (Documenten.DocumentException fout)
         {

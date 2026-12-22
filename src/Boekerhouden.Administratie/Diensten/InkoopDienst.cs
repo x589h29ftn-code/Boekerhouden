@@ -134,7 +134,7 @@ public sealed class InkoopDienst(
     TimeProvider tijd,
     IEnumerable<IVirusscanner> virusscanners,
     BankDienst bank,
-    IEnumerable<IOcrMotor> ocrMotoren,
+    IDocumentlezer lezer,
     Inzagelog inzage)
 {
     private static readonly JsonSerializerOptions Json = new();
@@ -242,8 +242,7 @@ public sealed class InkoopDienst(
 
         var gegevens = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie, annulering);
         var eigen = new EigenGegevens(gegevens.Ibans, gegevens.BtwNummer is null ? [] : [gegevens.BtwNummer], [gegevens.Naam]);
-        var ocr = ocrMotoren.FirstOrDefault() is { } motor ? new OcrLezer(motor) : null;
-        var herkenning = await Factuurherkenning.Standaard(eigen, ocr: ocr, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
+        var herkenning = await Factuurherkenning.Standaard(eigen, lezer, gelezen: gelezen).HerkenAsync(new MemoryStream(bytes), naam, inhoudstype, bekendeTekst, annulering);
 
         // Een foto wordt bewaard als PDF (de foto als pagina), zodat de viewer en het aanwijzen werken.
         string? tekstlaag = null;
@@ -260,8 +259,8 @@ public sealed class InkoopDienst(
         if (herkenning.Factuur is { } eerst)
         {
             // Een PDF die al gelezen is, niet nog eens.
-            Task<IReadOnlyList<Tekstwoord>?> WoordenVanDocument() =>
-                Task.FromResult(tekstlaag is null && gelezen is not null ? gelezen.Woorden : Woorden(bytes, tekstlaag));
+            async Task<IReadOnlyList<Tekstwoord>?> WoordenVanDocument() =>
+                tekstlaag is null && gelezen is not null ? gelezen.Woorden : await Woorden(bytes, tekstlaag);
             herkenning = herkenning with { Factuur = (await PasZoektemplateToe(db, eerst, WoordenVanDocument, context.Relaties)).Factuur };
         }
 
@@ -952,13 +951,13 @@ public sealed class InkoopDienst(
     /// De woorden van een document met hun plek: van de OCR bij een scan of foto, anders uit de PDF. Leeg als het
     /// document geen PDF is of niet te lezen.
     /// </summary>
-    private static async Task<IReadOnlyList<Tekstwoord>?> Woorden(AdministratieDbContext db, Guid document)
+    private async Task<IReadOnlyList<Tekstwoord>?> Woorden(AdministratieDbContext db, Guid document)
     {
         var inhoud = await db.DocumentInhouden.AsNoTracking().Where(x => x.DocumentId == document).Select(x => new { x.Inhoud, x.Tekstlaag }).FirstOrDefaultAsync();
-        return inhoud is null ? null : Woorden(inhoud.Inhoud, inhoud.Tekstlaag);
+        return inhoud is null ? null : await Woorden(inhoud.Inhoud, inhoud.Tekstlaag);
     }
 
-    private static IReadOnlyList<Tekstwoord>? Woorden(byte[] inhoud, string? tekstlaag)
+    private async Task<IReadOnlyList<Tekstwoord>?> Woorden(byte[] inhoud, string? tekstlaag)
     {
         if (tekstlaag is not null)
         {
@@ -967,7 +966,7 @@ public sealed class InkoopDienst(
 
         try
         {
-            return Bestandssoort.Extensie(inhoud) == ".pdf" ? PdfTekst.Woorden(inhoud) : null;
+            return Bestandssoort.Extensie(inhoud) == ".pdf" ? await lezer.Woorden(inhoud) : null;
         }
         catch (DocumentException)
         {

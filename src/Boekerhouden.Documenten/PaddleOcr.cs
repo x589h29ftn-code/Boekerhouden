@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using RapidOcrNet;
 using SkiaSharp;
 
@@ -5,12 +6,18 @@ namespace Boekerhouden.Documenten;
 
 /// <summary>
 /// Tekstherkenning met de modellen van PaddleOCR (PP-OCRv5, Latijns schrift; Apache-2.0) via RapidOcrNet (Apache-2.0)
-/// en ONNX Runtime (MIT), in het eigen proces. Een neuraal netwerk dat eerst de regels zoekt en ze dan als geheel leest:
+/// en ONNX Runtime (MIT); in de app draait dit in het aparte leesproces. Een neuraal netwerk dat eerst de regels zoekt en ze dan als geheel leest:
 /// veel beter dan Tesseract op foto's van kassabonnen, letters van een matrixprinter (losse stipjes), kreukels en een
 /// beetje scheve regels. De modellen staan naast de app in <c>models/v5</c>; zonder modellen is er geen motor.
 /// </summary>
-public sealed class PaddleOcr : IOcrMotor, IDisposable
+public sealed partial class PaddleOcr : IOcrMotor, IDisposable
 {
+    /// <summary>
+    /// Zet de gebruiksmeting van ONNX Runtime uit: die maakt anders bij de eerste scan een kenmerk voor deze computer aan
+    /// en stuurt gegevens over het gebruik naar de maker. Een leesprogramma voor klantdocumenten praat met niemand.
+    /// </summary>
+    internal const string ZonderMeting = "ORT_DISABLE_TELEMETRY";
+
     private static readonly string[] Bestanden =
         ["ch_PP-OCRv5_mobile_det.onnx", "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx", "latin_PP-OCRv5_rec_mobile_infer.onnx", "ppocrv5_latin_dict.txt"];
 
@@ -46,6 +53,14 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
         if (!paden.All(File.Exists))
         {
             return null;
+        }
+
+        // Vóór het laden: daarna kijkt de bibliotheek er niet meer naar. Buiten Windows ziet een bibliotheek alleen de
+        // omgeving van het proces zelf, niet die van .NET.
+        Environment.SetEnvironmentVariable(ZonderMeting, "1");
+        if (!OperatingSystem.IsWindows())
+        {
+            _ = setenv(ZonderMeting, "1", 1);
         }
 
         var ocr = new RapidOcr();
@@ -134,4 +149,7 @@ public sealed class PaddleOcr : IOcrMotor, IDisposable
 
         tegelijk.Dispose();
     }
+
+    [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int setenv(string naam, string waarde, int overschrijven);
 }

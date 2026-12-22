@@ -13,9 +13,12 @@ namespace Boekerhouden.Documenten;
 /// </summary>
 public static partial class PdfActivastaat
 {
-    public static Ingelezenstaat Lees(byte[] pdf)
+    public static Ingelezenstaat Lees(byte[] pdf) => Lees(PdfTekst.Woorden(pdf));
+
+    /// <summary>Uit de woorden van een PDF die al gelezen is.</summary>
+    public static Ingelezenstaat Lees(IReadOnlyList<Tekstwoord> woorden)
     {
-        var woorden = PdfTekst.Woorden(pdf);
+        ArgumentNullException.ThrowIfNull(woorden);
         if (woorden.Count == 0)
         {
             throw new DocumentException("Deze PDF heeft geen tekstlaag (een scan); lever de staat als Excel of als PDF uit het programma aan.");

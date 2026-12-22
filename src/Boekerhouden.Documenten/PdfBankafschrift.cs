@@ -18,10 +18,12 @@ public static partial class PdfBankafschrift
     private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
 
     /// <summary>Het afschrift, of een <see cref="BankbestandException"/> met de reden als het niet te lezen is.</summary>
-    public static Bankafschrift Lees(byte[] pdf)
+    public static Bankafschrift Lees(byte[] pdf) => Lees(PdfTekst.Woorden(pdf));
+
+    /// <summary>Als <see cref="Lees(byte[])"/>, uit de woorden van een PDF die al gelezen is.</summary>
+    public static Bankafschrift Lees(IReadOnlyList<Tekstwoord> woorden)
     {
-        ArgumentNullException.ThrowIfNull(pdf);
-        var woorden = PdfTekst.Woorden(pdf);
+        ArgumentNullException.ThrowIfNull(woorden);
         if (woorden.Count == 0)
         {
             throw new BankbestandException("De PDF heeft geen tekst (een scan?); alleen een afschrift met tekst is om te zetten.");

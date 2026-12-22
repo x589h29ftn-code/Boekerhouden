@@ -23,7 +23,7 @@ public sealed class InleesDienstTests(AdministratieFixture app) : IClassFixture<
     [InlineData("foto-bon-bouwmarkt.jpg", Inleessoort.Inkoop)]
     [InlineData("scan-kantoorvakhandel.png", Inleessoort.Inkoop)]
     public void Herkent_de_testbestanden(string bestand, Inleessoort soort) =>
-        Assert.Equal(soort, InleesDienst.Herken(bestand, Fictief(bestand), Eigen, _ => []));
+        Assert.Equal(soort, InleesDienst.Herken(bestand, Fictief(bestand), Eigen, []));
 
     [Fact]
     public void Een_pdf_op_zijn_tekst()

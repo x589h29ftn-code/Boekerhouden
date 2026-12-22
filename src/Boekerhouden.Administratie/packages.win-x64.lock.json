@@ -411,6 +411,12 @@
           "ClosedXML": "[0.105.1, )"
         }
       },
+      "Sifer.Lezer": {
+        "type": "Project",
+        "dependencies": {
+          "Boekerhouden.Documenten": "[1.0.0, )"
+        }
+      },
       "PdfPig": {
         "type": "CentralTransitive",
         "requested": "[0.1.16, )",

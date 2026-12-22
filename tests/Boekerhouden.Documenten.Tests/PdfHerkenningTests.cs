@@ -129,7 +129,7 @@ public sealed class PdfHerkenningTests
     [Fact]
     public async Task Pdf_factuur_wordt_door_het_pakket_herkend()
     {
-        var herkenning = Factuurherkenning.Standaard(new EigenGegevens([], [], ["Bakkerij Voorbeeld"]));
+        var herkenning = Factuurherkenning.Standaard(new EigenGegevens([], [], ["Bakkerij Voorbeeld"]), new DirecteLezer());
 
         var resultaat = await herkenning.HerkenAsync(new MemoryStream(Webwinkelfactuur()), "factuur.pdf");
 
@@ -163,8 +163,8 @@ public sealed class PdfHerkenningTests
         Assert.Equal(FictieveStapel.AantalPaginas, PdfTekst.Lees(stapel).Paginas);
 
         // De herkenning neemt de gelezen PDF en leest de stroom (hier leeg) niet.
-        var zelf = await Factuurherkenning.Standaard(EigenGegevens.Geen).HerkenAsync(new MemoryStream(bytes), "factuur.pdf");
-        var al = await Factuurherkenning.Standaard(EigenGegevens.Geen, gelezen: gelezen).HerkenAsync(new MemoryStream("%PDF-"u8.ToArray()), "factuur.pdf");
+        var zelf = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer()).HerkenAsync(new MemoryStream(bytes), "factuur.pdf");
+        var al = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer(), gelezen: gelezen).HerkenAsync(new MemoryStream("%PDF-"u8.ToArray()), "factuur.pdf");
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(zelf.Factuur), System.Text.Json.JsonSerializer.Serialize(al.Factuur));
         Assert.Equal("TW-2026-0042", al.Factuur?.Factuurnummer);
     }
@@ -174,7 +174,7 @@ public sealed class PdfHerkenningTests
     {
         await using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fictief", "administratie", "belnet-2026-0411.xml"));
 
-        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen).HerkenAsync(stream, "belnet.xml");
+        var resultaat = await Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer()).HerkenAsync(stream, "belnet.xml");
 
         Assert.Equal(Herkenningsbron.EFactuur, resultaat.Factuur?.Bron);
     }
@@ -182,7 +182,7 @@ public sealed class PdfHerkenningTests
     [Fact]
     public async Task Geen_pdf_een_onbekend_type_en_een_scan_geven_een_melding()
     {
-        var herkenning = Factuurherkenning.Standaard(EigenGegevens.Geen);
+        var herkenning = Factuurherkenning.Standaard(EigenGegevens.Geen, new DirecteLezer());
 
         var nep = await herkenning.HerkenAsync(new MemoryStream("geen pdf"u8.ToArray()), "factuur.pdf");
         var foto = await herkenning.HerkenAsync(new MemoryStream([1, 2, 3]), "bon.jpg");

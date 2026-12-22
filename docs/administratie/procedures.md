@@ -113,3 +113,29 @@ Deze rol ziet álles: geef hem alleen aan de server die de kopie maakt, en allee
 hij is teruggezet: vergelijk bij elke hersteltest het aantal rijen van `Boekingen` en `Documenten` met het origineel
 (tellen als `sifer_kopie`; de rol van de app ziet er nul). Een kopie op bestandsniveau (WAL-archivering) heeft hier geen
 last van.
+
+## 5. Controleren of het leesproces afgeschermd is
+
+Sifer leest PDF's, foto's en Excel in een apart programma, `Sifer.Lezer`, dat naast de app staat ([beveiliging.md](beveiliging.md)
+§4.15). Hoe goed het zich kan afsluiten, hangt af van het besturingssysteem. Controleer het bij het inrichten van een
+server, na een update van het besturingssysteem en na een verhuizing. In de map van Sifer, als de gebruiker waaronder
+Sifer draait:
+
+```bash
+./Sifer.Lezer --proef --poort=5432 --bestand=/pad/naar/appsettings.Production.json
+```
+
+Achter `--bestand` komt een bestand dat die gebruiker wél mag lezen, achter `--poort` een poort waar iets luistert (hier
+de database); anders zegt "dicht" niets. Goed is: overal *dicht*, twee keer *werkt* en als laatste regel *Alles is dicht en
+het lezen werkt* (afsluitcode 0). Een regel over *GPU device discovery* is niet erg: ook daar mag het niet kijken. Staat er
+*OPEN*:
+
+- **wijzigen of lezen**: Landlock ontbreekt. Nodig is Linux 5.13 of nieuwer met `landlock` in
+  `/sys/kernel/security/lsm`; in een container moet het seccomp-profiel de aanroepen `landlock_*` toestaan.
+  Zet Sifer ook niet onder `/usr/lib` of `/lib`: die mappen mag het leesproces lezen, dus ook de instellingen daar;
+- **netwerk of programma's**: seccomp ontbreekt of de processor is geen x86-64 of arm64;
+- **op Windows** staan lezen en verbinding maken altijd open; dat is bekend.
+
+Ga niet online met een server waarop iets openstaat. In het log van Sifer staat dan ook *Het leesproces is op dit systeem
+niet helemaal afgeschermd*. De regel *Het leesproces viel om bij …* betekent dat een bestand het liet stoppen: bij een
+enkele keer een kapot bestand, bij herhaling van dezelfde afzender een reden voor §3.

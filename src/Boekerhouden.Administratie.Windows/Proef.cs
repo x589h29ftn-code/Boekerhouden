@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Boekerhouden.Administratie.Identiteit;
 using Boekerhouden.Administratie.Lokaal;
+using Boekerhouden.Documenten;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -28,9 +29,13 @@ internal static class Proef
         "btw", "btw/rondrekening", "vpb", "beginbalans", "facturen",
     ];
 
+    /// <summary>De uitkomst van <see cref="Leesproef"/>: het aparte leesproces op een echte Windows-pc.</summary>
+    private static (IReadOnlyList<string> Verslag, IReadOnlyList<string> Fouten) lezen = ([], ["Het leesproces is niet geprobeerd."]);
+
     public static async Task<Proefuitkomst> Voorbereiden(IServiceProvider diensten)
     {
         Foutlog.Stil = true;
+        lezen = await Leesproef.Doe(diensten.GetRequiredService<IDocumentlezer>());
         var wie = diensten.GetRequiredService<LokaleSessie>().Gebruiker.AlsUitvoerder();
         return await Proefgegevens.Vul(diensten, wie, new Proefomvang(), DateTime.Today.Year);
     }
@@ -90,6 +95,14 @@ internal static class Proef
         {
             verslag.AppendLine(CultureInfo.InvariantCulture, $"  {stap,-40} {ms,7} ms");
         }
+
+        verslag.AppendLine("Leesproces:");
+        foreach (var regel in lezen.Verslag)
+        {
+            verslag.AppendLine(regel);
+        }
+
+        fouten.AddRange(lezen.Fouten);
 
         // Een bekend bedrag: de beginbalans van vorig jaar staat als beginsaldo op het eigen vermogen.
         await Ga(webview, $"/a/{gegevens.Administratie}/grootboek?rekening=0500");

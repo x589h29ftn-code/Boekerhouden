@@ -191,6 +191,12 @@
       "boekerhouden.domain": {
         "type": "Project"
       },
+      "Sifer.Lezer": {
+        "type": "Project",
+        "dependencies": {
+          "Boekerhouden.Documenten": "[1.0.0, )"
+        }
+      },
       "ClosedXML": {
         "type": "CentralTransitive",
         "requested": "[0.105.1, )",

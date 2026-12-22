@@ -48,7 +48,7 @@ public sealed class StapelDienst(
     AuditDienst audit,
     TimeProvider tijd,
     IEnumerable<IVirusscanner> virusscanners,
-    IEnumerable<IOcrMotor> ocrMotoren)
+    IDocumentlezer lezer)
 {
     private static readonly JsonSerializerOptions Json = new();
 
@@ -62,20 +62,13 @@ public sealed class StapelDienst(
         await using var db = await toegang.Open(wie, administratie, Recht.Invoeren);
         var naam = Path.GetFileName(bestandsnaam);
         byte[] bytes;
-        IReadOnlyList<Stapelpaginatekst> paginas;
         try
         {
             bytes = await LeesBegrensd(inhoud, annulering);
-            paginas = PdfStapel.Paginas(bytes);
         }
         catch (DocumentException fout)
         {
             return Uitkomst<Guid>.Mislukt($"{naam}: {fout.Message}");
-        }
-
-        if (paginas.Count == 0)
-        {
-            return Uitkomst<Guid>.Mislukt($"{naam}: de PDF heeft geen pagina's.");
         }
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -99,6 +92,22 @@ public sealed class StapelDienst(
             {
                 return Uitkomst<Guid>.Mislukt($"{scan.Toelichting} {naam} is niet ingelezen; probeer het later opnieuw.");
             }
+        }
+
+        // Pas na de virusscan openen (besluit B3).
+        IReadOnlyList<Stapelpaginatekst> paginas;
+        try
+        {
+            paginas = await lezer.Stapelpaginas(bytes, annulering);
+        }
+        catch (DocumentException fout)
+        {
+            return Uitkomst<Guid>.Mislukt($"{naam}: {fout.Message}");
+        }
+
+        if (paginas.Count == 0)
+        {
+            return Uitkomst<Guid>.Mislukt($"{naam}: de PDF heeft geen pagina's.");
         }
 
         var eigen = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie, annulering);
@@ -137,7 +146,7 @@ public sealed class StapelDienst(
     {
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
         return await db.Stapels.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id) is { } stapel
-            ? new Stapelweergave(Kop(stapel), Paginas(stapel), ocrMotoren.Any())
+            ? new Stapelweergave(Kop(stapel), Paginas(stapel), lezer.KanOcr)
             : null;
     }
 
@@ -191,7 +200,7 @@ public sealed class StapelDienst(
     /// <param name="voortgang">Na elke pagina: hoeveel er gelezen zijn van hoeveel.</param>
     public async Task<Uitkomst> LeesScans(Uitvoerder wie, Guid administratie, Guid id, IProgress<(int Gedaan, int Totaal)>? voortgang = null, CancellationToken annulering = default)
     {
-        if (ocrMotoren.FirstOrDefault() is not { } motor)
+        if (!lezer.KanOcr)
         {
             return Uitkomst.Mislukt("Tekstherkenning (Tesseract) is hier niet geïnstalleerd; zet de knippen met de hand.");
         }
@@ -204,33 +213,41 @@ public sealed class StapelDienst(
 
         var inhoud = await db.StapelInhouden.SingleAsync(i => i.StapelId == id, annulering);
         var tekstlaag = Tekstlaag(inhoud);
-        var lezer = new OcrLezer(motor);
-        var beelden = OcrLezer.Afbeeldingen(inhoud.Inhoud, PdfStapel.MaximumBytes, PdfStapel.MaximumPaginas);
-        var paginas = PdfStapel.Paginas(inhoud.Inhoud);
+        IReadOnlyList<Stapelpaginatekst> paginas;
+        try
+        {
+            paginas = await lezer.Stapelpaginas(inhoud.Inhoud, annulering);
+        }
+        catch (DocumentException fout)
+        {
+            return Uitkomst.Mislukt(fout.Message);
+        }
+
         var teLezen = paginas.Where(p => p.Scan && !tekstlaag.ContainsKey(p.Pagina)).Select(p => p.Pagina).ToList();
         var gedaan = 0;
-        foreach (var pagina in teLezen)
+        try
         {
-            annulering.ThrowIfCancellationRequested();
-            var beeld = beelden.FirstOrDefault(b => b.Pagina == pagina);
-            try
+            // Een pagina die niet te lezen is, blijft zonder tekst: de gebruiker knipt daar zelf.
+            await foreach (var scan in lezer.OcrPaginas(inhoud.Inhoud, teLezen, annulering))
             {
-                tekstlaag[pagina] = beeld.Afbeelding is null ? [] : [.. await lezer.LeesPaginaAsync(pagina, beeld.Afbeelding, beeld.Plek, annulering)];
+                tekstlaag[scan.Pagina] = [.. scan.Woorden];
+                gedaan++;
+                voortgang?.Report((gedaan, teLezen.Count));
+                if (gedaan % BewaarNa == 0)
+                {
+                    inhoud.Tekstlaag = JsonSerializer.Serialize(tekstlaag, Json);
+                    stapel.TeLezen = teLezen.Count - gedaan;
+                    await db.SaveChangesAsync(annulering);
+                }
             }
-            catch (Exception fout) when (fout is TimeoutException or DocumentException)
-            {
-                // Een pagina die niet te lezen is, blijft zonder tekst: de gebruiker knipt daar zelf.
-                tekstlaag[pagina] = [];
-            }
-
-            gedaan++;
-            voortgang?.Report((gedaan, teLezen.Count));
-            if (gedaan % BewaarNa == 0)
-            {
-                inhoud.Tekstlaag = JsonSerializer.Serialize(tekstlaag, Json);
-                stapel.TeLezen = teLezen.Count - gedaan;
-                await db.SaveChangesAsync(annulering);
-            }
+        }
+        catch (DocumentException fout)
+        {
+            // De tekstherkenning start niet: wat al gelezen is, blijft; later nog eens.
+            inhoud.Tekstlaag = JsonSerializer.Serialize(tekstlaag, Json);
+            stapel.TeLezen = teLezen.Count - gedaan;
+            await db.SaveChangesAsync(annulering);
+            return Uitkomst.Mislukt(fout.Message);
         }
 
         var eigen = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie, annulering);
@@ -295,7 +312,7 @@ public sealed class StapelDienst(
         IReadOnlyList<byte[]> delen;
         try
         {
-            delen = PdfStapel.Splits(bytes, groepen);
+            delen = await lezer.Splits(bytes, groepen, annulering);
         }
         catch (DocumentException fout)
         {

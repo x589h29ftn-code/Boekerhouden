@@ -188,7 +188,8 @@
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
-          "QRCoder": "[1.6.0, )"
+          "QRCoder": "[1.6.0, )",
+          "Sifer.Lezer": "[1.0.0, )"
         }
       },
       "boekerhouden.boekhouding": {
@@ -219,6 +220,12 @@
         "dependencies": {
           "Boekerhouden.Domain": "[1.0.0, )",
           "ClosedXML": "[0.105.1, )"
+        }
+      },
+      "Sifer.Lezer": {
+        "type": "Project",
+        "dependencies": {
+          "Boekerhouden.Documenten": "[1.0.0, )"
         }
       },
       "ClosedXML": {

@@ -22,6 +22,8 @@ dotnet publish src/Boekerhouden.Administratie.Windows -c Release -r win-x64 --se
 # Wat van de webapp meekomt maar hier niet gebruikt wordt.
 rm -f "$APP/Boekerhouden.Administratie.exe" "$APP/Boekerhouden.Administratie.runtimeconfig.json" "$APP"/appsettings*.json "$APP/web.config"
 test -f "$APP/Sifer.exe"
+# Het aparte leesproces: zonder opent de app geen enkel document.
+test -f "$APP/Sifer.Lezer.exe" && test -f "$APP/Sifer.Lezer.runtimeconfig.json"
 cp scripts/windows/LEESMIJ.txt "$APP/"
 
 echo "Zip maken…"
