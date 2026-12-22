@@ -126,6 +126,7 @@ internal static class Program
         services.AddWindowsFormsBlazorWebView();
         LokaleApp.ConfigureerDiensten(services, map);
         services.AddSingleton<IDocumentvenster, Documentvenster>();
+        services.AddSingleton<IBestandsplek, Bestandsplek>();
         services.AddSingleton<IHerstart, Herstarter>();
         using var diensten = services.BuildServiceProvider();
         try

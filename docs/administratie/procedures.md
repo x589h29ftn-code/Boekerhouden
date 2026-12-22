@@ -158,3 +158,17 @@ het lezen werkt* (afsluitcode 0). Een regel over *GPU device discovery* is niet 
 Ga niet online met een server waarop iets openstaat. In het log van Sifer staat dan ook *Het leesproces is op dit systeem
 niet helemaal afgeschermd*. De regel *Het leesproces viel om bij …* betekent dat een bestand het liet stoppen: bij een
 enkele keer een kapot bestand, bij herhaling van dezelfde afzender een reden voor §3.
+
+## 6. Een klant gaat weg
+
+1. **Klopt het verzoek?** Komt het per e-mail of telefoon, bel dan terug op het nummer dat al bekend is. Wie zich als de
+   klant voordoet, wil precies dit bestand hebben.
+2. **Afronden**: wat nog te verwerken is boeken of weglaten, de laatste btw-aangifte vastleggen.
+3. **Laten downloaden**: het liefst doet de klant het zelf (*Inrichting › Downloaden*), dan hoeft het bestand nergens
+   doorheen. Doet het kantoor het, stuur de zip dan niet per gewone e-mail maar via het beveiligde klantportaal of een
+   versleutelde usb-stick.
+4. **Controleren**: gaat de zip open en staat *Lees mij* erin? Kijk of daar iets onder *Let op* staat.
+5. **Archiveren** (*Downloaden* of *Beheer › Gebruikers en toegang*). De klant kan dan nog inzien en downloaden.
+6. **Toegang weghalen** als de klant klaar is, op *Gebruikers en toegang*. Dat staat los van het archief.
+7. **Verwijderen** pas als de bewaartermijn voorbij is, of als de klant het vraagt en zelf alles heeft (Sifer vraagt dan
+   om een aparte bevestiging). Oude kopieën in de back-up verlopen vanzelf.

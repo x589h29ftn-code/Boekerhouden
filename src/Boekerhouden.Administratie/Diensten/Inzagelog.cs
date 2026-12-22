@@ -22,7 +22,7 @@ public sealed class Inzagelog(IDbContextFactory<AdministratieDbContext> dbFactor
     /// <summary>Wat als inzage telt.</summary>
     public static readonly IReadOnlySet<string> Acties = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuditActies.DocumentBekeken, AuditActies.ExportGemaakt, AuditActies.AuditfileGemaakt,
+        AuditActies.DocumentBekeken, AuditActies.ExportGemaakt, AuditActies.AuditfileGemaakt, AuditActies.DownloadGestart,
     };
 
     /// <summary>Iemand opende een document, een stapel of het origineel van een verkoopfactuur.</summary>
@@ -72,6 +72,21 @@ public sealed class Inzagelog(IDbContextFactory<AdministratieDbContext> dbFactor
         return uitkomst;
     }
 
+    /// <summary>
+    /// Iemand begint een hele administratie te downloaden (<see cref="MeeneemDienst"/>). Vastgelegd bij het begin, niet
+    /// pas als het klaar is: ook wie halverwege afbreekt, heeft gegevens. De beheerder ziet het bij de signalen.
+    /// </summary>
+    public Task Download(Uitvoerder wie, Guid administratie, string naam) => Leg(wie, administratie, AuditActies.DownloadGestart, naam);
+
+    /// <summary>Hoeveel administraties deze gebruiker in het laatste uur is gaan downloaden.</summary>
+    public async Task<int> DownloadsInHetLaatsteUur(Uitvoerder wie)
+    {
+        ArgumentNullException.ThrowIfNull(wie);
+        var vanaf = Uur();
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.AuditRegels.CountAsync(a => a.GebruikerId == wie.Id && a.Tijdstip >= vanaf && a.Actie == AuditActies.DownloadGestart);
+    }
+
     /// <summary>Mag deze gebruiker in dit uur nog documenten openen? (Een harde grens tegen leeghalen.)</summary>
     public async Task<bool> MagNogDocumenten(Uitvoerder wie)
     {
@@ -95,7 +110,7 @@ public sealed class Inzagelog(IDbContextFactory<AdministratieDbContext> dbFactor
         var vanaf = tijd.GetUtcNow().AddDays(-dagen);
         await using var db = await dbFactory.CreateDbContextAsync();
         return await db.AuditRegels.AsNoTracking()
-            .Where(a => a.Tijdstip >= vanaf && (a.Actie == AuditActies.OngewoonVeelInzage || a.Actie == AuditActies.IngelogdUitAnderLand || a.Actie == AuditActies.SessieVerplaatst))
+            .Where(a => a.Tijdstip >= vanaf && (a.Actie == AuditActies.OngewoonVeelInzage || a.Actie == AuditActies.IngelogdUitAnderLand || a.Actie == AuditActies.SessieVerplaatst || a.Actie == AuditActies.DownloadGestart))
             .OrderByDescending(a => a.Id).Take(20).ToListAsync();
     }
 

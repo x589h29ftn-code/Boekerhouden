@@ -362,6 +362,14 @@ public static class Paginahulp
                 "De IBAN's van de bank staan er al; andere eigen rekeningen vul je zelf aan.",
                 "Elk tabblad heeft een eigen knop *Opslaan*.",
             ]),
+        ["downloaden"] = new("Downloaden",
+            "Alles van deze administratie in één zip, bijvoorbeeld als een klant weggaat.",
+            [
+                "In de zip zitten alle facturen, overzichten in Excel en per boekjaar een auditfile voor een ander pakket.",
+                "Is het inloggen even geleden, dan vraagt Sifer je eerst opnieuw in te loggen.",
+                "*Archiveren* zet de administratie op alleen inzien. Downloaden kan daarna nog steeds.",
+                "Verwijderen kan alleen de beheerder, vanuit het archief. Download dan eerst alles.",
+            ]),
         ["instellingen-btw"] = new("Instellingen: btw en belastingen",
             "Het btw-nummer, de btw-plicht en de betalingen aan de Belastingdienst.",
             [
@@ -390,7 +398,7 @@ public static class Paginahulp
             "Wie bij welke administratie mag, en met welke rechten.",
             [
                 "Een nieuwe gebruiker krijgt een naam, initialen en een e-mailadres. Vink *Kantoor* of *Beheerder* aan als dat van toepassing is.",
-                "Per administratie kies je: inzien, ondernemer, kantoor of geen toegang.",
+                "Per administratie kies je: inzien, ondernemer, kantoor of geen toegang. Wijs een administratie aan om hem te archiveren.",
                 "Voor de beheerder is tweestapsverificatie verplicht.",
                 "Op de kantoorserver koppel je hier elke pc aan een gebruiker; de kantoor-pc zelf blijft altijd gekoppeld.",
             ]),

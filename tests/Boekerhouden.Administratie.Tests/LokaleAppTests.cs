@@ -95,6 +95,27 @@ public sealed class LokaleAppTests(ITestOutputHelper uitvoer) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Alles_downloaden_naar_een_bestand_op_deze_pc()
+    {
+        var wie = (await Status()).User.AlsUitvoerder();
+        var id = (await diensten!.GetRequiredService<AdministratieDienst>().Maak(new AdministratieInvoer("Mee B.V.", Ondernemingsvorm.BV, null, null), wie)).Waarde;
+        Assert.True((await diensten!.GetRequiredService<GrootboekDienst>().Boek(wie, id, new("MEM", "2026-0001", new(2026, 1, 1), "Beginbalans", [new("1100", 10m), new("0500", -10m)]))).IsGelukt);
+        var meenemen = diensten!.GetRequiredService<MeeneemDienst>();
+        var pad = Path.Combine(map, "mee.zip");
+
+        // Op één pc met één gebruiker geldt geen grens per uur.
+        for (var n = 0; n <= MeeneemDienst.MaximumPerUur; n++)
+        {
+            Assert.True((await meenemen.NaarBestand(wie, id, pad)).IsGelukt);
+        }
+
+        using var zip = System.IO.Compression.ZipFile.OpenRead(pad);
+        Assert.Contains(zip.Entries, e => e.FullName == MeeneemDienst.Leesmij);
+        Assert.Contains(zip.Entries, e => e.FullName.StartsWith("Auditfiles/", StringComparison.Ordinal));
+        Assert.False(File.Exists(pad + ".deel"));
+    }
+
+    [Fact]
     public async Task Boekhouden_zonder_inloggen()
     {
         var wie = (await Status()).User.AlsUitvoerder();

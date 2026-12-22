@@ -218,7 +218,8 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
     public Task<Uitkomst<Factuurbestand>> Pdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen = default) =>
         inzage.Export(wie, administratie, "Verkoopfactuur (PDF)", () => MaakPdf(wie, administratie, factuur, stoppen));
 
-    private async Task<Uitkomst<Factuurbestand>> MaakPdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen)
+    /// <summary>De PDF zonder regel in het log: voor de kopie in de documentmap, de e-mail en "alles downloaden".</summary>
+    internal async Task<Uitkomst<Factuurbestand>> MaakPdf(Uitvoerder wie, Guid administratie, Guid factuur, CancellationToken stoppen)
     {
         if (await Beeld(wie, administratie, factuur) is not { } b)
         {
@@ -289,7 +290,7 @@ public sealed class FactuuropmaakDienst(Toegang toegang, AuditDienst audit, Time
     public Task<Uitkomst<Factuurbestand>> Ubl(Uitvoerder wie, Guid administratie, Guid factuur) =>
         inzage.Export(wie, administratie, "Verkoopfactuur (e-factuur)", () => MaakUbl(wie, administratie, factuur));
 
-    private async Task<Uitkomst<Factuurbestand>> MaakUbl(Uitvoerder wie, Guid administratie, Guid factuur)
+    internal async Task<Uitkomst<Factuurbestand>> MaakUbl(Uitvoerder wie, Guid administratie, Guid factuur)
     {
         if (await Beeld(wie, administratie, factuur) is not { } b)
         {

@@ -57,7 +57,7 @@ public sealed class ZoekDienst(Toegang toegang, AdministratieDienst administrati
     }
 
     /// <summary>Iets doen in plaats van iets vinden: naam, trefwoorden, waar het gebeurt en het recht dat nodig is.</summary>
-    private sealed record Zoekactie(string Naam, string Trefwoorden, string Pad, Recht Recht, string Detail);
+    private sealed record Zoekactie(string Naam, string Trefwoorden, string Pad, Recht Recht, string Detail, bool Meenemen = false);
 
     private static readonly Zoekactie[] Zoekacties =
     [
@@ -75,6 +75,8 @@ public sealed class ZoekDienst(Toegang toegang, AdministratieDienst administrati
         new("Nieuwe relatie", "relatie klant leverancier nieuw nieuwe toevoegen", "/relaties", Recht.Invoeren, "Relaties"),
         new("Nieuwe regel", "regel automatisch boeken herkennen nieuw nieuwe", "/regels", Recht.Boekhouden, "Regels"),
         new("Nieuw actief", "actief activa investering afschrijven nieuw", "/activa", Recht.Boekhouden, "Vaste activa"),
+        new("Alles downloaden", "administratie downloaden meenemen export exporteren backup overstappen opzeggen facturen zip", "/downloaden", Recht.Lezen, "Downloaden", Meenemen: true),
+        new("Administratie archiveren", "archief archiveren stoppen opzeggen vertrek klant weg", "/downloaden", Recht.Boekhouden, "Downloaden"),
     ];
 
     /// <summary>
@@ -90,7 +92,7 @@ public sealed class ZoekDienst(Toegang toegang, AdministratieDienst administrati
         }
 
         return Zoekacties
-            .Where(a => kop.Mag(a.Recht))
+            .Where(a => kop.Mag(a.Recht) && (!a.Meenemen || kop.MagMeenemen))
             .Where(a =>
             {
                 var tokens = $"{a.Naam} {a.Trefwoorden}".ToLowerInvariant().Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries);

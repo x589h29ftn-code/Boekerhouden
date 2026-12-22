@@ -35,6 +35,7 @@ public static class Hulpsectie
         ("rekeningschema", "Rekeningschema"),
         ("perioden", "Perioden"),
         ("instellingen", "Instellingen en beginbalans"),
+        ("downloaden", "Downloaden en archiveren"),
         ("beheer", "Beheer"),
     ];
 

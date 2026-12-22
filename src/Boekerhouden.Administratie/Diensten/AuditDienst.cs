@@ -43,7 +43,7 @@ public sealed class AuditDienst(IDbContextFactory<AdministratieDbContext> dbFact
 
         if (!inzage)
         {
-            query = query.Where(a => a.Actie != AuditActies.DocumentBekeken && a.Actie != AuditActies.ExportGemaakt);
+            query = query.Where(a => a.Actie != AuditActies.DocumentBekeken && a.Actie != AuditActies.ExportGemaakt && a.Actie != AuditActies.DownloadGestart);
         }
 
         if (!string.IsNullOrWhiteSpace(zoek))
@@ -92,6 +92,9 @@ public static class AuditActies
     public const string AdministratieGearchiveerd = "Administratie gearchiveerd";
     public const string AdministratieHersteld = "Administratie uit het archief gehaald";
     public const string AdministratieVerwijderd = "Administratie verwijderd";
+    public const string DownloadGestart = "Administratie downloaden gestart";
+    public const string AdministratieGedownload = "Administratie gedownload";
+    public const string DownloadAfgebroken = "Administratie downloaden afgebroken";
     public const string AuditfileGemaakt = "Auditfile gemaakt";
     public const string AuditfileIngelezen = "Auditfile ingelezen";
     public const string DashboardGewijzigd = "Dashboard aangepast";

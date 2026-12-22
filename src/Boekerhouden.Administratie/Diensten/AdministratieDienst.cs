@@ -15,6 +15,9 @@ public sealed record AdministratieKop(Guid Id, string Naam, Ondernemingsvorm Ond
     DateTimeOffset? Gearchiveerd = null, bool BtwPlichtig = true, string? Klantnummer = null, bool Kostenplaatsen = false)
 {
     public bool Mag(Recht recht) => Toegang.Mag(Rol, recht) && (Gearchiveerd is null || recht == Recht.Lezen);
+
+    /// <summary>Mag deze gebruiker alles downloaden? Ook uit het archief.</summary>
+    public bool MagMeenemen => Toegang.MagMeenemen(Rol);
 }
 
 /// <summary>Wat er bij het verwijderen van een administratie bekend moet zijn.</summary>
@@ -166,7 +169,7 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
                            join g in db.Users on l.GebruikerId equals g.Id
                            select new { l.AdministratieId, g.Id, g.Naam, l.Rol }).ToListAsync();
         return [.. administraties.Select(a => new AdministratieMetLeden(a.Id, a.Naam,
-            [.. leden.Where(l => l.AdministratieId == a.Id).OrderBy(l => l.Naam, Weergave.Namen).Select(l => new Lid(l.Id, l.Naam, l.Rol))]))];
+            [.. leden.Where(l => l.AdministratieId == a.Id).OrderBy(l => l.Naam, Weergave.Namen).Select(l => new Lid(l.Id, l.Naam, l.Rol))], a.GearchiveerdOp))];
     }
 
     /// <summary>Maakt een gebruiker lid van een administratie (of wijzigt zijn rol); alleen voor de beheerder.</summary>
@@ -212,18 +215,19 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
 
     /// <summary>
     /// Archiveert een administratie (einde van de klantrelatie): daarna alleen nog inzien, en niet meer in de gewone
-    /// lijst. Voor het kantoor (rol Kantoor in de administratie).
+    /// lijst. Voor het kantoor (rol Kantoor in de administratie) en de beheerder, ook zonder lidmaatschap: hij ziet er
+    /// geen cijfers mee.
     /// </summary>
     public async Task<Uitkomst> Archiveer(Uitvoerder wie, Guid id)
     {
         ArgumentNullException.ThrowIfNull(wie);
-        if (await toegang.Rol(wie, id) is not Lidmaatschapsrol.Kantoor)
+        await KantoorOfBeheerder(wie, id);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.Administraties.SingleOrDefaultAsync(x => x.Id == id) is not { } a)
         {
-            throw new GeenToegangException();
+            return Uitkomst.Mislukt("Deze administratie bestaat niet (meer).");
         }
 
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var a = await db.Administraties.SingleAsync(x => x.Id == id);
         if (a.GearchiveerdOp is not null)
         {
             return Uitkomst.Mislukt("Deze administratie is al gearchiveerd.");
@@ -235,17 +239,25 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
         return Uitkomst.Gelukt;
     }
 
+    private async Task KantoorOfBeheerder(Uitvoerder wie, Guid id)
+    {
+        if (await toegang.Rol(wie, id) is not Lidmaatschapsrol.Kantoor && !await kantoor.IsBeheerder(wie))
+        {
+            throw new GeenToegangException();
+        }
+    }
+
     /// <summary>Haalt een gearchiveerde administratie terug: weer gewoon in gebruik.</summary>
     public async Task<Uitkomst> Herstel(Uitvoerder wie, Guid id)
     {
         ArgumentNullException.ThrowIfNull(wie);
-        if (await toegang.Rol(wie, id) is not Lidmaatschapsrol.Kantoor)
+        await KantoorOfBeheerder(wie, id);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.Administraties.SingleOrDefaultAsync(x => x.Id == id) is not { } a)
         {
-            throw new GeenToegangException();
+            return Uitkomst.Mislukt("Deze administratie bestaat niet (meer).");
         }
 
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var a = await db.Administraties.SingleAsync(x => x.Id == id);
         if (a.GearchiveerdOp is null)
         {
             return Uitkomst.Mislukt("Deze administratie is niet gearchiveerd.");
@@ -362,7 +374,7 @@ public sealed class AdministratieDienst(IDbContextFactory<AdministratieDbContext
 
 public sealed record Lid(Guid GebruikerId, string Naam, Lidmaatschapsrol Rol);
 
-public sealed record AdministratieMetLeden(Guid Id, string Naam, IReadOnlyList<Lid> Leden);
+public sealed record AdministratieMetLeden(Guid Id, string Naam, IReadOnlyList<Lid> Leden, DateTimeOffset? Gearchiveerd = null);
 
 /// <summary>Een geopende administratie en wie hem geopend heeft (voor de schermen).</summary>
 public sealed record Geopend(AdministratieKop Kop, Uitvoerder Wie);

@@ -472,6 +472,13 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     kantoor in dezelfde blokken als die van een administratie, Beveiliging als formulier, elke pagina op het witte vlak
     (`HoofdLayout.OpVlak`), en op een definitieve verkoopfactuur viel de kolom Credit achter het voorbeeld.
 
+44. **Alles downloaden en archiveren** (22 december, README §3.9, beveiliging §4.12, procedures §6): een klant die weggaat
+    neemt de hele administratie mee in één zip (`MeeneemDienst`, pagina *Downloaden* onder Inrichting, ook in de
+    Windows-app); de beheerder archiveert ook waar hij geen lid is. Valkuilen: de zip van .NET schrijft bij het sluiten van
+    een bestand het staartje synchroon, wat een webserver weigert (`Zipuitvoer` vangt dat op; `Webstroom` in de tests
+    bootst het na), en `JsonSerializer` leegt een `Utf8JsonWriter` na elke waarde, ook synchroon. Een nieuwe tabel met
+    `AdministratieId` gaat vanzelf mee; hoort hij er niet in, zet hem dan met de reden in `MeeneemDienst.Overgeslagen`.
+
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste
 van de twee.

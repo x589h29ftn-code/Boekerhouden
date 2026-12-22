@@ -2199,6 +2199,29 @@ a.kerngetal:hover { color: var(--bh-accent); }
     }
 }
 
+/* Gegevens om te lezen in een blok (Downloaden): links wat het is, rechts de waarde. */
+.gegevenslijst {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: .35rem 1rem;
+    margin: .35rem 0 1.25rem;
+}
+
+    .gegevenslijst dt {
+        font-weight: 400;
+        color: var(--bs-secondary-color);
+    }
+
+    .gegevenslijst dd {
+        margin: 0;
+    }
+
+.downloadvoortgang {
+    width: 16rem;
+    height: .4rem;
+    accent-color: var(--bh-accent);
+}
+
 /* De opslaanbalk: onderaan in beeld, boven de statusbalk; met wijzigingen een rand in de accentkleur. */
 .opslaanbalk {
     position: sticky;

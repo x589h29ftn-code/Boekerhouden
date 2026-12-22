@@ -115,7 +115,11 @@ else
                                 <Statusstip Soort="Stipsoort.Uit" Titel="@($"Gearchiveerd {Weergave.DatumTijd(op)}: alleen inzien")">gearchiveerd</Statusstip>
                             }
                             <span class="regelacties">
-                                @if (a.Rol == Lidmaatschapsrol.Kantoor)
+                                @if (a.MagMeenemen)
+                                {
+                                    <a class="btn btn-sm btn-link text-secondary p-0 me-3" href="/a/@a.Id/downloaden" title="Alle facturen en gegevens, bijv. als een klant weggaat">Downloaden</a>
+                                }
+                                @if (a.Rol == Lidmaatschapsrol.Kantoor || beheerder)
                                 {
                                     @if (a.Gearchiveerd is null)
                                     {
@@ -136,9 +140,13 @@ else
                     @if (verwijderen is { } v && v.Id == a.Id && voorwaarden is { } w)
                     {
                         <tr class="verwijderregel">
-                            <td colspan="10">
+                            <td colspan="11">
                                 <div class="d-flex align-items-center flex-wrap gap-3 py-1">
                                     <span class="small">@w.Boekingen @(w.Boekingen == 1 ? "boeking" : "boekingen")@(w.Bewaarplicht is { } tot ? $", bewaarplicht tot {Weergave.Datum(tot)}" : null). Alles gaat weg; het wijzigingslog blijft.</span>
+                                    @if (a.MagMeenemen)
+                                    {
+                                        <a class="small" href="/a/@a.Id/downloaden">Eerst downloaden</a>
+                                    }
                                     <input class="form-control form-control-sm w-auto" placeholder="Typ de naam ter bevestiging" aria-label="Naam ter bevestiging" @bind="bevestigNaam" @bind:event="oninput" />
                                     @if (w.Bewaarplicht is { } eind && eind >= DateOnly.FromDateTime(DateTime.Today))
                                     {
@@ -185,8 +193,17 @@ else
         wie = gebruiker.AlsUitvoerder();
         beheerder = gebruiker.IsInRole(Rollen.Beheerder);
         vandaag = DateOnly.FromDateTime(Tijd.GetLocalNow().DateTime);
+        ookGearchiveerd = TeVerwijderen is not null;
         await Laad();
+        if (beheerder && lijst?.FirstOrDefault(a => a.Id == TeVerwijderen) is { } weg)
+        {
+            await KiesVerwijderen(weg);
+        }
     }
+
+    /// <summary>Vanaf de pagina Downloaden: meteen de bevestiging om deze administratie te verwijderen.</summary>
+    [SupplyParameterFromQuery(Name = "verwijderen")]
+    private Guid? TeVerwijderen { get; set; }
 
     private async Task Laad()
     {

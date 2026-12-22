@@ -246,7 +246,7 @@ public sealed class BtwaangifteDienst(Toegang toegang, GrootboekDienst grootboek
         return Uitkomst.Gelukt;
     }
 
-    private static VastgelegdeAangifte NaarDomein(IngediendeAangifte a) =>
+    internal static VastgelegdeAangifte NaarDomein(IngediendeAangifte a) =>
         new(a.Van, a.Tot, JsonSerializer.Deserialize<List<Aangifterubriek>>(a.Rubrieken, Json) ?? [], a.Voorbelasting, a.VastgelegdOp, a.VastgelegdDoor);
 
     private static string Periodenaam(DateOnly van, DateOnly tot) =>

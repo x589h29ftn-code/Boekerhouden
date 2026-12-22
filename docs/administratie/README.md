@@ -464,8 +464,24 @@ bovenaan, geen enkele verkeerd en geen afleider vanzelf.
   kantoor) en **beheerder** (gebruikers en leden, wijzigingslog; ziet géén cijfers zonder lidmaatschap).
 - Elke handeling die gegevens wijzigt, staat in het **wijzigingslog** (wie, wat, onderwerp), zoals in de
   samenstel-app.
+- **Alles downloaden** (Inrichting › *Downloaden*, en bij aanwijzen van de regel op *Administraties*;
+  `MeeneemDienst`): de ondernemer of het kantoor neemt de hele administratie mee in één zip. Wie alleen inziet niet.
+
+  | In de zip | Wat |
+  | --- | --- |
+  | `Inkoopfacturen/<jaar>`, `Verkoopfacturen/<jaar>` | Elk bestand onder datum, naam en factuurnummer; wat nog wacht of privé is in een eigen map. Een verkoopfactuur die in Sifer gemaakt is als PDF (zonder browser op de server als webpagina) en als e-factuur (`E-facturen`) |
+  | `Stapels` | Ingelezen stapels zoals ze binnenkwamen |
+  | `Overzichten` | Excel: alle facturen en documenten (met boeking, bestand en SHA-256), per jaar kolommenbalans, grootboekkaarten en activastaat, openstaande posten, bankmutaties, relaties, vastgelegde btw-aangiften |
+  | `Auditfiles` | Per boekjaar een XAF 3.2: hiermee leest een ander pakket de administratie in |
+  | `Gegevens` | Elke tabel van de administratie als JSON. Een nieuwe tabel gaat vanzelf mee; overslaan kan alleen met een reden (`MeeneemDienst.Overgeslagen`), en een test telt de rijen na |
+  | `Lees mij.txt` | Wat waar zit, wat er niet lukte en de bewaartermijn; komt als laatste, dus staat hij erin, dan is de zip compleet |
+
+  De zip gaat rechtstreeks naar de browser: geen kopie op de server, nooit meer dan een paar documenten in het geheugen.
+  Zelfgemaakte verkoopfacturen kosten elk een halve seconde (per honderd ongeveer een minuut). In de Windows-app kiest de
+  gebruiker een plek (`IBestandsplek`) en schrijft de app het bestand; tot het klaar is heet het `.deel`.
 - **Einde van de klantrelatie** (beveiliging §4.12): het kantoor **archiveert** een administratie (op
-  *Administraties*, bij aanwijzen van de regel). Een gearchiveerde administratie is alleen nog in te zien (`Toegang`
+  *Administraties*, bij aanwijzen van de regel, of op *Downloaden*). De beheerder kan dat ook zonder lid te zijn, op
+  *Gebruikers en toegang*; cijfers ziet hij er niet mee. Een gearchiveerde administratie is alleen nog in te zien (`Toegang`
   weigert elk ander recht, ook `Toegang.MagIn`; de paginakop toont *gearchiveerd, alleen inzien*) en staat alleen
   in de lijst met *Ook gearchiveerd*. *Uit archief halen* maakt hem weer gewoon bruikbaar. **Verwijderen** kan alleen
   de beheerder: een administratie met boekingen moet eerst gearchiveerd zijn, de naam moet worden overgetypt, en loopt

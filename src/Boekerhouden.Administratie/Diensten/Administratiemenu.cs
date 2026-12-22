@@ -5,12 +5,13 @@ namespace Boekerhouden.Administratie.Diensten;
 /// <paramref name="AlleenBv"/>) alleen voor een BV, en het icoon in de zijbalk (een naam uit iconen.svg).
 /// </summary>
 /// <param name="Kostenplaatsen">Alleen als de module kostenplaatsen aanstaat.</param>
-public sealed record Menuitem(string Pad, string Naam, Recht Recht, bool AlleenBv = false, string? Icoon = null, bool Kostenplaatsen = false)
+/// <param name="Meenemen">Alleen voor wie alles mag downloaden (ook uit het archief).</param>
+public sealed record Menuitem(string Pad, string Naam, Recht Recht, bool AlleenBv = false, string? Icoon = null, bool Kostenplaatsen = false, bool Meenemen = false)
 {
     public bool Zichtbaar(AdministratieKop kop)
     {
         ArgumentNullException.ThrowIfNull(kop);
-        return kop.Mag(Recht) && (!AlleenBv || kop.Ondernemingsvorm == Boekhouding.Grootboek.Ondernemingsvorm.BV) && (!Kostenplaatsen || kop.Kostenplaatsen);
+        return kop.Mag(Recht) && (!AlleenBv || kop.Ondernemingsvorm == Boekhouding.Grootboek.Ondernemingsvorm.BV) && (!Kostenplaatsen || kop.Kostenplaatsen) && (!Meenemen || kop.MagMeenemen);
     }
 }
 
@@ -63,6 +64,7 @@ public static class Administratiemenu
             new("/rekeningschema", "Rekeningschema", Recht.Lezen, Icoon: "tree-structure"),
             new("/perioden", "Perioden", Recht.Lezen, Icoon: "calendar-check"),
             new("/instellingen", "Instellingen", Recht.Boekhouden, Icoon: "gear-six"),
+            new("/downloaden", "Downloaden", Recht.Lezen, Icoon: "download-simple", Meenemen: true),
         ], Inklapbaar: true),
     ];
 

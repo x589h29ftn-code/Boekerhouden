@@ -26,7 +26,10 @@ public sealed partial class PdfDienst(IOptions<PdfOpties> opties, ILogger<PdfDie
     public string? Browser => opties.Value.Browser is { Length: > 0 } pad ? pad : ZoekBrowser();
 
     /// <summary>Hoogstens zoveel browsers tegelijk; een drukke machine met veel tegelijk laat de browser soms hangen.</summary>
-    private static readonly SemaphoreSlim Tegelijk = new(Math.Clamp(Environment.ProcessorCount, 2, 8));
+    private static readonly SemaphoreSlim Tegelijk = new(Plaatsen);
+
+    /// <summary>Hoeveel PDF's er tegelijk gemaakt kunnen worden. Wie er veel achter elkaar maakt, neemt hoogstens de helft.</summary>
+    internal static int Plaatsen => Math.Clamp(Environment.ProcessorCount, 2, 8);
 
     public async Task<Uitkomst<byte[]>> Maak(string html, CancellationToken stoppen = default)
     {

@@ -168,6 +168,14 @@
                             <tr>
                                 <td>@a.Naam</td>
                                 <td class="small text-secondary">@string.Join(", ", a.Leden.Select(l => $"{l.Naam} ({Weergave.Tekst(l.Rol)})"))</td>
+                                <td class="text-end text-nowrap">
+                                    @if (a.Gearchiveerd is { } op)
+                                    {
+                                        <Statusstip Soort="Stipsoort.Uit" Titel="@($"Gearchiveerd {Weergave.DatumTijd(op)}: alleen inzien")">gearchiveerd</Statusstip>
+                                    }
+                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="@(a.Gearchiveerd is null ? "Einde van de klantrelatie; daarna kan iedereen alleen nog inzien" : "Weer in gebruik nemen")"
+                                            @onclick="() => WisselArchief(a)">@(a.Gearchiveerd is null ? "Archiveren" : "Uit archief halen")</button>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -395,6 +403,20 @@
     private async Task VerwijderWerkplek(Werkplekregel w)
     {
         fouten = (await Apparaten.Verwijder(await Wie(), w.Id)).Fouten;
+        await Laad();
+    }
+
+    /// <summary>Een administratie archiveren of terughalen; dat mag de beheerder ook zonder lid te zijn, hij ziet er geen cijfers mee.</summary>
+    private async Task WisselArchief(AdministratieMetLeden a)
+    {
+        var wie = await Wie();
+        var uitkomst = a.Gearchiveerd is null ? await AdministratieDienst.Archiveer(wie, a.Id) : await AdministratieDienst.Herstel(wie, a.Id);
+        fouten = uitkomst.Fouten;
+        if (uitkomst.IsGelukt)
+        {
+            Meldingen.Toon(a.Gearchiveerd is null ? $"{a.Naam} is gearchiveerd." : $"{a.Naam} is weer in gebruik.");
+        }
+
         await Laad();
     }
 

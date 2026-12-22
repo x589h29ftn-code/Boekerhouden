@@ -4,6 +4,7 @@
 @inject AuditDienst Audit
 @inject Inzagelog Inzage
 @inject AdministratieDienst Administraties
+@inject Werkomgeving Omgeving
 
 <PageTitle>Wijzigingslog - Sifer</PageTitle>
 
@@ -58,6 +59,7 @@
     private static string Signaaltekst(AuditRegel signaal) => signaal.Actie switch
     {
         AuditActies.IngelogdUitAnderLand => $"{signaal.Gebruiker} logde in vanuit {signaal.Onderwerp}, waar deze gebruiker anders niet is.",
+        AuditActies.DownloadGestart => $"{signaal.Gebruiker} heeft {signaal.Onderwerp} helemaal gedownload.",
         AuditActies.SessieVerplaatst => $"een sessie van {signaal.Gebruiker} is gestopt: ineens {signaal.Onderwerp}.",
         _ => $"ongewoon veel documenten en downloads door {signaal.Gebruiker}.",
     };
@@ -72,7 +74,8 @@
     protected override async Task OnInitializedAsync()
     {
         namen = (await Administraties.AlleMetLeden((await Authenticatie).User.AlsUitvoerder())).ToDictionary(a => a.Id, a => a.Naam);
-        signalen = await Inzage.Signalen();
+        // In de Windows-app op één pc is er maar één gebruiker: zijn eigen download is dan geen signaal.
+        signalen = [.. (await Inzage.Signalen()).Where(s => !(Omgeving.Lokaal && s.Actie == AuditActies.DownloadGestart))];
         await Laad();
     }
 

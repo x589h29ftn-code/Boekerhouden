@@ -31,6 +31,19 @@ public interface IDocumentvenster
     void OpenOpenposten(Guid administratie, string titel);
 }
 
+/// <summary>
+/// Een groot bestand opslaan in de Windows-app, waar geen webserver is om het te downloaden: de gebruiker kiest zelf de
+/// plek. In de webapp niet aanwezig; daar regelt de browser het.
+/// </summary>
+public interface IBestandsplek
+{
+    /// <summary>Vraagt waar het bestand moet komen; leeg als de gebruiker annuleert.</summary>
+    Task<string?> Kies(string bestandsnaam);
+
+    /// <summary>Opent de map met het bestand erin aangewezen.</summary>
+    void Toon(string pad);
+}
+
 /// <summary>De Windows-app opnieuw starten (bijv. om een reservekopie terug te zetten); in de webapp niet aanwezig.</summary>
 public interface IHerstart
 {

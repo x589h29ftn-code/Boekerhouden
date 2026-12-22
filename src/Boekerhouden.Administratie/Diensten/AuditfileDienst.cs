@@ -31,6 +31,14 @@ public sealed class AuditfileDienst(IDbContextFactory<AdministratieDbContext> db
     /// </summary>
     public async Task<Auditfilebestand> Maak(Uitvoerder wie, Guid administratie, int boekjaar)
     {
+        var bestand = await Bouw(wie, administratie, boekjaar);
+        await audit.Log(wie, AuditActies.AuditfileGemaakt, bestand.Bestandsnaam, $"{bestand.Boekingen} boekingen", administratie);
+        return bestand;
+    }
+
+    /// <summary>Als <see cref="Maak"/>, zonder regel in het log: voor "alles downloaden", dat zelf één keer vastlegt.</summary>
+    internal async Task<Auditfilebestand> Bouw(Uitvoerder wie, Guid administratie, int boekjaar)
+    {
         ArgumentNullException.ThrowIfNull(wie);
         await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
         var adm = await db.Administraties.AsNoTracking().SingleAsync(a => a.Id == administratie);
@@ -82,7 +90,6 @@ public sealed class AuditfileDienst(IDbContextFactory<AdministratieDbContext> db
                 [.. boekingen.Where(b => b.Dagboek == d.Code && b.Regels.Count > 0).Select(b => new AuditfileBoeking(b.Boekstuk, b.Omschrijving, b.Datum, b.Datum.Month, Regels(b, schema)))]))
               .Where(d => d.Boekingen.Count > 0)]);
         var naam = $"Auditfile {Bestandsveilig(adm.Naam)} {boekjaar}.xaf";
-        await audit.Log(wie, AuditActies.AuditfileGemaakt, naam, $"{auditfile.AantalBoekingen} boekingen", administratie);
         return new Auditfilebestand(AuditfileSchrijver.Schrijf(auditfile), naam, auditfile.AantalBoekingen);
     }
 

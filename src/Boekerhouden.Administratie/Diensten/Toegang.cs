@@ -52,6 +52,12 @@ public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory,
         _ => rol == Lidmaatschapsrol.Kantoor,
     };
 
+    /// <summary>
+    /// Wie de hele administratie in één keer mag downloaden (<see cref="MeeneemDienst"/>): de ondernemer zelf en het
+    /// kantoor, niet wie alleen meekijkt. Ook na het archiveren: juist dan nemen klanten hun gegevens mee.
+    /// </summary>
+    public static bool MagMeenemen(Lidmaatschapsrol rol) => rol is Lidmaatschapsrol.Ondernemer or Lidmaatschapsrol.Kantoor;
+
     /// <summary>De rol van de gebruiker in de administratie, of leeg als hij er geen lid van is (of niet meer actief).</summary>
     public async Task<Lidmaatschapsrol?> Rol(Uitvoerder wie, Guid administratie)
     {

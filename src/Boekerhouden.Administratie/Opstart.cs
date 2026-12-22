@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Boekerhouden.Administratie;
 
 /// <summary>Configuratie van diensten en de request-pijplijn; gedeeld door Program en de integratietests.</summary>
-public static class Opstart
+public static partial class Opstart
 {
     public const string Verbindingsnaam = "Administratie";
 
@@ -197,6 +197,7 @@ public static class Opstart
         services.AddSingleton<VpbDienst>();
         services.AddSingleton<LoonjournaalDienst>();
         services.AddSingleton<ZoekDienst>();
+        services.AddSingleton<MeeneemDienst>();
         services.AddSingleton<KantooroverzichtDienst>();
         services.AddScoped<Meldingen>();
         services.AddScoped<Inleesvoortgang>();
@@ -378,6 +379,60 @@ public static class Opstart
             return Results.File(inhoud, "application/pdf", enableRangeProcessing: true);
         });
 
+        // Alles van een administratie downloaden (MeeneemDienst): een formulier op de pagina, geen adres om op te klikken,
+        // en pas kort na het inloggen. De zip gaat rechtstreeks naar de browser, zonder kopie op de server.
+        app.MapPost("/a/{administratie:guid}/downloaden/zip", async (Guid administratie, HttpContext context, MeeneemDienst meenemen, Werkomgeving omgeving, IAntiforgery antiforgery, ILoggerFactory logger) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(context))
+            {
+                return Results.BadRequest("Ongeldig verzoek.");
+            }
+
+            var pagina = $"~/a/{administratie}/downloaden";
+            if (!omgeving.ZonderWachtwoord && !await Identiteit.Inlogmoment.IsRecent(context))
+            {
+                return Results.LocalRedirect($"{pagina}?opnieuw=1");
+            }
+
+            Uitkomst<Meeneembestand> begin;
+            try
+            {
+                begin = await meenemen.Begin(context.User.AlsUitvoerder(), administratie);
+            }
+            catch (GeenToegangException)
+            {
+                return Results.NotFound("Deze administratie bestaat niet of je hebt er geen toegang toe.");
+            }
+
+            if (!begin.IsGelukt)
+            {
+                // De pagina zoekt zelf op waarom (Belet): een tekst in het adres zou iedereen kunnen verzinnen.
+                return Results.LocalRedirect($"{pagina}?geweigerd=1");
+            }
+
+            using var bestand = begin.Waarde!;
+            context.Response.ContentType = "application/zip";
+            context.Response.Headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileNameStar = bestand.Bestandsnaam }.ToString();
+            try
+            {
+                // Meteen beginnen: dan laat de browser direct zien dat de download loopt.
+                await context.Response.StartAsync(context.RequestAborted);
+                await bestand.Schrijf(context.Response.Body, stoppen: context.RequestAborted);
+            }
+            catch (Exception fout)
+            {
+                // De browser moet het zien als een mislukte download, niet als een korter bestand.
+                if (fout is not OperationCanceledException)
+                {
+                    DownloadMislukt(logger.CreateLogger<MeeneemDienst>(), fout, administratie);
+                }
+
+                context.Abort();
+            }
+
+            return Results.Empty;
+        });
+
         // Passkeys: de opties voor de browser (navigator.credentials.create/get). De uitdaging staat in een cookie;
         // het antwoord van de browser gaat met het formulier mee (Beveiliging en Inloggen).
         app.MapPost("/account/passkey/opties-nieuw", async (HttpContext context, UserManager<Gebruiker> users, SignInManager<Gebruiker> signIn, IAntiforgery antiforgery) =>
@@ -451,6 +506,9 @@ public static class Opstart
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Downloaden van administratie {Administratie} mislukt; de verbinding is verbroken")]
+    private static partial void DownloadMislukt(ILogger log, Exception fout, Guid administratie);
 
     /// <summary>Een pad binnen Sifer ("/account/beveiliging"), geen adres elders ("//elders.nl", "https://...").</summary>
     internal static bool IsLokaalPad(string? pad) =>

@@ -1,0 +1,220 @@
+@page "/a/{Id:guid}/downloaden"
+@using System.Globalization
+@inject MeeneemDienst Meenemen
+@inject AdministratieDienst Administraties
+@inject Meldingen Meldingen
+@inject Werkomgeving Omgeving
+@inject IServiceProvider Diensten
+@implements IDisposable
+
+@* Einde van de klantrelatie op één plek, in de volgorde waarin het gaat: alles downloaden, archiveren, en (de beheerder)
+   verwijderen. In de webapp is downloaden een formulier: de browser slaat de zip op terwijl de server hem maakt. In de
+   Windows-app is er geen webserver; daar kiest de gebruiker een plek en schrijft de app het bestand zelf. *@
+<AdministratieKader Id="Id" Titel="Downloaden" Actief="/downloaden" BijOpenen="Open" @ref="kader">
+    <Foutmeldingen Fouten="fouten" />
+    @if (!context.MagMeenemen)
+    {
+        <div class="alert alert-warning">Alleen de ondernemer en het kantoor kunnen alles downloaden.</div>
+    }
+    else if (overzicht is { } o)
+    {
+        @if (OpnieuwInloggen)
+        {
+            <form class="bericht d-flex align-items-center gap-3 mb-3" method="post" action="/account/uitloggen">
+                <AntiforgeryToken />
+                <input type="hidden" name="terug" value="/a/@Id/downloaden" />
+                <span class="me-auto">Log opnieuw in om alles te downloaden.</span>
+                <button class="btn btn-sm btn-primary" type="submit">Opnieuw inloggen</button>
+            </form>
+        }
+        <div class="formulieren">
+            <Formulierblok Titel="Alles downloaden">
+                <dl class="gegevenslijst">
+                    <dt>Facturen en documenten</dt>
+                    <dd>@o.Documenten.ToString("N0", Nl)</dd>
+                    <dt>Boekjaren</dt>
+                    <dd>@(o.Boekjaren.Count == 0 ? "geen" : string.Join(", ", o.Boekjaren))</dd>
+                    <dt>Grootte</dt>
+                    <dd>ongeveer @Grootte(o.Bytes)</dd>
+                    @if (o.Laatst is { } laatst)
+                    {
+                        <dt>Laatst gedownload</dt>
+                        <dd title="@Weergave.DatumTijd(laatst)">@Weergave.Moment(laatst), @o.LaatstDoor</dd>
+                    }
+                </dl>
+                @if (plek is not null)
+                {
+                    @if (voortgang is { } v)
+                    {
+                        <div class="d-flex align-items-center gap-3">
+                            <progress class="downloadvoortgang" max="@Math.Max(1, v.Totaal)" value="@v.Klaar" aria-label="Voortgang"></progress>
+                            <span class="small text-secondary">@v.Klaar van @v.Totaal</span>
+                            <button type="button" class="btn btn-sm btn-link text-secondary p-0" @onclick="() => stoppen?.Cancel()">Annuleren</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-primary" @onclick="SlaOp"><Icoon Naam="download-simple" /> Alles downloaden</button>
+                        @if (opgeslagen is { } pad)
+                        {
+                            <button type="button" class="btn btn-link" title="@pad" @onclick="() => plek.Toon(pad)">Map openen</button>
+                        }
+                    }
+                }
+                else
+                {
+                    <form method="post" action="/a/@Id/downloaden/zip" data-enhance="false">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn @(OpnieuwInloggen ? "btn-outline-secondary" : "btn-primary")" disabled="@OpnieuwInloggen"><Icoon Naam="download-simple" /> Alles downloaden</button>
+                    </form>
+                }
+            </Formulierblok>
+            @if (MagArchiveren(context))
+            {
+                <Formulierblok Titel="Archief">
+                    <div class="d-flex align-items-center flex-wrap gap-3">
+                        @if (context.Gearchiveerd is { } op)
+                        {
+                            <Statusstip Soort="Stipsoort.Uit">gearchiveerd op @Weergave.Datum(DateOnly.FromDateTime(op.LocalDateTime)), alleen inzien</Statusstip>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@bezig" @onclick="Herstel">Uit archief halen</button>
+                            @if (beheerder)
+                            {
+                                <a class="btn btn-sm btn-link text-secondary p-0" href="/?verwijderen=@Id">Verwijderen</a>
+                            }
+                        }
+                        else
+                        {
+                            <Statusstip Soort="Stipsoort.Klaar">in gebruik</Statusstip>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@bezig" title="Einde van de klantrelatie: daarna kan iedereen alleen nog inzien en downloaden" @onclick="Archiveer"><Icoon Naam="archive" /> Archiveren</button>
+                        }
+                    </div>
+                </Formulierblok>
+            }
+        </div>
+    }
+</AdministratieKader>
+
+@code {
+    private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
+
+    private AdministratieKader kader = default!;
+    private Geopend? geopend;
+    private Meeneemoverzicht? overzicht;
+    private IReadOnlyList<string>? fouten;
+    private IBestandsplek? plek;
+    private Meeneemvoortgang? voortgang;
+    private CancellationTokenSource? stoppen;
+    private string? opgeslagen;
+    private bool beheerder;
+    private bool bezig;
+    private bool weg;
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Authenticatie { get; set; } = default!;
+
+    /// <summary>De server stuurt hierheen terug als het inloggen te lang geleden is (<see cref="Inlogmoment"/>).</summary>
+    [SupplyParameterFromQuery(Name = "opnieuw")]
+    private int? Opnieuw { get; set; }
+
+    /// <summary>Of als er al een download loopt of het er te veel zijn; de reden zoekt de pagina zelf op.</summary>
+    [SupplyParameterFromQuery(Name = "geweigerd")]
+    private int? Geweigerd { get; set; }
+
+    private bool OpnieuwInloggen => Opnieuw == 1 && !Omgeving.ZonderWachtwoord;
+
+    private bool MagArchiveren(AdministratieKop kop) => kop.Rol == Lidmaatschapsrol.Kantoor || beheerder;
+
+    private async Task Open(Geopend open)
+    {
+        geopend = open;
+        plek = Diensten.GetService<IBestandsplek>();
+        beheerder = (await Authenticatie).User.IsInRole(Rollen.Beheerder);
+        if (open.Kop.MagMeenemen)
+        {
+            overzicht = await Meenemen.Overzicht(open.Wie, Id);
+            fouten = Geweigerd == 1 && await Meenemen.Belet(open.Wie) is { } waarom ? [waarom] : null;
+        }
+    }
+
+    /// <summary>De Windows-app: een plek kiezen en daar de zip maken. Loopt door als je naar een andere pagina gaat.</summary>
+    private async Task SlaOp()
+    {
+        if (geopend is not { } g || plek is null || voortgang is not null)
+        {
+            return;
+        }
+
+        (fouten, opgeslagen) = (null, null);
+        var naam = MeeneemDienst.Naam(g.Kop.Naam, DateOnly.FromDateTime(DateTime.Now));
+        if (await plek.Kies(naam) is not { } pad)
+        {
+            return;
+        }
+
+        voortgang = new(0, 0);
+        stoppen = new CancellationTokenSource();
+        var stand = new Progress<Meeneemvoortgang>(v =>
+        {
+            if (!weg && voortgang is not null)
+            {
+                voortgang = v;
+                StateHasChanged();
+            }
+        });
+        try
+        {
+            var stop = stoppen.Token;
+            var uitkomst = await Task.Run(() => Meenemen.NaarBestand(g.Wie, Id, pad, stand, stop), stop);
+            fouten = uitkomst.Fouten;
+            if (uitkomst.IsGelukt)
+            {
+                opgeslagen = pad;
+                Meldingen.Toon($"{g.Kop.Naam} is gedownload.");
+                overzicht = await Meenemen.Overzicht(g.Wie, Id);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Geannuleerd: er blijft niets staan.
+        }
+        finally
+        {
+            voortgang = null;
+            stoppen.Dispose();
+            stoppen = null;
+        }
+    }
+
+    private Task Archiveer() => Wissel(() => Administraties.Archiveer(geopend!.Wie, Id), $"{geopend!.Kop.Naam} is gearchiveerd.");
+
+    private Task Herstel() => Wissel(() => Administraties.Herstel(geopend!.Wie, Id), $"{geopend!.Kop.Naam} is weer in gebruik.");
+
+    private async Task Wissel(Func<Task<Uitkomst>> handeling, string melding)
+    {
+        bezig = true;
+        var uitkomst = await handeling();
+        fouten = uitkomst.Fouten;
+        if (uitkomst.IsGelukt)
+        {
+            Meldingen.Toon(melding);
+        }
+
+        await kader.VerversKop();
+        bezig = false;
+    }
+
+    private static string Grootte(long bytes)
+    {
+        if (bytes >= 1_000_000_000)
+        {
+            return $"{(bytes / 1_000_000_000m).ToString("N1", Nl)} GB";
+        }
+
+        return $"{Math.Max(1, Math.Round(bytes / 1_000_000m)).ToString("N0", Nl)} MB";
+    }
+
+    public void Dispose() => weg = true;
+}
