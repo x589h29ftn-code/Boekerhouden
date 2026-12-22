@@ -3,6 +3,7 @@ using System.Globalization;
 using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Boekerhouden.Boekhouding.Facturen;
+using Boekerhouden.Boekhouding.Regels;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
@@ -133,11 +134,11 @@ public sealed class InkoopStressTests(AdministratieFixture app, ITestOutputHelpe
 
         Meld("   verwerkscherm openen (20 keer)", klok, 20);
 
-        // 3. Per leverancier de eerste twee facturen zelf boeken (de drempel), met het voorstel.
+        // 3. Per leverancier de eerste drie facturen zelf boeken (de drempel), met het voorstel.
         klok.Restart();
         for (var l = 0; l < Leveranciers.Length; l++)
         {
-            for (var maand = 1; maand <= 2; maand++)
+            for (var maand = 1; maand <= Leergeheugen.StandaardDrempel; maand++)
             {
                 var document = documenten[(l, maand)];
                 var h = (await inkoop.Verwerking(wie, id, document))!.Herkend!;
@@ -150,7 +151,7 @@ public sealed class InkoopStressTests(AdministratieFixture app, ITestOutputHelpe
             }
         }
 
-        Meld($"3. {Leveranciers.Length * 2} facturen zelf boeken", klok, Leveranciers.Length * 2);
+        Meld($"3. {Leveranciers.Length * Leergeheugen.StandaardDrempel} facturen zelf boeken", klok, Leveranciers.Length * Leergeheugen.StandaardDrempel);
 
         // 4. Opnieuw herkennen: de rest gaat vanzelf.
         klok.Restart();
@@ -191,6 +192,7 @@ public sealed class InkoopStressTests(AdministratieFixture app, ITestOutputHelpe
         var wie = await app.Beheerder();
         var id = await app.Administratie("Test BV");
         var inkoop = app.Dienst<InkoopDienst>();
+        await app.ZetDrempel(wie, id, 2);
 
         // Eerst leren: per leverancier twee facturen zelf boeken; daarna boekt het pakket de rest bij het inlezen.
         for (var l = 0; l < 4; l++)

@@ -79,7 +79,8 @@
                             <div class="small text-secondary mt-1">
                                 @(i.OpRij == 1 ? "1 keer" : $"{i.OpRij} keer op rij") bevestigd ·
                                 @(i.OpRij >= g.Drempel
-                                    ? i.Bovengrens is { } grens ? $"automatisch tot {Bedragen.Euro(grens)}" : "automatisch"
+                                    ? i.VastBedrag is { } vast ? $"automatisch rond {Bedragen.Euro(vast)}"
+                                        : i.Bovengrens is { } grens ? $"automatisch tot {Bedragen.Euro(grens)}" : "automatisch"
                                     : $"automatisch na nog {g.Drempel - i.OpRij} keer")
                                 @if (i.Omschrijving is { } o)
                                 {

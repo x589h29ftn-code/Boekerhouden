@@ -559,7 +559,7 @@ public sealed class InkoopverwerkerTests
     public void Tekstfactuur_met_twee_tarieven_eerst_kiezen_daarna_leren()
     {
         var herkend = Factuurtekst.Analyseer(FactuurtekstTests.Lees("jansen-2026-114.txt"), eigenBtwNummers: ["NL123456782B01"]);
-        var geheugen = new Leergeheugen();
+        var geheugen = new Leergeheugen(drempel: 2);
 
         var eerste = Inkoopverwerker.Verwerk(herkend, Relaties, [], geheugen, Testadministratie.Btw, []);
         Assert.Equal("IBAN", eerste.Leverancier?.Op);

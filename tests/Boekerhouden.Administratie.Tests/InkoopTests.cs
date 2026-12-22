@@ -95,7 +95,7 @@ public sealed class InkoopTests(AdministratieFixture app) : IClassFixture<Admini
     }
 
     [Fact]
-    public async Task Tweede_keer_een_voorstel_derde_keer_automatisch_geboekt()
+    public async Task Eerst_kiezen_dan_een_voorstel_en_na_drie_keer_automatisch_geboekt()
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie();
@@ -108,22 +108,27 @@ public sealed class InkoopTests(AdministratieFixture app) : IClassFixture<Admini
         var tweede = await inkoop.Lees(wie, id, new MemoryStream(Belnet("BN-2", "2026-05-01")), "2.xml", null);
         var voorstel = (await inkoop.Verwerking(wie, id, tweede.DocumentId!.Value))!.Voorstel!;
         Assert.Equal(Documentstatus.TeVerwerken, tweede.Status);
-        Assert.Equal(("BELNET", "4310", "Geleerd: vorige keuze (1 van 2 voor automatisch)"), (voorstel.Leverancier?.Relatie.Code, voorstel.Advies.Rekeningnummer, voorstel.Advies.Reden));
+        Assert.Equal(("BELNET", "4310", "Geleerd: vorige keuze (1 van 3 voor automatisch)"), (voorstel.Leverancier?.Relatie.Code, voorstel.Advies.Rekeningnummer, voorstel.Advies.Reden));
         var f = voorstel.Factuur!;
         Assert.True((await inkoop.Boek(wie, id, tweede.DocumentId.Value, new Factuurinvoer("BELNET", null, f.Factuurnummer, f.Datum, f.Vervaldatum, f.Omschrijving, f.Regels))).IsGelukt);
 
         var derde = await inkoop.Lees(wie, id, new MemoryStream(Belnet("BN-3", "2026-06-01")), "3.xml", null);
+        Assert.Equal(Documentstatus.TeVerwerken, derde.Status);
+        Assert.True((await inkoop.Boek(wie, id, derde.DocumentId!.Value, new Factuurinvoer("BELNET", null, "BN-3", new(2026, 6, 1), new(2026, 6, 15), f.Omschrijving, f.Regels))).IsGelukt);
 
-        Assert.True(derde.IsGeboekt, derde.Melding);
-        Assert.Contains("automatisch geboekt", derde.Melding, StringComparison.Ordinal);
-        Assert.Equal(3, (await app.Dienst<GrootboekDienst>().Posten(wie, id, "INK")).Count);
+        var vierde = await inkoop.Lees(wie, id, new MemoryStream(Belnet("BN-4", "2026-07-01")), "4.xml", null);
+
+        Assert.True(vierde.IsGeboekt, vierde.Melding);
+        Assert.Contains("automatisch geboekt", vierde.Melding, StringComparison.Ordinal);
+        Assert.Equal(4, (await app.Dienst<GrootboekDienst>().Posten(wie, id, "INK")).Count);
     }
 
     [Fact]
-    public async Task Hoger_bedrag_of_ander_adres_komt_ter_controle_en_daarna_leert_het_pakket_opnieuw()
+    public async Task Hoger_bedrag_of_ander_adres_komt_ter_controle_en_een_goedgekeurd_bedrag_verruimt_de_grens()
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie();
+        await app.ZetDrempel(wie, id, 2);
         var inkoop = app.Dienst<InkoopDienst>();
         var grootboek = app.Dienst<GrootboekDienst>();
 
@@ -149,13 +154,12 @@ public sealed class InkoopTests(AdministratieFixture app) : IClassFixture<Admini
         Assert.Equal("Telefoon mei 2026 (BN-2)", (await Bevestig(await Lees("BN-2", 5))).Factuur!.Omschrijving);
         Assert.True((await Lees("BN-3", 6)).IsGeboekt);
 
-        // Een veel hoger bedrag: ter controle. Na de bevestiging begint de telling opnieuw.
+        // Een veel hoger bedrag: ter controle. Na de goedkeuring gaat zo'n bedrag voortaan vanzelf.
         var hoog = await Lees("BN-4", 7, hoog: true);
-        Assert.Contains("Het bedrag is hoger dan bij de eerdere facturen (automatisch tot € 31,24).", hoog.Melding, StringComparison.Ordinal);
-        await Bevestig(hoog);
-        var nogmaals = await Bevestig(await Lees("BN-5", 8, hoog: true));
-        Assert.Equal("Geleerd: vorige keuze (1 van 2 voor automatisch)", nogmaals.Advies.Reden);
-        Assert.True((await Lees("BN-6", 9, hoog: true)).IsGeboekt);
+        Assert.Contains("Het bedrag wijkt meer dan 10% af van de eerdere facturen (de vorige was € 24,99).", hoog.Melding, StringComparison.Ordinal);
+        Assert.Equal("Geleerd: 3 keer dezelfde keuze, nu ter controle", (await Bevestig(hoog)).Advies.Reden);
+        Assert.True((await Lees("BN-5", 8, hoog: true)).IsGeboekt);
+        Assert.True((await Lees("BN-6", 9)).IsGeboekt);
 
         // Ineens een ander adres: ter controle.
         var verhuisd = await Lees("BN-7", 10, hoog: true, postcode: "9999 ZZ");
@@ -262,6 +266,7 @@ public sealed class InkoopTests(AdministratieFixture app) : IClassFixture<Admini
         var wie = await app.Beheerder();
         var id = await app.Administratie();
         var inkoop = app.Dienst<InkoopDienst>();
+        await app.ZetDrempel(wie, id, 2);
         var gelezen = new List<Guid>();
         for (var i = 1; i <= 4; i++)
         {
@@ -760,6 +765,7 @@ public sealed class InkoopTests(AdministratieFixture app) : IClassFixture<Admini
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Twee Tarieven B.V.");
+        await app.ZetDrempel(wie, id, 2);
         var inkoop = app.Dienst<InkoopDienst>();
         var koffie = new Boekhouding.Verkoop.Partij("Koffie en Co B.V.", new Boekhouding.Verkoop.Adres("Laan 1", "3811 AA", "Amersfoort"), "NL800000006B01", Ibans: ["NL91ABNA0417164300"]);
         var klant = new Boekhouding.Verkoop.Partij("Bakkerij Voorbeeld", new Boekhouding.Verkoop.Adres("Dorpsstraat 1", "1234 AB", "Ergens"));

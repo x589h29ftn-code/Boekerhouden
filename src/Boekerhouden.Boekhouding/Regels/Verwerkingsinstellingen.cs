@@ -27,7 +27,7 @@ namespace Boekerhouden.Boekhouding.Regels;
 /// "Verkoop #klant #maandnr-#jaar"; leeg = de omschrijving van de factuur. Alleen op kantoorniveau.
 /// </param>
 public sealed record Verwerkingsinstellingen(
-    int Drempel = 2,
+    int Drempel = Leergeheugen.StandaardDrempel,
     decimal Bandbreedte = Leergeheugen.StandaardBandbreedte,
     decimal? Limiet = null,
     int Betalingstermijn = 30,

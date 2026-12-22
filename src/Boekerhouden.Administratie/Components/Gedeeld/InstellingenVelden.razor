@@ -115,7 +115,7 @@ else
 
     private RenderFragment VeldBandbreedte => @<text>
     <div class="col-md-6">
-        <label class="form-label" for="bandbreedte" title="Een factuur boekt Sifer zelf tot zoveel keer het hoogste bedrag dat je bij deze leverancier eerder hebt goedgekeurd (1,25 = 25% hoger); daarboven eerst nakijken.@Leeg">Vanzelf boeken tot … keer het hoogste bedrag</label>
+        <label class="form-label" for="bandbreedte" title="Een factuur boekt Sifer zelf tot zoveel keer het hoogste bedrag dat je bij deze leverancier eerder hebt goedgekeurd (1,25 = 25% hoger); daarboven eerst nakijken. Is het steeds hetzelfde bedrag, dan komt meer dan 10% verschil al naar boven.@Leeg">Vanzelf boeken tot … keer het hoogste bedrag</label>
         <input id="bandbreedte" class="form-control" @bind="Invoer.Bandbreedte" placeholder="@Grijs(Kantoor?.Bandbreedte.ToString("0.##", Nl))" />
     </div>
     </text>;

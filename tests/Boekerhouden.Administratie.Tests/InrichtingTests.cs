@@ -259,12 +259,12 @@ public sealed class InrichtingTests(AdministratieFixture app) : IClassFixture<Ad
         var id = await app.Administratie();
         var dienst = app.Dienst<InrichtingDienst>();
         var huidig = await dienst.Instellingen(wie, id);
-        Assert.Equal(2, huidig.Geldend.Drempel);
+        Assert.Equal(3, huidig.Geldend.Drempel);
         Assert.Null(huidig.Afwijkend.Drempel);
 
         Assert.Equal(["Kies voor automatisch verwerken 1 tot 10 gelijke keuzes."], (await dienst.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = 0 } })).Fouten);
-        Assert.True((await dienst.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = 3 } })).IsGelukt);
-        Assert.Equal(3, (await dienst.Instellingen(wie, id)).Geldend.Drempel);
+        Assert.True((await dienst.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = 4 } })).IsGelukt);
+        Assert.Equal(4, (await dienst.Instellingen(wie, id)).Geldend.Drempel);
 
         Assert.Equal(["Onbekende variabele in de omschrijving: #maandd."], (await dienst.VoegRegelToe(wie, id, Telefoon with { Omschrijving = "Telefoon #maandd" })).Fouten);
         await dienst.VoegRelatieToe(wie, id, new("Belnet B.V.", "NL123456782B01", null, "4310"), "NL63TRIO0212345678");

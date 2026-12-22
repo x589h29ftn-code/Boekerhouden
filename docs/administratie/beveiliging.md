@@ -356,8 +356,10 @@ het moment waarop een klant of accountant erom vraagt.
     via `Toegang` (een buitenstaander krijgt niets). Het externe venster praat alleen met vensters van dezelfde
     site (`BroadcastChannel`) en haalt de PDF via hetzelfde beveiligde adres.
 12. **Leren met herbevestiging**: een geleerde leverancier met een hoger bedrag (boven 1,25 keer het hoogste
-    bevestigde), een ander IBAN of een nieuwe postcode komt ter controle naar boven, en daarna moet het patroon
-    opnieuw worden bevestigd voordat het pakket weer zelf boekt.
+    bevestigde, of bij een vast bedrag meer dan 10% hoger of lager), een ander IBAN of een nieuwe postcode komt ter
+    controle naar boven. Na een ander IBAN of adres moet het patroon opnieuw worden bevestigd voordat het pakket weer
+    zelf boekt; een goedgekeurd hoger bedrag verruimt alleen de grens. Bij de bank komt ook een andere soort betaling
+    aan een bekende partij (andere omschrijving) en geld in de andere richting eerst ter controle.
 13. **Kantoorinstellingen**: alleen de beheerder; dat controleert de dienst zelf (rol uit de gebruikersopslag),
     niet alleen de pagina. Elke wijziging komt met oud en nieuw in het log, ook bij een administratie.
 14. **Documentmap**: de map moet een volledig pad zijn zonder `..`; de variabelen (naam van de administratie,

@@ -74,7 +74,7 @@ public sealed class AutoherkenningTests
     [Fact]
     public void Geld_terug_van_een_partij_waar_alleen_aan_betaald_is_komt_eerst_langs()
     {
-        var geheugen = new Leergeheugen();
+        var geheugen = new Leergeheugen(drempel: 2);
         Verwerkingsgegevens Huur(decimal bedrag) => new(Verwerkingssoort.Bankmutatie, null, "Vastgoed", bedrag, TegenIban: Iban);
         geheugen.Onthoud(Huur(-1500m), new Keuze("4100", null));
         geheugen.Onthoud(Huur(-1500m), new Keuze("4100", null));

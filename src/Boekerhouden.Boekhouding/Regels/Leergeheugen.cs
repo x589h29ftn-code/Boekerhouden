@@ -12,12 +12,14 @@ public sealed record Keuze(string Rekeningnummer, string? BtwCode);
 /// <param name="Bedrag">Het totaal inclusief btw, of leeg als dat onbekend is.</param>
 /// <param name="Postcodes">De (Nederlandse) postcodes op de factuur, of leeg als dat onbekend is.</param>
 /// <param name="Omschrijving">Het sjabloon voor de omschrijving van de boeking (met variabelen), als de gebruiker dat gebruikte.</param>
+/// <param name="Woorden">Bij de bank: de woorden van de omschrijving, om soorten betalingen te onderscheiden; leeg als dat onbekend is.</param>
 public sealed record Bevestiging(
     Keuze Keuze,
     decimal? Bedrag = null,
     string? Iban = null,
     IReadOnlyList<string>? Postcodes = null,
-    string? Omschrijving = null);
+    string? Omschrijving = null,
+    IReadOnlyList<string>? Woorden = null);
 
 public enum Afwijkingssoort
 {
@@ -27,6 +29,9 @@ public enum Afwijkingssoort
 
     /// <summary>Bij de bank: geld terug van een partij waar eerder alleen aan betaald is, of omgekeerd.</summary>
     Richting,
+
+    /// <summary>Bij de bank: een andere soort betaling dan eerder bij deze partij, bijv. een declaratie in plaats van salaris.</summary>
+    Omschrijving,
 }
 
 /// <summary>Waarom een factuur die het pakket kent, toch ter controle naar boven komt.</summary>
@@ -34,13 +39,15 @@ public sealed record Afwijking(Afwijkingssoort Soort, string Melding);
 
 /// <summary>Wat het geheugen voorstelt, en hoe vaak die keuze al achter elkaar is bevestigd.</summary>
 /// <param name="Bovengrens">Tot welk bedrag het pakket zelf verwerkt (zodra de keuze vaak genoeg bevestigd is).</param>
+/// <param name="VastBedrag">Is het steeds (vrijwel) hetzelfde bedrag: het laatste daarvan; alleen in de buurt daarvan gaat het vanzelf.</param>
 public sealed record Geleerd(
     Keuze Keuze,
     int OpRij,
     bool Automatisch,
     IReadOnlyList<Afwijking> Afwijkingen,
     decimal? Bovengrens = null,
-    string? Omschrijving = null);
+    string? Omschrijving = null,
+    decimal? VastBedrag = null);
 
 /// <summary>
 /// Onthoudt per relatie (of tegenrekening of naam) de bevestigde keuzes, en leert daarvan:
@@ -49,20 +56,33 @@ public sealed record Geleerd(
 /// <item>daarna volgt een voorstel: de laatste keuze;</item>
 /// <item>is dezelfde keuze <see cref="Drempel"/> keer op rij bevestigd, dan wordt de volgende automatisch verwerkt,
 /// zolang die in het patroon past: een bedrag tot <see cref="Bandbreedte"/> keer het hoogste bevestigde bedrag, hetzelfde
-/// IBAN en geen nieuw adres; bij de bank ook niet ineens de andere kant op (geld terug).</item>
+/// IBAN en geen nieuw adres; bij de bank ook niet ineens de andere kant op (geld terug) of een andere soort betaling
+/// (<see cref="Betalingssoort"/>).</item>
 /// </list>
-/// Past een factuur niet, dan komt die ter controle naar boven. Na de bevestiging begint de telling opnieuw: pas na
-/// weer <see cref="Drempel"/> bevestigingen verwerkt het pakket zelf. Een andere keuze begint de telling ook opnieuw.
-/// Zolang de telling de drempel niet heeft gehaald, telt elk bedrag mee. Facturen en bankmutaties worden apart onthouden.
+/// Past een factuur niet, dan komt die ter controle naar boven. Een bevestigd hoger bedrag verruimt daarna de grens:
+/// wisselende bedragen (10, 12, 500) leren zo hoe ver ze uiteenlopen. Is het bedrag juist steeds (vrijwel) hetzelfde (huur,
+/// lease), dan komt ook een verschil van meer dan <see cref="VasteMarge"/> naar boven, omhoog of omlaag. Een ander IBAN,
+/// een nieuw adres of een andere keuze begint de telling opnieuw. Facturen en bankmutaties worden apart onthouden.
 /// </summary>
 public sealed class Leergeheugen
 {
     /// <summary>Standaard gaat automatisch tot 1,25 keer het hoogste bevestigde bedrag.</summary>
     public const decimal StandaardBandbreedte = 1.25m;
 
+    /// <summary>Standaard boekt het pakket zelf na drie gelijke keuzes op rij: de vierde gaat vanzelf.</summary>
+    public const int StandaardDrempel = 3;
+
+    /// <summary>Hoeveel een vast bedrag mag verschuiven (10%); een verschil van een paar euro is nooit een afwijking.</summary>
+    public const decimal VasteMarge = 0.10m;
+
+    private const decimal KleinVerschil = 5m;
+
+    /// <summary>Naar zoveel van de laatste bedragen kijkt het pakket om te zien of het een vast bedrag is.</summary>
+    private const int LaatsteBedragen = 6;
+
     private readonly Dictionary<string, List<Bevestiging>> bevestigingen = new(StringComparer.Ordinal);
 
-    public Leergeheugen(int drempel = 2, decimal bandbreedte = StandaardBandbreedte, bool adrescontrole = true)
+    public Leergeheugen(int drempel = StandaardDrempel, decimal bandbreedte = StandaardBandbreedte, bool adrescontrole = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(drempel, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(bandbreedte, 1m);
@@ -73,7 +93,7 @@ public sealed class Leergeheugen
 
     /// <summary>Het geheugen met de instellingen van het kantoor of de administratie.</summary>
     public Leergeheugen(Verwerkingsinstellingen instellingen)
-        : this(instellingen?.Drempel ?? 2, instellingen?.Bandbreedte ?? StandaardBandbreedte, instellingen?.Adrescontrole ?? true)
+        : this(instellingen?.Drempel ?? StandaardDrempel, instellingen?.Bandbreedte ?? StandaardBandbreedte, instellingen?.Adrescontrole ?? true)
     {
     }
 
@@ -130,11 +150,12 @@ public sealed class Leergeheugen
         "jan", "feb", "mrt", "apr", "jun", "jul", "aug", "sep", "sept", "okt", "nov", "dec", "january", "february", "march", "june", "july", "august", "october",
     };
 
-    private static string Tekst(string? omschrijving) =>
-        omschrijving is null
-            ? string.Empty
-            : string.Join(' ', omschrijving.ToLowerInvariant().Split(Scheiding, StringSplitOptions.RemoveEmptyEntries)
-                .Where(w => w.Length >= 3 && w.All(char.IsLetter) && !Maanden.Contains(w)).Take(5));
+    private static string Tekst(string? omschrijving) => string.Join(' ', Losse(omschrijving).Take(5));
+
+    /// <summary>De losse woorden van een omschrijving, zonder getallen en maanden.</summary>
+    internal static IEnumerable<string> Losse(string? omschrijving) =>
+        (omschrijving ?? string.Empty).ToLowerInvariant().Split(Scheiding, StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 3 && w.All(char.IsLetter) && !Maanden.Contains(w));
 
     private static readonly char[] Scheiding = [' ', ',', '.', ':', ';', '/', '-', '(', ')', '\t'];
 
@@ -142,7 +163,8 @@ public sealed class Leergeheugen
     public static Bevestiging Bij(Verwerkingsgegevens gegevens, Keuze keuze, string? omschrijving = null)
     {
         ArgumentNullException.ThrowIfNull(gegevens);
-        return new Bevestiging(keuze, gegevens.Bedrag, gegevens.TegenIban is { } iban ? Iban.Normaliseer(iban) : null, gegevens.Postcodes, omschrijving);
+        return new Bevestiging(keuze, gegevens.Bedrag, gegevens.TegenIban is { } iban ? Iban.Normaliseer(iban) : null, gegevens.Postcodes, omschrijving,
+            gegevens.Soort == Verwerkingssoort.Bankmutatie ? Betalingssoort.Woorden(gegevens.Omschrijving) : null);
     }
 
     public void Onthoud(Verwerkingsgegevens gegevens, Keuze keuze, string? omschrijving = null)
@@ -173,33 +195,48 @@ public sealed class Leergeheugen
             return null;
         }
 
-        var reeks = Reeks(lijst);
-        var laatste = reeks[^1];
-        var bovengrens = reeks.Count >= Drempel ? Bovengrens(reeks) : null;
+        // Bij een bekende partij telt de bank per soort betaling; zonder partij is de tekst zelf al de sleutel, en bij
+        // motorrijtuigenbelasting het voertuig.
         var bank = gegevens.Soort == Verwerkingssoort.Bankmutatie;
-        var afwijkingen = Afwijkingen(reeks, Bij(gegevens, laatste.Keuze), bovengrens, bank ? "boekingen" : "facturen");
+        var woorden = bank && !sleutel.StartsWith("B|tekst|", StringComparison.Ordinal) && !sleutel.StartsWith("B|mrb|", StringComparison.Ordinal)
+            ? Betalingssoort.Woorden(gegevens.Omschrijving) : null;
+        var reeks = Reeks(woorden is null ? lijst : Betalingssoort.Zelfde(lijst, woorden));
+        var laatste = reeks[^1];
+        var geleerd = reeks.Count >= Drempel;
+        var bedragen = reeks.Select(b => Math.Abs(b.Bedrag ?? 0m)).Where(b => b > 0).ToList();
+        var bovengrens = geleerd && bedragen.Count > 0 ? decimal.Round(bedragen.Max() * Bandbreedte, 2) : (decimal?)null;
+        var vast = geleerd ? Vast(bedragen) : null;
+        var eerdere = bank ? "boekingen" : "facturen";
+        var afwijkingen = Afwijkingen(reeks, Bij(gegevens, laatste.Keuze), eerdere);
+        if (Bedragafwijking(Math.Abs(gegevens.Bedrag), bovengrens, vast, eerdere) is { } bedrag)
+        {
+            afwijkingen.Insert(0, new(Afwijkingssoort.Bedrag, bedrag));
+        }
+
         if (bank && gegevens.Bedrag != 0 && reeks.All(b => b.Bedrag is { } eerder && Math.Sign(eerder) == -Math.Sign(gegevens.Bedrag)))
         {
             // Geld terug kan een restitutie zijn, maar ook een waarborgsom: één keer laten zien.
             afwijkingen.Add(new(Afwijkingssoort.Richting, gegevens.Bedrag > 0 ? "Nu een ontvangst; eerder alleen betalingen." : "Nu een betaling; eerder alleen ontvangsten."));
         }
 
+        if (geleerd && woorden is not null && Betalingssoort.Afwijkend(reeks, woorden) is { } anders)
+        {
+            afwijkingen.Add(new(Afwijkingssoort.Omschrijving, anders));
+        }
+
         // De vorm van de omschrijving staat los van de telling: een andere rekening, een hoger bedrag of een keer een
         // vaste tekst laat die niet vergeten. Pas een ander sjabloon komt ervoor in de plaats.
         var omschrijving = lijst.LastOrDefault(b => b.Omschrijving is not null)?.Omschrijving;
-        return new Geleerd(laatste.Keuze, reeks.Count, reeks.Count >= Drempel && afwijkingen.Count == 0, afwijkingen, bovengrens, omschrijving);
+        return new Geleerd(laatste.Keuze, reeks.Count, geleerd && afwijkingen.Count == 0, afwijkingen, bovengrens, omschrijving, vast?[^1]);
     }
 
-    /// <summary>De laatste reeks bevestigingen die bij elkaar horen: dezelfde keuze, en (zodra de drempel gehaald is) in het patroon.</summary>
+    /// <summary>De laatste reeks bevestigingen die bij elkaar horen: dezelfde keuze, hetzelfde IBAN en geen nieuw adres.</summary>
     private List<Bevestiging> Reeks(List<Bevestiging> lijst)
     {
         var reeks = new List<Bevestiging>();
         foreach (var bevestiging in lijst)
         {
-            var past = reeks.Count > 0
-                       && bevestiging.Keuze == reeks[^1].Keuze
-                       && Afwijkingen(reeks, bevestiging, reeks.Count >= Drempel ? Bovengrens(reeks) : null).Count == 0;
-            if (!past)
+            if (reeks.Count > 0 && (bevestiging.Keuze != reeks[^1].Keuze || Afwijkingen(reeks, bevestiging).Count > 0))
             {
                 reeks.Clear();
             }
@@ -210,20 +247,37 @@ public sealed class Leergeheugen
         return reeks;
     }
 
-    private decimal? Bovengrens(List<Bevestiging> reeks)
+    /// <summary>
+    /// De laatste bedragen als het een vast bedrag is, anders <c>null</c>. Een keer een sprong (een huurverhoging) mag,
+    /// als het bedrag verder minstens twee keer gelijk bleef.
+    /// </summary>
+    private static List<decimal>? Vast(List<decimal> bedragen)
     {
-        var hoogste = reeks.Where(b => b.Bedrag is not null).Select(b => Math.Abs(b.Bedrag!.Value)).DefaultIfEmpty().Max();
-        return hoogste > 0 ? decimal.Round(hoogste * Bandbreedte, 2) : null;
+        var laatste = bedragen.TakeLast(LaatsteBedragen).ToList();
+        var gelijk = laatste.Zip(laatste.Skip(1)).Count(p => Math.Abs(p.Second - p.First) <= VasteMarge * Math.Min(p.First, p.Second));
+        return gelijk >= 2 && laatste.Count - 1 - gelijk <= 1 ? laatste : null;
     }
 
-    private List<Afwijking> Afwijkingen(List<Bevestiging> reeks, Bevestiging nu, decimal? bovengrens, string eerdere = "facturen")
+    private static string? Bedragafwijking(decimal nu, decimal? bovengrens, List<decimal>? vast, string eerdere)
     {
-        var afwijkingen = new List<Afwijking>();
-        if (bovengrens is { } grens && nu.Bedrag is { } bedrag && Math.Abs(bedrag) > grens)
+        // Een onbekend totaal is geen afwijkend bedrag.
+        if (nu == 0)
         {
-            afwijkingen.Add(new(Afwijkingssoort.Bedrag, $"Het bedrag is hoger dan bij de eerdere {eerdere} (automatisch tot {Domain.Bedragen.Euro(grens)})."));
+            return null;
         }
 
+        if (vast is not null && !vast.Any(b => Math.Abs(nu - b) <= Math.Max(KleinVerschil, VasteMarge * b)))
+        {
+            return $"Het bedrag wijkt meer dan {VasteMarge * 100:0}% af van de eerdere {eerdere} (de vorige was {Domain.Bedragen.Euro(vast[^1])}).";
+        }
+
+        return nu > bovengrens ? $"Het bedrag is hoger dan bij de eerdere {eerdere} (automatisch tot {Domain.Bedragen.Euro(bovengrens.Value)})." : null;
+    }
+
+    /// <summary>Een ander IBAN of een nieuw adres dan in de reeks.</summary>
+    private List<Afwijking> Afwijkingen(List<Bevestiging> reeks, Bevestiging nu, string eerdere = "facturen")
+    {
+        var afwijkingen = new List<Afwijking>();
         if (nu.Iban is { } iban && reeks.LastOrDefault(b => b.Iban is not null)?.Iban is { } bekend && iban != bekend)
         {
             afwijkingen.Add(new(Afwijkingssoort.Iban, $"Ander IBAN dan bij de eerdere {eerdere} ({Iban.Toon(iban)} in plaats van {Iban.Toon(bekend)})."));

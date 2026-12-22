@@ -550,12 +550,22 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     € 1, korte zoektekst alleen aan het begin van een woord, variabelen in de omschrijving van een bankregel, geld de andere
     kant op eerst laten zien (met de reden in het paneel), een bedrag vanaf € 1.000 dat in een smal paneel afgekapt werd, en
     een teruggedraaide mutatie niet nog eens uit het geheugen boeken (`BankLerenTests`,
-    `AutoherkenningTests`). Voorgesteld en nog niet gebouwd: zie §2, *Automatisch boeken slimmer*.
+    `AutoherkenningTests`).
 
 57. **Een betaling op de kosten alsnog afletteren** (22 december), op verzoek: via kolommenbalans, grootboekkaart en boeking
     kwam de gebruiker bij *Aanpassen* uit, en daar was geen factuur te kiezen. Op een bankboeking staat nu *Afletteren*, met
     het venster van de openstaande posten; de boeking krijgt een nieuwe versie op de factuur (`BankDienst.AlsnogAfletteren`,
     `BankAlsnogAfletterenTests`). Werkt ook van de verkeerde factuur naar de goede.
+
+58. **Automatisch boeken slimmer** (22 december), op verzoek en na akkoord op het voorstel. (1) Een goedgekeurd hoger bedrag
+    verruimt de grens in plaats van de telling opnieuw te beginnen (na 10, 12 en 500 gaat 480 vanzelf); alleen een ander
+    IBAN of adres of een andere keuze begint opnieuw. (2) Is het steeds (vrijwel) hetzelfde bedrag, dan komt meer dan 10%
+    verschil naar boven, ook omlaag (`Leergeheugen.Vast`). (3) Bij de bank telt het geheugen per soort betaling, op de
+    woorden van de omschrijving (`Betalingssoort`, kolom `Leerkeuzes.Woorden`; keuzes van ervoor hebben geen woorden en
+    tellen gewoon mee). De standaard is **drie** gelijke keuzes; de migratie `LerenPerSoort` zet een kantoor dat op twee
+    stond (de oude standaard) op drie, een administratie met een eigen aantal houdt dat. Op verzonnen jaren (tien reeksen,
+    korte en lange bankteksten): bank 82–83% vanzelf en 0 fout, inkoop 71–75% vanzelf en 8 van de 8 bijzonderheden gezien
+    (`LeergeheugenTests`, `BankLerenTests`, `InkoopReeksTests`).
 
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
@@ -569,7 +579,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 
 | Wat | Toelichting |
 |---|---|
-| Automatisch boeken slimmer | Voorstel aan de gebruiker (22 december), wacht op akkoord: het geheugen de gebruikelijke bandbreedte laten leren in plaats van opnieuw te tellen na een hoger bedrag, en wat afwijkt van de norm apart laten zien. Voor de bank: in het paneel laten zien op hoeveel mutaties een regel past, en IBAN's van betaaldiensten niet als één partij zien |
+| Autoherkenning: vervolg | Voorgesteld, nog niet gevraagd: in het bankpaneel vooraf laten zien op hoeveel mutaties een regel past; kiest de gebruiker zelf een leverancier, dan ook de onthouden rekening en btw-code invullen (nu alleen de omschrijving) |
 | Logo / woordmerk | Een eigen woordmerk of het logo van het kantoor (kantoorinstelling), ook in favicon en PDF's |
 | Lettertype beoordelen | Segoe UI (systeem) staat aan sinds commit `aea7fd9`; de gebruiker test het in de Windows-app. Terug naar IBM Plex is één regel (`--bs-body-font-family` in `uitstraling.css`) |
 | Verkoop: vervolg | Versturen vanuit het pakket (SMTP of Peppol) in plaats van een .eml; terugkerende facturen vanzelf maken (zonder klik); herinneringen; ouderdomsanalyse debiteuren |

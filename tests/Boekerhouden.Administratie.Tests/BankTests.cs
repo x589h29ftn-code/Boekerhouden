@@ -817,6 +817,7 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Reeks Automatisch B.V.");
+        await app.ZetDrempel(wie, id, 2);
         var bank = app.Dienst<BankDienst>();
         const string belnet = "NL63TRIO0212345678";
         Stream Bestand(decimal begin, params Boekhouding.Bank.Bankmutatie[] mutaties)
@@ -947,6 +948,7 @@ public sealed class BankTests(AdministratieFixture app) : IClassFixture<Administ
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Belasting Onbekend B.V.", schema: Boekhouding.Grootboek.Schemakeuze.Ovpa);
+        await app.ZetDrempel(wie, id, 2);
         var bank = app.Dienst<BankDienst>();
         string NaarBelastingdienst(bool april) => new StreamReader(Afschrift(april: april)).ReadToEnd()
             .Replace("CNTP/NL63TRIO0212345678/TRIONL2U/Belnet B.V./UTRECHT////REMI/USTD", "CNTP/NL86INGB0002445588/INGBNL2A/Belastingdienst/APELDOORN////REMI/USTD", StringComparison.Ordinal)

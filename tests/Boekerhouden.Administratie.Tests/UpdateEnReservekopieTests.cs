@@ -3,6 +3,7 @@ using Boekerhouden.Administratie.Diensten;
 using Boekerhouden.Administratie.Identiteit;
 using Boekerhouden.Administratie.Lokaal;
 using Boekerhouden.Boekhouding.Grootboek;
+using Boekerhouden.Boekhouding.Regels;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -79,6 +80,37 @@ public sealed class UpdateEnReservekopieTests : IDisposable
         using var opdracht = verbinding.CreateCommand();
         opdracht.CommandText = sql;
         opdracht.ExecuteNonQuery();
+    }
+
+    /// <summary>De oude standaard (twee gelijke keuzes) wordt drie; een ander aantal en de eigen keuze van een administratie blijven.</summary>
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(1, 1)]
+    [InlineData(5, 5)]
+    public async Task Het_aantal_gelijke_keuzes_na_de_update(int oud, int verwacht)
+    {
+        Guid id;
+        await using (var diensten = Bouw())
+        {
+            await LokaleApp.Start(diensten, "Piet Proef");
+            var wie = diensten.GetRequiredService<LokaleSessie>().Gebruiker.AlsUitvoerder();
+            Assert.True((await diensten.GetRequiredService<KantoorDienst>().Wijzig(wie, Verwerkingsinstellingen.Standaard with { Drempel = oud })).IsGelukt);
+            id = (await diensten.GetRequiredService<AdministratieDienst>().Maak(new AdministratieInvoer("Eigen Keuze B.V.", Ondernemingsvorm.BV, null, null, Schemakeuze.Sifer), wie)).Waarde;
+            var inrichting = diensten.GetRequiredService<InrichtingDienst>();
+            var huidig = await inrichting.Instellingen(wie, id);
+            Assert.True((await inrichting.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = 2 } })).IsGelukt);
+        }
+
+        await NaarVersie("20261220141349_CompacteBank");
+        await using (var diensten = Bouw())
+        {
+            Assert.Empty(await LokaleApp.Start(diensten, "Piet Proef"));
+            var wie = diensten.GetRequiredService<LokaleSessie>().Gebruiker.AlsUitvoerder();
+            Assert.Equal(verwacht, (await diensten.GetRequiredService<KantoorDienst>().Instellingen()).Drempel);
+            Assert.Equal(2, (await diensten.GetRequiredService<InrichtingDienst>().Instellingen(wie, id)).Geldend.Drempel);
+        }
+
+        SqliteConnection.ClearAllPools();
     }
 
     [Fact]

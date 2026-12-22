@@ -109,17 +109,17 @@ internal static class Herkennen
             return 0;
         }
 
-        // Drie keer dezelfde leverancier: kiezen, voorstel, automatisch.
+        // Steeds dezelfde leverancier: kiezen, voorstel, en na de drempel automatisch.
         relaties.Add(nieuw);
         var journaal = new Journaal(schema, [new Dagboek("INK", "Inkoopboek", Dagboeksoort.Inkoop)]);
         var gegevens = Inkoopverwerker.Gegevens(herkend, nieuw);
-        for (var keer = 1; keer <= 3; keer++)
+        for (var keer = 1; keer <= geheugen.Drempel + 1; keer++)
         {
             voorstel = Inkoopverwerker.Verwerk(herkend, relaties, [], geheugen, codes, []);
             Console.WriteLine();
             Console.WriteLine($"── {keer}e factuur van deze leverancier (leverancier herkend op {voorstel.Leverancier?.Op}) ──");
             ToonVoorstel(voorstel, codes);
-            if (keer < 3)
+            if (keer <= geheugen.Drempel)
             {
                 Console.WriteLine($"  De gebruiker kiest rekening {leer.Rekeningnummer} met btw-code {leer.BtwCode}.");
                 geheugen.Onthoud(gegevens, leer);

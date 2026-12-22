@@ -134,6 +134,15 @@ public class AdministratieFixture : WebApplicationFactory<Program>, IAsyncLifeti
         return uitkomst.Waarde;
     }
 
+    /// <summary>Na hoeveel gelijke keuzes deze administratie zelf boekt (voor tests die niet van de standaard af mogen hangen).</summary>
+    public async Task ZetDrempel(Uitvoerder wie, Guid id, int drempel)
+    {
+        var inrichting = Dienst<InrichtingDienst>();
+        var huidig = await inrichting.Instellingen(wie, id);
+        var uitkomst = await inrichting.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = drempel } });
+        Assert.True(uitkomst.IsGelukt, string.Join("; ", uitkomst.Fouten));
+    }
+
     public async Task<string> Email(Uitvoerder wie) =>
         (await Dienst<GebruikerDienst>().Lijst()).Single(g => g.Id == wie.Id).Email;
 

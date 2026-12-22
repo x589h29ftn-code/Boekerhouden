@@ -1940,6 +1940,9 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.Property<DateTimeOffset>("Tijdstip")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<List<string>>("Woorden")
+                        .HasColumnType("text[]");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AdministratieId", "Sleutel", "Id");

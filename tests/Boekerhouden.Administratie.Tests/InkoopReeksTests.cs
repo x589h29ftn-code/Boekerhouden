@@ -75,6 +75,7 @@ public sealed class InkoopReeksTests(AdministratieFixture app) : IClassFixture<A
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Test BV");
+        await app.ZetDrempel(wie, id, 2);
         var bedragen = new[] { 20.65m, 21.90m, 20.65m, 21.00m, 20.65m };
         var gelezen = new List<Inleesuitkomst>();
         for (var i = 0; i < 5; i++)
@@ -105,11 +106,10 @@ public sealed class InkoopReeksTests(AdministratieFixture app) : IClassFixture<A
     }
 
     [Fact]
-    public async Task Met_drempel_drie_gaat_de_vierde_factuur_bij_het_inlezen_vanzelf()
+    public async Task Standaard_gaat_de_vierde_factuur_bij_het_inlezen_vanzelf()
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Test BV");
-        await ZetDrempel(wie, id, 3);
 
         for (var i = 1; i <= 3; i++)
         {
@@ -126,36 +126,54 @@ public sealed class InkoopReeksTests(AdministratieFixture app) : IClassFixture<A
     }
 
     [Fact]
-    public async Task Hoger_bedrag_ander_iban_of_ander_adres_komt_ter_controle_en_daarna_begint_de_telling_opnieuw()
+    public async Task Hoger_bedrag_ander_iban_of_ander_adres_komt_ter_controle()
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie("Test BV");
-        for (var i = 1; i <= 2; i++)
+        for (var i = 1; i <= 3; i++)
         {
             await Bevestig(wie, id, (await Lees(wie, id, $"AF-{i}", i, 20.65m)).DocumentId!.Value, nieuw: i == 1);
         }
 
-        Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "AF-3", 3, 21.00m)).Status);
+        Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "AF-4", 4, 21.00m)).Status);
 
-        // Vier keer zo duur: boven de bandbreedte (1,25 x het hoogste bevestigde bedrag).
-        var duur = await Lees(wie, id, "AF-4", 4, 82.60m);
+        // Vier keer zo duur, een ander IBAN (factuurfraude?) en een ander adres.
+        var duur = await Lees(wie, id, "AF-5", 5, 82.60m);
         Assert.Equal(Documentstatus.TeVerwerken, duur.Status);
-        Assert.Contains("hoger", duur.Melding, StringComparison.OrdinalIgnoreCase);
-
-        // Een ander IBAN (factuurfraude?) en een ander adres.
-        var anderIban = await Lees(wie, id, "AF-5", 5, 20.65m, iban: "NL20INGB0001234567");
+        Assert.Contains("Het bedrag wijkt meer dan 10% af van de eerdere facturen (de vorige was € 25,41).", duur.Melding, StringComparison.Ordinal);
+        var anderIban = await Lees(wie, id, "AF-6", 6, 20.65m, iban: "NL20INGB0001234567");
         Assert.Equal(Documentstatus.TeVerwerken, anderIban.Status);
         Assert.Contains("IBAN", anderIban.Melding, StringComparison.Ordinal);
-        var anderAdres = await Lees(wie, id, "AF-6", 6, 20.65m, postcode: "1011 AB");
+        var anderAdres = await Lees(wie, id, "AF-7", 7, 20.65m, postcode: "1011 AB");
         Assert.Equal(Documentstatus.TeVerwerken, anderAdres.Status);
         Assert.Contains("adres", anderAdres.Melding, StringComparison.OrdinalIgnoreCase);
 
-        // De dure factuur toch bevestigen: de telling begint opnieuw, de volgende gewone komt eerst ter controle.
+        // De dure factuur toch goedgekeurd: gewone facturen blijven vanzelf gaan, en zo'n dure de volgende keer ook.
         await Bevestig(wie, id, duur.DocumentId!.Value);
-        var daarna = await Lees(wie, id, "AF-7", 7, 20.65m);
-        Assert.Equal(Documentstatus.TeVerwerken, daarna.Status);
-        await Bevestig(wie, id, daarna.DocumentId!.Value);
         Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "AF-8", 8, 20.65m)).Status);
+        Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "AF-9", 9, 85m)).Status);
+
+        // Een ander adres goedgekeurd: dat patroon moet eerst weer drie keer bevestigd worden.
+        await Bevestig(wie, id, anderAdres.DocumentId!.Value);
+        Assert.Equal(Documentstatus.TeVerwerken, (await Lees(wie, id, "AF-10", 10, 20.65m, postcode: "1011 AB")).Status);
+    }
+
+    [Fact]
+    public async Task Wisselende_bedragen_leren_hoe_ver_ze_uiteenlopen()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie("Test BV");
+        var bedragen = new[] { 9.90m, 12m, 400m };
+        for (var i = 1; i <= 3; i++)
+        {
+            await Bevestig(wie, id, (await Lees(wie, id, $"WB-{i}", i, bedragen[i - 1])).DocumentId!.Value, nieuw: i == 1);
+        }
+
+        Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "WB-4", 4, 390m)).Status);
+        var uitschieter = await Lees(wie, id, "WB-5", 5, 1500m);
+        Assert.Contains("(automatisch tot € 605,00)", uitschieter.Melding, StringComparison.Ordinal);
+        await Bevestig(wie, id, uitschieter.DocumentId!.Value);
+        Assert.Equal(Documentstatus.Geboekt, (await Lees(wie, id, "WB-6", 6, 1200m)).Status);
     }
 
     [Fact]
@@ -171,13 +189,5 @@ public sealed class InkoopReeksTests(AdministratieFixture app) : IClassFixture<A
 
         Assert.Equal(Documentstatus.TeVerwerken, opnieuw.Status);
         Assert.Contains("al geboekt", opnieuw.Melding, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private async Task ZetDrempel(Uitvoerder wie, Guid id, int drempel)
-    {
-        var inrichting = app.Dienst<InrichtingDienst>();
-        var huidig = await inrichting.Instellingen(wie, id);
-        var uitkomst = await inrichting.WijzigInstellingen(wie, id, huidig with { Afwijkend = huidig.Afwijkend with { Drempel = drempel } });
-        Assert.True(uitkomst.IsGelukt, string.Join("; ", uitkomst.Fouten));
     }
 }

@@ -1914,6 +1914,9 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.Property<long>("Tijdstip")
                         .HasColumnType("INTEGER");
 
+                    b.PrimitiveCollection<string>("Woorden")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AdministratieId", "Sleutel", "Id");

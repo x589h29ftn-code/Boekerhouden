@@ -97,7 +97,7 @@ public static class Paginahulp
                 "Open een factuur om het voorstel te controleren en te boeken.",
                 "*Opnieuw herkennen* leest de facturen opnieuw, met wat Sifer inmiddels heeft geleerd.",
                 "Staan er meerdere facturen in één PDF, splits die dan met *Stapel splitsen*.",
-                "Herkent Sifer een bekende leverancier met zekerheid, dan boekt hij de factuur zelf.",
+                "Na een paar gelijke keuzes boekt Sifer een leverancier zelf; wijkt er iets af, dan blijft de factuur staan, met de reden.",
             ]),
         ["inkoopfactuur"] = new("Inkoopfactuur",
             "Eén factuur controleren en boeken: links de gegevens, rechts de factuur.",

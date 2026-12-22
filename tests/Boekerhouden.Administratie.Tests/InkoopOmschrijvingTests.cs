@@ -47,6 +47,7 @@ public sealed class InkoopOmschrijvingTests(AdministratieFixture app) : IClassFi
     {
         var wie = await app.Beheerder();
         var id = await app.Administratie();
+        await app.ZetDrempel(wie, id, 2);
         await Boek(wie, id, await Lees(wie, id, 4), Telefoon);
 
         var mei = await Lees(wie, id, 5);

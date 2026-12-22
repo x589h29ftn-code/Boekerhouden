@@ -1386,7 +1386,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         return Uitkomst.Gelukt;
     }
 
-    /// <summary>Leren, zoals bij een inkoopfactuur: de keuze met het bedrag en het IBAN van deze mutatie.</summary>
+    /// <summary>Leren, zoals bij een inkoopfactuur: de keuze met het bedrag, het IBAN en de woorden van deze mutatie.</summary>
     private (string Sleutel, Bevestiging Bevestiging)? Leer(AdministratieDbContext db, Guid administratie, Bankmutatie mutatie, Relatie? relatie, Keuze keuze)
     {
         var gegevens = Bankverwerker.Gegevens(mutatie, relatie);
@@ -1404,6 +1404,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             BtwCode = keuze.BtwCode,
             Bedrag = bevestiging.Bedrag,
             Iban = bevestiging.Iban,
+            Woorden = bevestiging.Woorden is { } woorden ? [.. woorden] : null,
             Tijdstip = tijd.GetUtcNow(),
         });
         return (sleutel, bevestiging);

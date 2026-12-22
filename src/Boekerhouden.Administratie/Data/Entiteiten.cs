@@ -617,10 +617,16 @@ public sealed class Leerkeuze : IVanAdministratie
     /// <summary>Het sjabloon voor de omschrijving (met variabelen), als de gebruiker dat gebruikte.</summary>
     public string? Omschrijving { get; set; }
 
+    /// <summary>
+    /// Bij de bank: de woorden van de omschrijving, om soorten betalingen aan dezelfde partij uit elkaar te houden.
+    /// <c>null</c> bij inkoop en bij keuzes van vóór deze kolom.
+    /// </summary>
+    public List<string>? Woorden { get; set; }
+
     public DateTimeOffset Tijdstip { get; set; }
 
     public Boekhouding.Regels.Bevestiging NaarDomein() =>
-        new(new(Rekeningnummer, BtwCode), Bedrag, Iban, Postcodes, Omschrijving);
+        new(new(Rekeningnummer, BtwCode), Bedrag, Iban, Postcodes, Omschrijving, Woorden);
 }
 
 /// <summary>Een regel van de gebruiker voor automatisch verwerken (zie <c>Verwerkingsregel</c> in het domein).</summary>
@@ -670,7 +676,7 @@ public sealed class Kantoorinstellingen
 
     public int Id { get; set; } = EnigeId;
 
-    public int DrempelAutomatisch { get; set; } = 2;
+    public int DrempelAutomatisch { get; set; } = Boekhouding.Regels.Leergeheugen.StandaardDrempel;
 
     public decimal Bandbreedte { get; set; } = Boekhouding.Regels.Leergeheugen.StandaardBandbreedte;
 

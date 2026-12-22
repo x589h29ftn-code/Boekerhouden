@@ -104,7 +104,7 @@ internal static class Praktijkprocedure
         // ---- 2. inkoop
         L("<h2>2. Inkoop</h2>");
         L("<p>Lees de map <code>inkoop</code> maand voor maand in (eerst de bestanden van januari, dan februari, dan maart: de naam begint met de datum). " +
-          "De eerste factuur van een leverancier boek je zelf; de tweede stelt het pakket voor; vanaf de derde boekt het pakket zelf, zolang het bedrag in het patroon past. " +
+          "De eerste factuur van een leverancier boek je zelf; de tweede en derde stelt het pakket voor; vanaf de vierde boekt het pakket zelf, zolang het bedrag in het patroon past. " +
           "Een creditnota boekt het pakket nooit vanzelf.</p>");
         Tabel(["Leverancier", "Facturen", "Rekening", "Btw-code", "Bijzonder"],
             set.Inkoop.GroupBy(f => f.Partij.Naam).Select(g => new[]
@@ -115,7 +115,7 @@ internal static class Praktijkprocedure
         var dubbel = set.Bestanden().Single(b => b.Naam.Contains("Doorgestuurd", StringComparison.Ordinal));
         L($"<ul><li><input type=checkbox><code>{E(dubbel.Naam)}</code> is dezelfde factuur nog eens: het pakket meldt hem als dubbel en leest hem niet in.</li>");
         L($"<li><input type=checkbox>Inkoopboek over het kwartaal: {set.Inkoop.Count} facturen, totaal inclusief btw <b>€ {B(set.Inkoop.Sum(f => f.Getekend))}</b> (creditnota's negatief).</li>");
-        L("<li><input type=checkbox>In de automatische test boekte het pakket 67 van de 100 vanzelf; de rest (eerste en tweede factuur per leverancier, een hoger bedrag dan gewend en de creditnota's) met de hand.</li></ul>");
+        L("<li><input type=checkbox>In de automatische test boekte het pakket 58 van de 100 vanzelf; de rest (de eerste drie facturen per leverancier, een ander bedrag dan gewend en de creditnota's) met de hand.</li></ul>");
 
         // ---- 3. verkoop
         L("<h2>3. Verkoop</h2>");
@@ -139,7 +139,7 @@ internal static class Praktijkprocedure
         [
             ["01 januari", "38 mutaties; de klanten en leveranciers met een kenmerk of factuurnummer, de incasso's en de Belastingdienst gaan vanzelf. Met de hand: pin, bankkosten, lonen en de korting bij Reclamebureau Vonk."],
             ["02 februari", "77 mutaties (de verzamelbetaling van de groothandel en de vervoerder wordt in losse betalingen gesplitst). Met de hand o.a.: de storno van Energie Oost, de sombetaling van Hotel De Klant, de partner van J. de Vries, twee dubbele betalingen en de overboeking naar de spaarrekening."],
-            ["03 maart", "73 mutaties; bijna alles vanzelf (pin, lonen en bankkosten zijn geleerd). Met de hand: de korting van Fietsverhuur Strand, de onbekende ontvangst en de overboeking van de spaarrekening."],
+            ["03 maart", "73 mutaties, de meeste vanzelf. Met de hand o.a.: de lonen en de bankkosten (de derde keer; vanaf april vanzelf), de korting van Fietsverhuur Strand, de onbekende ontvangst en de overboeking van de spaarrekening."],
             ["04 april 1–15", "22 mutaties, alles vanzelf (ook de terugbetalingen en de tweede incasso van Energie Oost)."],
             ["05 april (overlapt)", "Overlapt met 04: 22 al ingelezen, 1 nieuw (de btw van het eerste kwartaal), vanzelf geboekt."],
             ["06 spaarrekening", "3 mutaties met de hand: twee overboekingen (kruisposten) en de rente."],

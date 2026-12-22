@@ -3,6 +3,7 @@ using Boekerhouden.Administratie.Data;
 using Boekerhouden.Administratie.Diensten;
 using Boekerhouden.Boekhouding.Bank;
 using Boekerhouden.Boekhouding.Regels;
+using Microsoft.EntityFrameworkCore;
 
 namespace Boekerhouden.Administratie.Tests;
 
@@ -47,18 +48,52 @@ public sealed class BankLerenTests(AdministratieFixture app) : IClassFixture<Adm
         var id = await app.Administratie();
         await Boek(wie, id, await Lees(wie, id, 1, Huur(1)), "4100");
 
-        // De tweede keer een voorstel, de derde keer vanzelf.
+        // De tweede en derde keer een voorstel, de vierde keer vanzelf.
         var februari = await Lees(wie, id, 2, Huur(2));
         Assert.Equal(Banktransactiestatus.TeVerwerken, februari.Status);
         Assert.Equal(("4100", Adviesbron.Geleerd), await Advies(wie, id, februari));
         await Boek(wie, id, februari, "4100");
         var maart = await Lees(wie, id, 3, Huur(3));
-        Assert.Equal((Banktransactiestatus.Geboekt, Verwerkingswijze.Autocodering), (maart.Status, maart.Verwerking));
+        Assert.Equal((Banktransactiestatus.TeVerwerken, "Geleerd: vorige keuze (2 van 3 voor automatisch)"), (maart.Status, maart.Melding));
+        await Boek(wie, id, maart, "4100");
+        var april = await Lees(wie, id, 4, Huur(4));
+        Assert.Equal((Banktransactiestatus.Geboekt, Verwerkingswijze.Autocodering), (april.Status, april.Verwerking));
 
         // Geld terug van een partij waar altijd alleen aan betaald is (een waarborgsom): eerst laten zien.
-        var april = await Lees(wie, id, 4, Huur(4, 1500m, "Terugbetaling waarborgsom"));
-        Assert.Equal(Banktransactiestatus.TeVerwerken, april.Status);
-        Assert.Contains("ontvangst", april.Melding, StringComparison.Ordinal);
+        var mei = await Lees(wie, id, 5, Huur(5, 1500m, "Terugbetaling waarborgsom"));
+        Assert.Equal(Banktransactiestatus.TeVerwerken, mei.Status);
+        Assert.Contains("ontvangst", mei.Melding, StringComparison.Ordinal);
+
+        // Een huurverhoging van 20% ook.
+        var juni = await Lees(wie, id, 6, Huur(6, -1800m));
+        Assert.Equal(Banktransactiestatus.TeVerwerken, juni.Status);
+        Assert.Contains("wijkt meer dan 10% af van de eerdere boekingen (de vorige was € 1.500,00)", juni.Melding, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Een_declaratie_van_een_medewerker_wordt_niet_als_salaris_geboekt_en_onderbreekt_het_salaris_niet()
+    {
+        var wie = await app.Beheerder();
+        var id = await app.Administratie();
+        static Bankmutatie Aan(int maand, decimal bedrag, string omschrijving) => new(new(2026, maand, 24), bedrag, omschrijving, Verhuurder, "A. de Wit");
+        for (var maand = 1; maand <= 3; maand++)
+        {
+            await Boek(wie, id, await Lees(wie, id, maand, Aan(maand, -1900m - maand, $"Salaris 0{maand}-2026")), "1500");
+        }
+
+        var declaratie = await Lees(wie, id, 4, Aan(4, -1850m, "Declaratie onkosten"));
+        Assert.Equal(Banktransactiestatus.TeVerwerken, declaratie.Status);
+        Assert.Contains("Andere omschrijving dan bij de eerdere boekingen (daar stond steeds ‘salaris’ in).", declaratie.Melding, StringComparison.Ordinal);
+        await Boek(wie, id, declaratie, "4300");
+
+        // Het salaris loopt door; de volgende declaratie krijgt de rekening van de vorige declaratie.
+        Assert.Equal(Banktransactiestatus.Geboekt, (await Lees(wie, id, 5, Aan(5, -1905m, "Salaris 05-2026"))).Status);
+        var volgende = await Lees(wie, id, 6, Aan(6, -61.20m, "Declaratie reiskosten"));
+        Assert.Equal(Banktransactiestatus.TeVerwerken, volgende.Status);
+        Assert.Equal(("4300", Adviesbron.Geleerd), await Advies(wie, id, volgende));
+
+        await using var db = await app.Dienst<Toegang>().Open(wie, id, Recht.Lezen);
+        Assert.Equal(["salaris", "salaris", "salaris", "declaratie onkosten", "salaris"], (await db.Leerkeuzes.OrderBy(k => k.Id).ToListAsync()).Select(k => string.Join(' ', k.Woorden!)));
     }
 
     [Fact]
@@ -80,9 +115,10 @@ public sealed class BankLerenTests(AdministratieFixture app) : IClassFixture<Adm
         var wie = await app.Beheerder();
         var id = await app.Administratie();
         var bank = app.Dienst<BankDienst>();
+        await app.ZetDrempel(wie, id, 2);
         await Boek(wie, id, await Lees(wie, id, 1, Huur(1)), "4100");
         await Boek(wie, id, await Lees(wie, id, 2, Huur(2)), "4100");
-        var maart = await Lees(wie, id, 3, Huur(3, omschrijving: "Aandeel schilderwerk"));
+        var maart = await Lees(wie, id, 3, Huur(3, omschrijving: "Huur bedrijfspand, met aandeel schilderwerk"));
         Assert.Equal(Banktransactiestatus.Geboekt, maart.Status);
 
         Assert.True((await bank.Terugdraaien(wie, id, maart.Id)).IsGelukt);
