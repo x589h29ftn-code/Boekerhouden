@@ -616,6 +616,11 @@
                             </div>
                         }
                         <Foutmeldingen Fouten="fouten" />
+                        @if (mag && g.Mutatie is { Status: Banktransactiestatus.TeVerwerken, MogelijkDubbel: false } && Afwijkend(g) is { } afwijkend)
+                        {
+                            @* Waarom een bekende tegenpartij toch blijft staan: dat is precies waar de gebruiker naar moet kijken. *@
+                            <div class="small status let-op mb-3 afwijkend">@afwijkend</div>
+                        }
                         @if (g.Voorstel.Afletteren.Kandidaten.Count > 0)
                         {
                             <div class="mb-3">
@@ -709,7 +714,7 @@
                                                 }
                                                 @{ var standaard = post is not null ? $"Betaling {post.Factuurnummer}" : Standaardomschrijving(g.Mutatie); }
                                                 <td><input id="@($"regel-omschrijving-{n}")" autocomplete="off" class="form-control form-control-sm" @bind="regel.Omschrijving" aria-label="Omschrijving" placeholder="@standaard"
-                                                           title="@(string.IsNullOrWhiteSpace(regel.Omschrijving) ? standaard : regel.Omschrijving)" /></td>
+                                                           title="@(string.IsNullOrWhiteSpace(regel.Omschrijving) ? standaard : Omschrijvingssjabloon.IsSjabloon(regel.Omschrijving) ? Bankverwerker.Omschrijving(regel.Omschrijving, g.Voorstel.Mutatie, g.Voorstel.Relatie) : regel.Omschrijving)" /></td>
                                                 @if (kostenplaatsen.Count > 0)
                                                 {
                                                     <td><KostenplaatsKeuze @bind-Waarde="regel.Kostenplaats" Lijst="kostenplaatsen" Uit="@(post is not null)" AlleenCode="true" /></td>
@@ -1603,11 +1608,14 @@
             Omschrijving = advies?.Bron is Adviesbron.Herkend or Adviesbron.Regel ? advies.Omschrijving : null,
         }];
 
-        // Autoherkenning: de naam van de tegenpartij (of de eerste woorden van de omschrijving) en een ruime bandbreedte.
+        // Autoherkenning: de tekst waar de tegenpartij (of de omschrijving) aan te herkennen is, en een ruime bandbreedte.
         (autoOpen, autoOmschrijving) = (false, null);
-        autoTekst = m.TegenNaam is { Length: > 0 } naam ? naam.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0] : string.Join(' ', m.Omschrijving.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(3));
-        autoVan = "1";
-        autoTot = Bedragen.Getal(Math.Ceiling(Math.Abs(m.Bedrag) * 1.5m / 10m) * 10m);
+        if (gekozen is not null)
+        {
+            var voorstel = Boekhouding.Bank.Autoherkenning.Voorstel(gekozen.Voorstel.Mutatie);
+            (autoTekst, autoVan, autoTot) = (voorstel.Tekst, Bedragen.Getal(voorstel.Van), Bedragen.Getal(voorstel.Tot));
+        }
+
         autoIban = m.TegenIban is not null;
         autoAutomatisch = true;
         autoBtw = advies?.BtwCode;
@@ -1773,6 +1781,13 @@
         var tekst = autoTekst?.Trim();
         decimal? van = BedragParser.TryParse(autoVan ?? "", out var v) ? v : null;
         decimal? tot = BedragParser.TryParse(autoTot ?? "", out var t) ? t : null;
+        if ((van is null && !string.IsNullOrWhiteSpace(autoVan)) || (tot is null && !string.IsNullOrWhiteSpace(autoTot)))
+        {
+            // Niet stil als "zonder grens" opslaan.
+            fouten = ["Vul bij Bedrag van en tot een bedrag in, of laat het leeg voor geen grens."];
+            return;
+        }
+
         if (string.IsNullOrEmpty(tekst) && !autoIban)
         {
             fouten = ["Vul de tekst in of kies de tegenrekening."];
@@ -1810,10 +1825,22 @@
             };
         }
 
+        else
+        {
+            // Omgekeerd ingevulde grenzen draait het opslaan zelf om; hier ook, voor de controle.
+            var controle = van > tot ? regel with { BedragVan = tot, BedragTot = van } : regel;
+            if (Boekhouding.Bank.Autoherkenning.PastNiet(controle, g.Voorstel.Mutatie, g.Voorstel.Relatie) is { } waarom)
+            {
+                fouten = [waarom];
+                return;
+            }
+        }
+
         bezig = true;
+        // Past er al een regel op deze mutatie, dan komt de nieuwe daarvoor: anders wint de oude en gebeurt er niets.
         var uitkomst = bewerkRegel is { } b
             ? await Inrichting.WijzigRegel(geopend!.Wie, Id, b.Id, regel)
-            : await Inrichting.VoegRegelToe(geopend!.Wie, Id, regel);
+            : await Inrichting.VoegRegelToe(geopend!.Wie, Id, regel, voor: g.Regel is { Past: true } eerder ? eerder.Id : null);
         fouten = uitkomst.Fouten;
         if (uitkomst.IsGelukt)
         {
@@ -2114,6 +2141,11 @@
     }
 
     /// <summary>Kort wat er bij het inlezen opviel; de volledige meldingen staan in de tooltip.</summary>
+    /// <summary>Wat er aan deze mutatie anders is dan wat er van de tegenpartij geleerd is, of leeg.</summary>
+    private static string? Afwijkend(Bankverwerking g) =>
+        g.Voorstel.Afletteren.Kandidaten.Count == 0 && g.Voorstel.Advies is { Bron: Boekhouding.Regels.Adviesbron.Geleerd, Automatisch: false, Afwijkingen: { Count: > 0 } afwijkingen }
+            ? string.Join(" ", afwijkingen.Select(a => a.Melding)) : null;
+
     private static string Meldingtekst(Bankinlezing w) =>
         w.Meldingen.Count == 1 && w.Meldingen[0].Contains(" overlapt met ", StringComparison.Ordinal) ? "overlapt met een eerder afschrift"
         : w.Meldingen.Count == 1 ? "1 melding" : $"{w.Meldingen.Count} meldingen";

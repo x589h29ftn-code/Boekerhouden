@@ -24,6 +24,9 @@ public enum Afwijkingssoort
     Bedrag,
     Iban,
     Adres,
+
+    /// <summary>Bij de bank: geld terug van een partij waar eerder alleen aan betaald is, of omgekeerd.</summary>
+    Richting,
 }
 
 /// <summary>Waarom een factuur die het pakket kent, toch ter controle naar boven komt.</summary>
@@ -46,7 +49,7 @@ public sealed record Geleerd(
 /// <item>daarna volgt een voorstel: de laatste keuze;</item>
 /// <item>is dezelfde keuze <see cref="Drempel"/> keer op rij bevestigd, dan wordt de volgende automatisch verwerkt,
 /// zolang die in het patroon past: een bedrag tot <see cref="Bandbreedte"/> keer het hoogste bevestigde bedrag, hetzelfde
-/// IBAN en geen nieuw adres.</item>
+/// IBAN en geen nieuw adres; bij de bank ook niet ineens de andere kant op (geld terug).</item>
 /// </list>
 /// Past een factuur niet, dan komt die ter controle naar boven. Na de bevestiging begint de telling opnieuw: pas na
 /// weer <see cref="Drempel"/> bevestigingen verwerkt het pakket zelf. Een andere keuze begint de telling ook opnieuw.
@@ -173,7 +176,13 @@ public sealed class Leergeheugen
         var reeks = Reeks(lijst);
         var laatste = reeks[^1];
         var bovengrens = reeks.Count >= Drempel ? Bovengrens(reeks) : null;
-        var afwijkingen = Afwijkingen(reeks, Bij(gegevens, laatste.Keuze), bovengrens);
+        var bank = gegevens.Soort == Verwerkingssoort.Bankmutatie;
+        var afwijkingen = Afwijkingen(reeks, Bij(gegevens, laatste.Keuze), bovengrens, bank ? "boekingen" : "facturen");
+        if (bank && gegevens.Bedrag != 0 && reeks.All(b => b.Bedrag is { } eerder && Math.Sign(eerder) == -Math.Sign(gegevens.Bedrag)))
+        {
+            // Geld terug kan een restitutie zijn, maar ook een waarborgsom: één keer laten zien.
+            afwijkingen.Add(new(Afwijkingssoort.Richting, gegevens.Bedrag > 0 ? "Nu een ontvangst; eerder alleen betalingen." : "Nu een betaling; eerder alleen ontvangsten."));
+        }
 
         // De vorm van de omschrijving staat los van de telling: een andere rekening, een hoger bedrag of een keer een
         // vaste tekst laat die niet vergeten. Pas een ander sjabloon komt ervoor in de plaats.
@@ -207,23 +216,23 @@ public sealed class Leergeheugen
         return hoogste > 0 ? decimal.Round(hoogste * Bandbreedte, 2) : null;
     }
 
-    private List<Afwijking> Afwijkingen(List<Bevestiging> reeks, Bevestiging nu, decimal? bovengrens)
+    private List<Afwijking> Afwijkingen(List<Bevestiging> reeks, Bevestiging nu, decimal? bovengrens, string eerdere = "facturen")
     {
         var afwijkingen = new List<Afwijking>();
         if (bovengrens is { } grens && nu.Bedrag is { } bedrag && Math.Abs(bedrag) > grens)
         {
-            afwijkingen.Add(new(Afwijkingssoort.Bedrag, $"Het bedrag is hoger dan bij de eerdere facturen (automatisch tot {Domain.Bedragen.Euro(grens)})."));
+            afwijkingen.Add(new(Afwijkingssoort.Bedrag, $"Het bedrag is hoger dan bij de eerdere {eerdere} (automatisch tot {Domain.Bedragen.Euro(grens)})."));
         }
 
         if (nu.Iban is { } iban && reeks.LastOrDefault(b => b.Iban is not null)?.Iban is { } bekend && iban != bekend)
         {
-            afwijkingen.Add(new(Afwijkingssoort.Iban, $"Ander IBAN dan bij de eerdere facturen ({Iban.Toon(iban)} in plaats van {Iban.Toon(bekend)})."));
+            afwijkingen.Add(new(Afwijkingssoort.Iban, $"Ander IBAN dan bij de eerdere {eerdere} ({Iban.Toon(iban)} in plaats van {Iban.Toon(bekend)})."));
         }
 
         var bekendePostcodes = reeks.Where(b => b.Postcodes is not null).SelectMany(b => b.Postcodes!).ToHashSet(StringComparer.Ordinal);
         if (Adrescontrole && bekendePostcodes.Count > 0 && nu.Postcodes?.Where(p => !bekendePostcodes.Contains(p)).ToList() is { Count: > 0 } nieuw)
         {
-            afwijkingen.Add(new(Afwijkingssoort.Adres, $"Ander adres dan bij de eerdere facturen (postcode {string.Join(", ", nieuw.Select(Postcode.Toon))})."));
+            afwijkingen.Add(new(Afwijkingssoort.Adres, $"Ander adres dan bij de eerdere {eerdere} (postcode {string.Join(", ", nieuw.Select(Postcode.Toon))})."));
         }
 
         return afwijkingen;

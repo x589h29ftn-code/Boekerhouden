@@ -63,7 +63,10 @@ public sealed record Verwerkingsregel(
     public bool PastBijna(Verwerkingsgegevens gegevens) =>
         !Past(gegevens) && (BedragVan is not null || BedragTot is not null) && (this with { BedragVan = null, BedragTot = null }).Past(gegevens);
 
-    /// <summary>Bevat de tekst het zoekwoord, ongeacht hoofdletters, accenten en rechtsvorm ("KPN" in "K.P.N. B.V.")?</summary>
+    /// <summary>
+    /// Bevat de tekst het zoekwoord, ongeacht hoofdletters, accenten en rechtsvorm ("KPN" in "K.P.N. B.V.")? Een afkorting
+    /// van hoogstens drie letters alleen aan het begin van een woord: "ING" staat ook in "Betaling" en "NS" in "Pensioen".
+    /// </summary>
     private static bool Bevat(string? tekst, string zoek)
     {
         if (string.IsNullOrWhiteSpace(tekst))
@@ -71,9 +74,13 @@ public sealed record Verwerkingsregel(
             return false;
         }
 
-        var compact = Compact(zoek);
-        return tekst.Contains(zoek, StringComparison.OrdinalIgnoreCase) || (compact.Length > 0 && Compact(tekst).Contains(compact, StringComparison.Ordinal));
-    }
+        var compact = string.Concat(Namen.Woorden(zoek));
+        var woorden = Namen.Woorden(tekst);
+        if (compact.Length > 0 && zoek.Count(char.IsLetterOrDigit) <= 3 && zoek.Trim().All(c => char.IsLetterOrDigit(c) || c == '.'))
+        {
+            return Enumerable.Range(0, woorden.Count).Any(i => string.Concat(woorden.Skip(i)).StartsWith(compact, StringComparison.Ordinal));
+        }
 
-    private static string Compact(string tekst) => string.Concat(Namen.Woorden(tekst));
+        return tekst.Contains(zoek, StringComparison.OrdinalIgnoreCase) || (compact.Length > 0 && string.Concat(woorden).Contains(compact, StringComparison.Ordinal));
+    }
 }

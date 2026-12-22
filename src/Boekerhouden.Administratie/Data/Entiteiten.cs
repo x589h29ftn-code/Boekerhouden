@@ -787,6 +787,9 @@ public enum Verwerkingswijze
     Autocodering,
     Afgeletterd,
     Automatisch,
+
+    /// <summary>Teruggedraaid en weer te verwerken: wat Sifer geleerd heeft, boekt hem niet nog eens vanzelf.</summary>
+    Teruggedraaid,
 }
 
 public enum Banktransactiestatus

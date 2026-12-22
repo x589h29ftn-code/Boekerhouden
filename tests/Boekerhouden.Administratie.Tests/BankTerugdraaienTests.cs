@@ -27,7 +27,7 @@ public sealed class BankTerugdraaienTests(AdministratieFixture app) : IClassFixt
         Assert.True((await bank.Terugdraaien(wie, id, m.Id)).IsGelukt);
         Assert.Equal(1_210m, await Open(wie, id, nummer));
         var terug = Assert.Single(await bank.Lijst(wie, id));
-        Assert.Equal((Banktransactiestatus.TeVerwerken, Verwerkingswijze.Onbekend), (terug.Status, terug.Verwerking));
+        Assert.Equal((Banktransactiestatus.TeVerwerken, Verwerkingswijze.Teruggedraaid), (terug.Status, terug.Verwerking));
         Assert.StartsWith("Boeking BNK", terug.Melding, StringComparison.Ordinal);
         // Het journaal blijft: de boeking en de tegenboeking heffen elkaar op; de bank staat op het beginsaldo.
         var posten = await app.Dienst<GrootboekDienst>().Posten(wie, id, "BNK");

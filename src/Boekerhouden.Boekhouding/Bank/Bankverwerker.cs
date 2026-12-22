@@ -37,7 +37,8 @@ public sealed record Bankvoorstel(Bankmutatie Mutatie, Relatie? Relatie, Aflette
         Bankactie.Afletteren => $"Afgeletterd: {Afletteren.Automatisch!.Reden.ToLowerInvariant()}",
         Bankactie.OpRekening => Advies.Reden,
         _ when Afletteren.Kandidaten.Count > 0 => $"Voorstel: {Afletteren.Kandidaten[0].Reden.ToLowerInvariant()}",
-        _ when Advies.Rekeningnummer is not null => Advies.Reden,
+        _ when Advies.Rekeningnummer is not null => Advies.Afwijkingen is { Count: > 0 } afwijkingen && !Advies.Automatisch
+            ? $"{Advies.Reden}. {string.Join(" ", afwijkingen.Select(a => a.Melding))}" : Advies.Reden,
         _ => "Geen factuur of regel gevonden",
     };
 }

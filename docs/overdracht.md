@@ -543,6 +543,15 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     foto van een factuur met een gedrukte zijbalk over de volle hoogte (die lijkt op de rand van een ander vel; als scan
     of PDF gaat het goed).
 
+56. **Autoherkenning in de bank doorgelopen** (22 december), met een verzonnen jaar van 322 mutaties. Grootste vondst: wat de
+    gebruiker in het bankpaneel boekte, kwam nooit in het leergeheugen (alleen boeken met vinkjes en automatische
+    boekingen); nu wel, dus na het ingestelde aantal keren gaat zo'n mutatie vanzelf. Verder: een nieuwe regel gaat voor de
+    regel die al paste, een regel die niet op de eigen mutatie past geeft een melding, betere voorgestelde tekst, ook onder
+    € 1, korte zoektekst alleen aan het begin van een woord, variabelen in de omschrijving van een bankregel, geld de andere
+    kant op eerst laten zien (met de reden in het paneel), een bedrag vanaf € 1.000 dat in een smal paneel afgekapt werd, en
+    een teruggedraaide mutatie niet nog eens uit het geheugen boeken (`BankLerenTests`,
+    `AutoherkenningTests`). Voorgesteld en nog niet gebouwd: zie §2, *Automatisch boeken slimmer*.
+
 **Branch**: al het werk staat op `claude/amazing-albattani-pmv7g5`, de enige branch op GitHub
 (`x589h29ftn-code/boekerhouden`). Ga daarop verder (clone of checkout van die branch).
 
@@ -555,6 +564,7 @@ Afgesproken of voorgesteld maar nog niet gebouwd, ongeveer in volgorde van wens:
 
 | Wat | Toelichting |
 |---|---|
+| Automatisch boeken slimmer | Voorstel aan de gebruiker (22 december), wacht op akkoord: het geheugen de gebruikelijke bandbreedte laten leren in plaats van opnieuw te tellen na een hoger bedrag, en wat afwijkt van de norm apart laten zien. Voor de bank: in het paneel laten zien op hoeveel mutaties een regel past, en IBAN's van betaaldiensten niet als één partij zien |
 | Logo / woordmerk | Een eigen woordmerk of het logo van het kantoor (kantoorinstelling), ook in favicon en PDF's |
 | Lettertype beoordelen | Segoe UI (systeem) staat aan sinds commit `aea7fd9`; de gebruiker test het in de Windows-app. Terug naar IBM Plex is één regel (`--bs-body-font-family` in `uitstraling.css`) |
 | Verkoop: vervolg | Versturen vanuit het pakket (SMTP of Peppol) in plaats van een .eml; terugkerende facturen vanzelf maken (zonder klik); herinneringen; ouderdomsanalyse debiteuren |

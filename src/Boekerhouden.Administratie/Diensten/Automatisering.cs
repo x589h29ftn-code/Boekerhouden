@@ -22,6 +22,7 @@ public static class Automatisering
         Verwerkingswijze.Autocodering => "Vanzelf geboekt: een regel of wat Sifer geleerd heeft",
         Verwerkingswijze.Afgeletterd => "Vanzelf afgeletterd op een openstaande post",
         Verwerkingswijze.Automatisch => "Vanzelf geboekt",
+        Verwerkingswijze.Teruggedraaid => "Teruggedraaid; opnieuw te verwerken",
         _ => "Niet bekend: geboekt voordat dit werd bijgehouden, of ingelezen uit een auditfile",
     };
 
@@ -35,7 +36,7 @@ public static class Automatisering
     public static (int? Procent, string Uitleg) Percentage(IEnumerable<Verwerkingswijze> wijzen)
     {
         ArgumentNullException.ThrowIfNull(wijzen);
-        var bekend = wijzen.Where(w => w != Verwerkingswijze.Onbekend).ToList();
+        var bekend = wijzen.Where(w => w is not (Verwerkingswijze.Onbekend or Verwerkingswijze.Teruggedraaid)).ToList();
         if (bekend.Count == 0)
         {
             return (null, string.Empty);

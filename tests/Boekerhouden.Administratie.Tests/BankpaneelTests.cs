@@ -49,6 +49,13 @@ public sealed class BankpaneelTests
         decimal Breedte(string selector) =>
             decimal.Parse(Regex.Match(css, Regex.Escape(selector) + @" \{ width: (?<p>[\d.]+)%; \}").Groups["p"].Value, CultureInfo.InvariantCulture);
 
+        // Het bedrag heeft een vaste maat (rem): 15.000,00 past er dan in; de regels zijn op het smalste paneel 37,5rem breed.
+        decimal Bedrag(string selector) =>
+            decimal.Parse(Regex.Match(css, Regex.Escape(selector) + @" \{ width: (?<r>[\d.]+)rem; \}").Groups["r"].Value, CultureInfo.InvariantCulture);
+        decimal Deel(string selector) => 100m * Bedrag(selector) / 37.5m;
+        Assert.True(Bedrag(".bankregels th.k-bedrag") >= 5.5m);
+        Assert.True(Bedrag(".bankregels.met-kostenplaats th.k-bedrag") >= 5.5m);
+
         // Gemeten op het smalste paneel: "Geen btw" heeft 18% nodig, de kop Btw-bedrag 14%.
         Assert.True(Breedte(".bankregels th.k-btw") >= 18m);
         Assert.True(Breedte(".bankregels th.k-btwbedrag") >= 14m);
@@ -56,9 +63,9 @@ public sealed class BankpaneelTests
 
         // Wat de vaste kolommen samen nemen laat de omschrijving minstens een vijfde.
         var zonder = Breedte(".bankregels th.k-factuur") + Breedte(".bankregels th.k-rekening") + Breedte(".bankregels th.k-btw")
-            + Breedte(".bankregels th.k-bedrag") + Breedte(".bankregels th.k-btwbedrag");
+            + Deel(".bankregels th.k-bedrag") + Breedte(".bankregels th.k-btwbedrag");
         var met = Breedte(".bankregels.met-kostenplaats th.k-factuur") + Breedte(".bankregels.met-kostenplaats th.k-rekening") + Breedte(".bankregels th.k-btw")
-            + Breedte(".bankregels.met-kostenplaats th.k-bedrag") + Breedte(".bankregels th.k-btwbedrag") + Breedte(".bankregels th.k-kostenplaats");
+            + Deel(".bankregels.met-kostenplaats th.k-bedrag") + Breedte(".bankregels th.k-btwbedrag") + Breedte(".bankregels th.k-kostenplaats");
         Assert.True(zonder <= 80m, $"zonder kostenplaats {zonder}%");
         Assert.True(met <= 80m, $"met kostenplaats {met}%");
     }

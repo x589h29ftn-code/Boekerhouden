@@ -602,16 +602,17 @@ body.scheiding-slepen {
 .bankregels th { font-size: .75rem; font-weight: 400; color: var(--bs-secondary-color); }
 /* Ook op het smalste paneel (40rem) past de gekozen btw ("Geen btw", "Hoog 21%") en de kop Btw-bedrag; de naam van de
    rekening staat in zijn geheel in de tooltip. */
-.bankregels th.k-factuur { width: 13%; }
+.bankregels th.k-factuur { width: 12%; }
 .bankregels th.k-rekening { width: 20%; }
 .bankregels th.k-btw { width: 18%; }
-.bankregels th.k-bedrag { width: 13%; }
+/* Een vaste maat: in een percentage van het smalste paneel paste 1.500,00 niet. */
+.bankregels th.k-bedrag { width: 5.75rem; }
 .bankregels th.k-btwbedrag { width: 14%; }
 .bankregels th.k-kostenplaats { width: 11%; }
 /* Met een kolom kostenplaats: factuur, rekening en bedrag smaller; btw en btw-bedrag houden wat ze nodig hebben. */
-.bankregels.met-kostenplaats th.k-factuur { width: 10%; }
-.bankregels.met-kostenplaats th.k-rekening { width: 15%; }
-.bankregels.met-kostenplaats th.k-bedrag { width: 12%; }
+.bankregels.met-kostenplaats th.k-factuur { width: 9%; }
+.bankregels.met-kostenplaats th.k-rekening { width: 13%; }
+.bankregels.met-kostenplaats th.k-bedrag { width: 5.5rem; }
 .bankregels .form-select-sm { padding-right: 1.4rem; background-position: right .3rem center; }
 .bankregels .form-control-sm { padding-left: .35rem; padding-right: .35rem; }
 .bankregels th.k-weg { width: 1.5rem; }

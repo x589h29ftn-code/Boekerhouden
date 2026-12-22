@@ -355,6 +355,12 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
             }
 
             var voorstel = Voorstel(transactie, context);
+            if (transactie.Verwerking == Verwerkingswijze.Teruggedraaid && voorstel.Advies.Bron == Adviesbron.Geleerd)
+            {
+                // Net teruggedraaid door de gebruiker: het geleerde alleen nog als voorstel. Een regel mag wel.
+                voorstel = voorstel with { Advies = voorstel.Advies with { Automatisch = false, Reden = $"{voorstel.Advies.Reden}; eerder teruggedraaid" } };
+            }
+
             var klein = KleinVerschil(voorstel, context);
             var afletteren = klein is not null || voorstel.Automatisch == Bankactie.Afletteren;
             var uitkomst = klein is { } k
@@ -539,6 +545,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         }
 
         var codes = (await BtwDienst.Lees(db)).Op(t.Datum);
+        var relatie = (await Relaties(db)).FirstOrDefault(r => r.HeeftIban(t.TegenIban));
         var fouten = new List<string>();
         var verdeling = new List<(decimal, Afboeking)>();
         foreach (var r in regels.Where(r => r.Post is null && (r.Bedrag != 0 || !string.IsNullOrWhiteSpace(r.Rekening))))
@@ -576,7 +583,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
                 continue;
             }
 
-            verdeling.Add((Math.Sign(t.Bedrag) * r.Bedrag, new Afboeking(rekening.Nummer, btw, string.IsNullOrWhiteSpace(r.Omschrijving) ? null : Kort(r.Omschrijving.Trim(), 200), r.Btw,
+            verdeling.Add((Math.Sign(t.Bedrag) * r.Bedrag, new Afboeking(rekening.Nummer, btw, Kort(Gevuld(r.Omschrijving, t.NaarDomein(), relatie), 200), r.Btw,
                 string.IsNullOrWhiteSpace(r.Kostenplaats) ? null : r.Kostenplaats.Trim())));
         }
 
@@ -660,6 +667,13 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         t.Melding = null;
         t.Verwerking = Verwerkingswijze.Handmatig;
         db.Banktransacties.Update(t);
+        if (open.Count == 0 && verdeling is [{ Item2: { Btwbedrag: null, Kostenplaats: null } enige }])
+        {
+            // De hele mutatie op één rekening: dat is te herhalen. Een verdeling, een eigen btw-bedrag of een kostenplaats
+            // kan het pakket de volgende keer niet zelf bedenken.
+            Leer(db, administratie, t.NaarDomein(), relatie, new Keuze(enige.Rekeningnummer, enige.Btw?.Code));
+        }
+
         audit.Voeg(db, wie, AuditActies.Geboekt, $"{dagboek.Code} {boekstuk}",
             $"{t.Bedrag:0.00} verdeeld: {string.Join(", ", open.Select(p => $"{p.Relatie} {p.Factuurnummer}").Concat(verdeling.Select(v => $"{v.Item2.Rekeningnummer} {v.Item1:0.00}")))}", administratie);
         await db.SaveChangesAsync();
@@ -689,7 +703,7 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         var relaties = await Relaties(db);
         var relatie = relaties.FirstOrDefault(r => r.HeeftIban(t.TegenIban));
         return await BoekOpRekening(db, administratie, t, rekening.Trim(), string.IsNullOrWhiteSpace(btwCode) ? null : btwCode.Trim(),
-            string.IsNullOrWhiteSpace(omschrijving) ? null : omschrijving.Trim(), relatie, wie, reden: null);
+            Gevuld(omschrijving, t.NaarDomein(), relatie), relatie, wie, reden: null);
     }
 
     /// <summary>
@@ -1254,37 +1268,65 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         t.Verwerking = reden is null ? Verwerkingswijze.Handmatig : Verwerkingswijze.Autocodering;
         db.Banktransacties.Update(t);
 
-        // Leren, zoals bij een inkoopfactuur: de keuze met het bedrag en het IBAN van deze mutatie.
-        var gegevens = Bankverwerker.Gegevens(mutatie, relatie);
-        var sleutel = Leergeheugen.Sleutel(gegevens);
-        var bevestiging = Leergeheugen.Bij(gegevens, new Keuze(gekozen.Nummer, btw?.Code));
-        if (sleutel is not null)
-        {
-            db.Leerkeuzes.Add(new Leerkeuze
-            {
-                AdministratieId = administratie,
-                Sleutel = sleutel,
-                Rekeningnummer = bevestiging.Keuze.Rekeningnummer,
-                BtwCode = bevestiging.Keuze.BtwCode,
-                Bedrag = bevestiging.Bedrag,
-                Iban = bevestiging.Iban,
-                Tijdstip = tijd.GetUtcNow(),
-            });
-        }
-
+        var geleerd = Leer(db, administratie, mutatie, relatie, new Keuze(gekozen.Nummer, btw?.Code));
         audit.Voeg(db, wie, reden is null ? AuditActies.Geboekt : AuditActies.AutomatischGeboekt, $"{dagboek.Code} {boekstuk}",
             $"{t.Bedrag:0.00} op {gekozen.Nummer}{(btw is null ? null : $" ({btw.Code})")}", administratie);
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
         // Ook in het leergeheugen van de aanroeper: de volgende mutatie van dezelfde relatie telt deze keuze dan mee,
         // zoals na opnieuw laden uit de database.
-        if (sleutel is not null)
+        if (geleerd is { } g)
         {
-            context?.Geheugen.Onthoud(sleutel, bevestiging);
+            context?.Geheugen.Onthoud(g.Sleutel, g.Bevestiging);
         }
 
         return Uitkomst.Gelukt;
     }
+
+    /// <summary>Leren, zoals bij een inkoopfactuur: de keuze met het bedrag en het IBAN van deze mutatie.</summary>
+    private (string Sleutel, Bevestiging Bevestiging)? Leer(AdministratieDbContext db, Guid administratie, Bankmutatie mutatie, Relatie? relatie, Keuze keuze)
+    {
+        var gegevens = Bankverwerker.Gegevens(mutatie, relatie);
+        if (Leergeheugen.Sleutel(gegevens) is not { } sleutel)
+        {
+            return null;
+        }
+
+        var bevestiging = Leergeheugen.Bij(gegevens, keuze);
+        db.Leerkeuzes.Add(new Leerkeuze
+        {
+            AdministratieId = administratie,
+            Sleutel = sleutel,
+            Rekeningnummer = keuze.Rekeningnummer,
+            BtwCode = keuze.BtwCode,
+            Bedrag = bevestiging.Bedrag,
+            Iban = bevestiging.Iban,
+            Tijdstip = tijd.GetUtcNow(),
+        });
+        return (sleutel, bevestiging);
+    }
+
+    /// <summary>
+    /// Na het terugdraaien: wat er van deze mutatie geleerd was, telt niet meer mee. De mutatie zelf boekt het geheugen
+    /// niet nog eens vanzelf (<see cref="Verwerkingswijze.Teruggedraaid"/>): de gebruiker heeft hem net weggehaald.
+    /// </summary>
+    private static async Task Vergeet(AdministratieDbContext db, Banktransactie t, Boeking? boeking)
+    {
+        // Een aflettering leert geen rekening.
+        var rekeningen = t.Verwerking == Verwerkingswijze.Afgeletterd ? [] : boeking?.Regels.Select(r => r.Rekeningnummer).Distinct().ToList() ?? [];
+        t.Verwerking = Verwerkingswijze.Teruggedraaid;
+        if (rekeningen.Count > 0 && Sleutel(t, await Relaties(db)) is { } sleutel
+            && await db.Leerkeuzes.Where(k => k.Sleutel == sleutel && k.Bedrag == t.Bedrag && rekeningen.Contains(k.Rekeningnummer))
+                .OrderByDescending(k => k.Id).FirstOrDefaultAsync() is { } keuze)
+        {
+            db.Leerkeuzes.Remove(keuze);
+        }
+    }
+
+    /// <summary>De omschrijving zoals getypt, met de variabelen ("Huur #maand") gevuld met deze mutatie.</summary>
+    private static string? Gevuld(string? omschrijving, Bankmutatie mutatie, Relatie? relatie) =>
+        string.IsNullOrWhiteSpace(omschrijving) ? null
+            : Boekhouding.Facturen.Omschrijvingssjabloon.IsSjabloon(omschrijving) ? Bankverwerker.Omschrijving(omschrijving.Trim(), mutatie, relatie) : omschrijving.Trim();
 
     /// <summary>
     /// Het IBAN van de tegenpartij bij de relatie van de afgeletterde posten, als het nog bij geen relatie hoort. Het
@@ -1470,7 +1512,8 @@ public sealed class BankDienst(Toegang toegang, GrootboekDienst grootboek, Audit
         }
 
         var stuk = boeking is null ? null : $"{boeking.Dagboek} {boeking.Boekstuk}";
-        (t.Status, t.BoekingId, t.Verwerking) = (Banktransactiestatus.TeVerwerken, null, Verwerkingswijze.Onbekend);
+        (t.Status, t.BoekingId) = (Banktransactiestatus.TeVerwerken, null);
+        await Vergeet(db, t, boeking);
         t.Melding = Kort(stuk is null ? "Teruggedraaid; opnieuw te verwerken." : $"Boeking {stuk} is teruggedraaid; opnieuw te verwerken.", 1000);
         audit.Voeg(db, wie, AuditActies.BoekingTeruggedraaid, stuk ?? $"{t.Dagboek} {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}",
             tegenstuk is null ? "mutatie terug naar te verwerken" : $"tegenboeking {t.Dagboek} {tegenstuk}; mutatie {t.Datum:dd-MM-yyyy} {t.Bedrag:0.00}", administratie);

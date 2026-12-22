@@ -376,8 +376,12 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         return [.. (await db.Regels.AsNoTracking().OrderBy(r => r.Volgorde).ToListAsync()).Select(r => new RegelRegel(r.Id, r.Volgorde, r.NaarDomein()))];
     }
 
-    /// <summary>Voegt een regel achteraan toe. Regels bepalen wat automatisch geboekt wordt, dus alleen het kantoor.</summary>
-    public async Task<Uitkomst> VoegRegelToe(Uitvoerder wie, Guid administratie, Verwerkingsregel regel)
+    /// <summary>
+    /// Voegt een regel achteraan toe, of vlak vóór de regel <paramref name="voor"/>: gemaakt bij een mutatie waar die
+    /// andere regel al op past, zou hij achteraan nooit aan de beurt komen. Regels bepalen wat automatisch geboekt wordt,
+    /// dus alleen het kantoor.
+    /// </summary>
+    public async Task<Uitkomst> VoegRegelToe(Uitvoerder wie, Guid administratie, Verwerkingsregel regel, Guid? voor = null)
     {
         ArgumentNullException.ThrowIfNull(regel);
         await using var db = await toegang.Open(wie, administratie, Recht.Boekhouden);
@@ -388,6 +392,15 @@ public sealed class InrichtingDienst(Toegang toegang, AuditDienst audit, TimePro
         }
 
         var volgorde = (await db.Regels.MaxAsync(r => (int?)r.Volgorde) ?? 0) + 1;
+        if (voor is { } plek && await db.Regels.FirstOrDefaultAsync(r => r.Id == plek) is { } ander)
+        {
+            volgorde = ander.Volgorde;
+            foreach (var r in await db.Regels.Where(r => r.Volgorde >= volgorde).ToListAsync())
+            {
+                r.Volgorde++;
+            }
+        }
+
         var nieuw = new Automatiseringsregel { Id = Guid.NewGuid(), AdministratieId = administratie, Volgorde = volgorde };
         Zet(nieuw, regel);
         db.Regels.Add(nieuw);
