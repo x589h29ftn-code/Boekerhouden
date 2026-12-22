@@ -332,10 +332,32 @@ public static class Inkoopverwerker
     /// wat geleerd is van eerdere facturen, en dan de standaard van de administratie (of het kantoor).
     /// </summary>
     public static string? Sjabloon(Verwerkingsadvies? advies, Relatie? relatie, string? standaardomschrijving) =>
+        Ingesteld(advies, relatie) ?? Onthouden(advies) ?? standaardomschrijving;
+
+    /// <summary>
+    /// Het sjabloon dat het pakket na het boeken onthoudt voor de volgende factuur van deze leverancier: wat de gebruiker
+    /// zelf invulde. Leeg als het al ergens ingesteld is (een regel, de leverancier, de standaard): dat wordt niet
+    /// overgenomen, anders zou een latere wijziging daar geen effect meer hebben.
+    /// </summary>
+    /// <param name="sjabloon">Het sjabloon waarmee de factuur geboekt wordt, of leeg bij een vaste tekst.</param>
+    public static string? TeOnthouden(string? sjabloon, Verwerkingsadvies? advies, Relatie? relatie, string? standaardomschrijving)
+    {
+        if (Ingesteld(advies, relatie) is { } ingesteld)
+        {
+            return sjabloon == ingesteld ? null : sjabloon;
+        }
+
+        // De standaard telt alleen als keuze wanneer hij in de plaats komt van iets anders dat onthouden was.
+        return sjabloon == standaardomschrijving && (Onthouden(advies) ?? sjabloon) == sjabloon ? null : sjabloon;
+    }
+
+    /// <summary>De omschrijving die de gebruiker vast heeft ingesteld: bij een regel, of anders bij de leverancier.</summary>
+    private static string? Ingesteld(Verwerkingsadvies? advies, Relatie? relatie) =>
         (advies?.Bron == Adviesbron.Regel ? advies.Omschrijving : null)
-        ?? (string.IsNullOrWhiteSpace(relatie?.Omschrijving) ? null : relatie.Omschrijving)
-        ?? advies?.Omschrijving
-        ?? standaardomschrijving;
+        ?? (string.IsNullOrWhiteSpace(relatie?.Omschrijving) ? null : relatie.Omschrijving);
+
+    /// <summary>Het sjabloon dat onthouden is van eerdere facturen.</summary>
+    private static string? Onthouden(Verwerkingsadvies? advies) => advies?.Bron == Adviesbron.Regel ? advies.Onthouden : advies?.Omschrijving;
 
     private static string Omschrijving(HerkendeFactuur herkend, Relatie relatie, string? sjabloon, int betalingstermijn)
     {

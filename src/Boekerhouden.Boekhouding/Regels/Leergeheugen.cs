@@ -174,7 +174,10 @@ public sealed class Leergeheugen
         var laatste = reeks[^1];
         var bovengrens = reeks.Count >= Drempel ? Bovengrens(reeks) : null;
         var afwijkingen = Afwijkingen(reeks, Bij(gegevens, laatste.Keuze), bovengrens);
-        var omschrijving = reeks.LastOrDefault(b => b.Omschrijving is not null)?.Omschrijving;
+
+        // De vorm van de omschrijving staat los van de telling: een andere rekening, een hoger bedrag of een keer een
+        // vaste tekst laat die niet vergeten. Pas een ander sjabloon komt ervoor in de plaats.
+        var omschrijving = lijst.LastOrDefault(b => b.Omschrijving is not null)?.Omschrijving;
         return new Geleerd(laatste.Keuze, reeks.Count, reeks.Count >= Drempel && afwijkingen.Count == 0, afwijkingen, bovengrens, omschrijving);
     }
 

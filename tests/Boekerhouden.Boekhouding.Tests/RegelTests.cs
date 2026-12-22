@@ -167,6 +167,12 @@ public sealed class LeergeheugenTests
         geheugen.Onthoud(Factuur, Kantoor);
 
         Assert.Equal("Kantoorartikelen #maand", geheugen.Voorstel(Factuur)!.Omschrijving);
+
+        // Een andere rekening begint de telling opnieuw, maar niet de omschrijving; een nieuw sjabloon komt ervoor in de plaats.
+        geheugen.Onthoud(Factuur, Kantoor with { Rekeningnummer = "4600" });
+        Assert.Equal((1, "Kantoorartikelen #maand"), (geheugen.Voorstel(Factuur)!.OpRij, geheugen.Voorstel(Factuur)!.Omschrijving));
+        geheugen.Onthoud(Factuur, Kantoor, "Papier #jaar");
+        Assert.Equal("Papier #jaar", geheugen.Voorstel(Factuur)!.Omschrijving);
     }
 
     [Fact]

@@ -198,7 +198,7 @@
                             </div>
                             <div class="veld">
                                 <label for="leverancier">Leverancier</label>
-                                <Zoekkeuze id="leverancier" @bind-Waarde="leverancier" @bind-Waarde:after="LaadHistorie" Opties="@([.. verwerking.Relaties.Select(r => new Zoekoptie(r.Code, r.Naam))])"
+                                <Zoekkeuze id="leverancier" @bind-Waarde="leverancier" @bind-Waarde:after="LeverancierGekozen" Opties="@([.. verwerking.Relaties.Select(r => new Zoekoptie(r.Code, r.Naam))])"
                                               Extra="@(new Zoekoptie(Nieuw, "Nieuwe leverancier…"))" Label="Leverancier" Klasse="form-select" Breed="true" />
                             </div>
                             @if (leverancier == Nieuw)
@@ -466,6 +466,7 @@
     private DateOnly datum;
     private DateOnly vervaldatum;
     private string omschrijving = "";
+    private string voorgesteldeOmschrijving = "";
     private string? kenmerk;
     private List<Invoerregel> regels = [];
     private bool bezig;
@@ -640,7 +641,7 @@
         factuurnummer = herkend?.Factuurnummer ?? "";
         datum = herkend?.Factuurdatum ?? DateOnly.FromDateTime(DateTime.Today);
         vervaldatum = voorstel?.Factuur?.Vervaldatum ?? herkend?.Vervaldatum ?? datum.AddDays(30);
-        omschrijving = Inkoopverwerker.Sjabloon(voorstel?.Advies, voorstel?.Leverancier?.Relatie, verwerking.Standaardomschrijving) ?? herkend?.Omschrijving ?? "";
+        omschrijving = voorgesteldeOmschrijving = Inkoopverwerker.Sjabloon(voorstel?.Advies, voorstel?.Leverancier?.Relatie, verwerking.Standaardomschrijving) ?? herkend?.Omschrijving ?? "";
         kenmerk = herkend?.Betalingskenmerk;
         var rekening = voorstel?.Advies.Rekeningnummer ?? "";
         // Btw verlegd ("reverse charge"): de verlegde code (binnenland, EU of buiten de EU), geen btw op de factuur.
@@ -1289,6 +1290,26 @@
             // Zoals het geboekt wordt: elke regel apart verdeeld, per maand opgeteld.
             var perMaand = regels.Sum(r => Getal(r.Bedrag) is { } b ? Periodeverdeling.Verdeel(b, maanden.Count)[0] : 0);
             return $"{maanden.Count} {(maanden.Count == 1 ? "maand" : "maanden")} ({maanden[0].ToString("MMM yyyy", nl)} t/m {maanden[^1].ToString("MMM yyyy", nl)}) · {Bedragen.Getal(perMaand)} per maand";
+        }
+    }
+
+    /// <summary>
+    /// Een andere leverancier gekozen: de omschrijving die bij hem hoort (met zijn variabelen), zolang de gebruiker zelf
+    /// nog niets heeft ingevuld.
+    /// </summary>
+    private async Task LeverancierGekozen()
+    {
+        await LaadHistorie();
+        if (geopend is null || omschrijving != voorgesteldeOmschrijving)
+        {
+            return;
+        }
+
+        var (gekozen, document) = (leverancier, DocumentId);
+        var voorstel = await Inkoop.Omschrijving(geopend.Wie, Id, document, gekozen == Nieuw ? null : gekozen) ?? "";
+        if (gekozen == leverancier && document == DocumentId && omschrijving == voorgesteldeOmschrijving)
+        {
+            omschrijving = voorgesteldeOmschrijving = voorstel;
         }
     }
 

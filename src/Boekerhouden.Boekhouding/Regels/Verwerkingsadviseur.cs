@@ -17,6 +17,7 @@ public enum Adviesbron
 /// <summary>Het voorstel voor een factuur of bankmutatie: rekening, btw-code, en of het pakket het zelf mag boeken.</summary>
 /// <param name="Afwijkingen">Waarom een geleerde keuze nu niet automatisch gaat (ander bedrag, IBAN of adres).</param>
 /// <param name="Omschrijving">Het sjabloon voor de omschrijving van de boeking, met variabelen zoals <c>#factuurnummer</c>.</param>
+/// <param name="Onthouden">Bij een regel: het sjabloon dat bij deze leverancier onthouden is, voor als de regel er zelf geen heeft.</param>
 public sealed record Verwerkingsadvies(
     string? Rekeningnummer,
     string? BtwCode,
@@ -24,7 +25,8 @@ public sealed record Verwerkingsadvies(
     bool Automatisch,
     string Reden,
     IReadOnlyList<Afwijking>? Afwijkingen = null,
-    string? Omschrijving = null)
+    string? Omschrijving = null,
+    string? Onthouden = null)
 {
     public static Verwerkingsadvies Geen { get; } = new(null, null, Adviesbron.Geen, false, "Eerste keer: kies de rekening");
 }
@@ -46,7 +48,8 @@ public static class Verwerkingsadviseur
 
         if (regels.FirstOrDefault(r => r.Past(gegevens)) is { } regel)
         {
-            return Tarief(new Verwerkingsadvies(regel.Rekeningnummer, regel.BtwCode, Adviesbron.Regel, regel.Automatisch, $"Regel: {regel.Naam}", Omschrijving: regel.Omschrijving), gegevens, btwCodes);
+            return Tarief(new Verwerkingsadvies(regel.Rekeningnummer, regel.BtwCode, Adviesbron.Regel, regel.Automatisch, $"Regel: {regel.Naam}",
+                Omschrijving: regel.Omschrijving, Onthouden: geheugen.Voorstel(gegevens)?.Omschrijving), gegevens, btwCodes);
         }
 
         if (geheugen.Voorstel(gegevens) is { } geleerd)

@@ -289,7 +289,7 @@ public sealed class InkoopDienst(
         if (voorstel.Automatisch)
         {
             var uitkomst = await BoekFactuur(db, administratie, document, voorstel.Factuur!, herkend, voorstel.Leverancier!.Relatie, nieuw: null, wie,
-                automatisch: true, voorstel.Advies.Omschrijving);
+                automatisch: true, sjabloon: null);
             if (uitkomst.IsGelukt)
             {
                 return new(document.Id, Documentstatus.Geboekt, $"{naam} is automatisch geboekt ({voorstel.Advies.Reden}).");
@@ -333,7 +333,7 @@ public sealed class InkoopDienst(
             if (voorstel.Automatisch)
             {
                 var uitkomst = await BoekFactuur(db, administratie, document, voorstel.Factuur!, herkend, voorstel.Leverancier!.Relatie, nieuw: null, wie,
-                    automatisch: true, voorstel.Advies.Omschrijving);
+                    automatisch: true, sjabloon: null);
                 if (uitkomst.IsGelukt)
                 {
                     geboekt++;
@@ -452,6 +452,25 @@ public sealed class InkoopDienst(
         var inhoud = await db.DocumentInhouden.AsNoTracking().Where(x => x.DocumentId == document).Select(x => x.Inhoud).FirstOrDefaultAsync();
         return new Verwerking(Regel(d), herkend, voorstel, context.Relaties, schema, context.Btw.Op(herkend?.Factuurdatum ?? DateOnly.MaxValue), context.Btw, uitTemplate,
             context.Instellingen.Omschrijving, inhoud is not null && Beeldvan(inhoud) is not null);
+    }
+
+    /// <summary>
+    /// De omschrijving voor het formulier bij een leverancier die de gebruiker zelf kiest (leeg = een nieuwe): zoals bij
+    /// een herkende leverancier, dus met de variabelen die bij hem ingesteld of onthouden zijn.
+    /// </summary>
+    public async Task<string?> Omschrijving(Uitvoerder wie, Guid administratie, Guid document, string? leverancier)
+    {
+        await using var db = await toegang.Open(wie, administratie, Recht.Lezen);
+        if (await db.Documenten.AsNoTracking().FirstOrDefaultAsync(d => d.Id == document) is not { } d)
+        {
+            return null;
+        }
+
+        var context = await Context(db, administratie);
+        var herkend = Herkend(d);
+        var relatie = leverancier is null ? null : context.Relaties.FirstOrDefault(r => r.Code == leverancier);
+        var advies = relatie is null ? null : await Advies(db, Leergegevens(herkend, relatie.Code, relatie, null), relatie, herkend?.Factuurdatum ?? DateOnly.MaxValue, context);
+        return Inkoopverwerker.Sjabloon(advies, relatie, context.Instellingen.Omschrijving) ?? herkend?.Omschrijving;
     }
 
     /// <summary>Bewaart een document zonder boeking: privé, of geen boeking nodig. Het blijft in te zien en is terug te zetten.</summary>
@@ -774,7 +793,12 @@ public sealed class InkoopDienst(
         var naam = relatie?.Naam ?? invoer.Nieuw!.Naam.Trim();
         var kenmerk = string.IsNullOrWhiteSpace(invoer.Betalingskenmerk) ? null : invoer.Betalingskenmerk.Trim();
         var variabelen = new Factuurvariabelen(invoer.Factuurnummer.Trim(), herkend?.Omschrijving, naam, invoer.Datum, invoer.Vervaldatum, kenmerk);
-        var sjabloon = Omschrijvingssjabloon.IsSjabloon(invoer.Omschrijving) ? invoer.Omschrijving.Trim() : null;
+
+        // Een omschrijving met variabelen onthouden voor de volgende factuur; ook als die bij de enige regel is ingevuld.
+        var gebruikt = Omschrijvingssjabloon.IsSjabloon(invoer.Omschrijving) ? invoer.Omschrijving.Trim()
+            : invoer.Regels is [{ Omschrijving: var opRegel }] && Omschrijvingssjabloon.IsSjabloon(opRegel) ? opRegel.Trim() : null;
+        var sjabloon = gebruikt is null ? null
+            : Inkoopverwerker.TeOnthouden(gebruikt, await Advies(db, Leergegevens(herkend, code, relatie, naam), relatie, invoer.Datum, context), relatie, context.Instellingen.Omschrijving);
         var omschrijving = !string.IsNullOrWhiteSpace(invoer.Omschrijving) ? Omschrijvingssjabloon.Vul(invoer.Omschrijving, variabelen)
             : Inkoopverwerker.Sjabloon(null, relatie, context.Instellingen.Omschrijving) is { Length: > 0 } standaard && Omschrijvingssjabloon.Vul(standaard, variabelen) is { Length: > 0 } gevuld ? gevuld
             : $"{naam} {invoer.Factuurnummer}".Trim();
@@ -1299,10 +1323,7 @@ public sealed class InkoopDienst(
         // Leren: de keuze van de gebruiker (of het automatisch gevolgde advies) onder de sleutel van de leverancier, met
         // het bedrag, het IBAN en de postcodes van deze factuur; daaraan herkent het pakket later een afwijking. Een
         // creditnota leert niets: die zegt niets over de volgende factuur.
-        var gegevens = (herkend is null
-            ? new Verwerkingsgegevens(Verwerkingssoort.Inkoopfactuur, factuur.Relatie, relatie?.Naam ?? nieuw?.Naam, 0m)
-            : Inkoopverwerker.Gegevens(herkend, relatie ?? new Relatie(factuur.Relatie, nieuw!.Naam, []))) with
-        { Relatie = factuur.Relatie, Bedrag = factuur.Totaal(codes) };
+        var gegevens = Leergegevens(herkend, factuur.Relatie, relatie, nieuw?.Naam) with { Bedrag = factuur.Totaal(codes) };
         if (vorigBedrag < 0 && Leergeheugen.Sleutel(new Verwerkingsgegevens(Verwerkingssoort.Inkoopfactuur, vorigeRelatie, null, 0m)) is { } vorigeSleutel)
         {
             // Aangepast: de bevestiging van toen wordt vervangen door deze, zodat de factuur maar één keer meetelt.
@@ -1310,6 +1331,13 @@ public sealed class InkoopDienst(
             if (await db.Leerkeuzes.Where(k => k.Sleutel == vorigeSleutel && k.Bedrag == oudBedrag).OrderByDescending(k => k.Id).FirstOrDefaultAsync() is { } oudeKeuze)
             {
                 db.Leerkeuzes.Remove(oudeKeuze);
+
+                // Bij aanpassen staat de ingevulde tekst in het formulier ("Telefoon april"). Is die niet veranderd, dan
+                // blijft ook het sjabloon van toen onthouden ("Telefoon #maand").
+                if (factuur.Omschrijving == vorige!.Omschrijving)
+                {
+                    sjabloon ??= oudeKeuze.Omschrijving;
+                }
             }
         }
 
@@ -1510,15 +1538,7 @@ public sealed class InkoopDienst(
     private static async Task<Inkoopvoorstel> Voorstel(AdministratieDbContext db, HerkendeFactuur herkend, Inkoopcontext context)
     {
         var leverancier = Leverancierherkenning.Zoek(herkend, context.Relaties);
-        var geheugen = new Leergeheugen(context.Instellingen);
-        if (Leergeheugen.Sleutel(Inkoopverwerker.Gegevens(herkend, leverancier?.Relatie)) is { } sleutel)
-        {
-            foreach (var keuze in await db.Leerkeuzes.AsNoTracking().Where(k => k.Sleutel == sleutel).OrderBy(k => k.Id).ToListAsync())
-            {
-                geheugen.Onthoud(keuze.Sleutel, keuze.NaarDomein());
-            }
-        }
-
+        var geheugen = await Geheugen(db, Inkoopverwerker.Gegevens(herkend, leverancier?.Relatie), context.Instellingen);
         var code = leverancier?.Relatie.Code;
         List<BestaandeFactuur> bestaand = code is null ? [] : await db.OpenstaandePosten.AsNoTracking().Where(p => p.Soort == Factuursoort.Inkoop && p.Relatie == code)
             .Select(p => new BestaandeFactuur(p.Relatie, p.Factuurnummer, p.Datum, -p.Bedrag, p.Openstaand == 0)).ToListAsync();
@@ -1526,6 +1546,32 @@ public sealed class InkoopDienst(
             context.Instellingen.Betalingstermijn, periodeOpen: null, context.Instellingen.Limiet, context.Instellingen.Omschrijving,
             context.Administratie.BtwPlichtig ? null : ZonderBtw(context.Btw.Op(herkend.Factuurdatum ?? DateOnly.MaxValue)));
     }
+
+    /// <summary>Het leergeheugen met de keuzes van één leverancier (die van deze gegevens).</summary>
+    private static async Task<Leergeheugen> Geheugen(AdministratieDbContext db, Verwerkingsgegevens gegevens, Verwerkingsinstellingen instellingen)
+    {
+        var geheugen = new Leergeheugen(instellingen);
+        if (Leergeheugen.Sleutel(gegevens) is { } sleutel)
+        {
+            foreach (var keuze in await db.Leerkeuzes.AsNoTracking().Where(k => k.Sleutel == sleutel).OrderBy(k => k.Id).ToListAsync())
+            {
+                geheugen.Onthoud(keuze.Sleutel, keuze.NaarDomein());
+            }
+        }
+
+        return geheugen;
+    }
+
+    /// <summary>Het advies (regel, geleerd of de leverancier) bij een leverancier die de gebruiker zelf gekozen heeft.</summary>
+    private static async Task<Verwerkingsadvies> Advies(AdministratieDbContext db, Verwerkingsgegevens gegevens, Relatie? relatie, DateOnly datum, Inkoopcontext context) =>
+        Verwerkingsadviseur.Advies(gegevens, context.Regels, await Geheugen(db, gegevens, context.Instellingen), relatie, context.Btw.Op(datum));
+
+    /// <summary>Waaronder een keuze wordt onthouden: de gekozen leverancier, met wat er op de factuur herkend is.</summary>
+    private static Verwerkingsgegevens Leergegevens(HerkendeFactuur? herkend, string code, Relatie? relatie, string? naam) =>
+        (herkend is null
+            ? new Verwerkingsgegevens(Verwerkingssoort.Inkoopfactuur, code, relatie?.Naam ?? naam, 0m)
+            : Inkoopverwerker.Gegevens(herkend, relatie ?? new Relatie(code, naam ?? string.Empty, []))) with
+        { Relatie = code };
 
     /// <summary>De btw-code voor een boeking zonder btw (in een administratie die niet btw-plichtig is).</summary>
     internal static BtwCode? ZonderBtw(IReadOnlyList<BtwCode> codes) =>
