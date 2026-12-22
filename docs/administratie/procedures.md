@@ -72,7 +72,7 @@ Lekken worden steeds vaker misbruikt vóórdat er een patch is, en daarna binnen
 |---|---|
 | `Sleutels:Certificaat`, `Sleutels:Wachtwoord` | Verplicht: zonder start de server niet |
 | `AllowedHosts` | De naam van de site (bijv. `sifer.kantoor.nl`) in plaats van `*`: verzoeken met een andere naam worden dan geweigerd |
-| `Sessie:InactiefMinuten` | Uitloggen na zoveel minuten niets doen: standaard 60, van 5 tot 720 |
+| `Sessie:InactiefMinuten` | Uitloggen na zoveel minuten niets doen: standaard 60 (besluit 22-12-2026: een uur past bij het kantoor), van 5 tot 720 |
 | `Sessie:MaximaalUren` | Uitloggen na zoveel uur, ook wie doorwerkt: standaard 12, van 1 tot 24 |
 | `Beveiliging:Meldadres` | Adres voor meldingen van lekken (`security.txt`) |
 | `Virusscan:Adres` | ClamAV; zonder leest de server geen documenten |
