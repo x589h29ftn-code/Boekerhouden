@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Boekerhouden.Administratie.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,10 +38,13 @@ public sealed class GeenToegangException : Exception
 
 /// <summary>
 /// De enige weg naar de gegevens van een administratie: controleert het lidmaatschap en het recht, en geeft een
-/// databasecontext die alleen die administratie laat zien (en alleen daarin kan opslaan).
+/// databasecontext die alleen die administratie laat zien (en alleen daarin kan opslaan). Een poging in een administratie
+/// waar iemand geen lid van is, komt in het wijzigingslog (hoogstens één keer per uur per administratie).
 /// </summary>
-public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory)
+public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory, AuditDienst audit, TimeProvider tijd)
 {
+    private readonly ConcurrentDictionary<(Guid Gebruiker, Guid Administratie), DateTimeOffset> geweigerd = new();
+
     public static bool Mag(Lidmaatschapsrol rol, Recht recht) => recht switch
     {
         Recht.Lezen => true,
@@ -87,6 +91,7 @@ public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory)
         var rol = await Rol(wie, administratie);
         if (rol is null)
         {
+            await LogWeigering(wie, administratie);
             throw new GeenToegangException();
         }
 
@@ -105,6 +110,26 @@ public sealed class Toegang(IDbContextFactory<AdministratieDbContext> dbFactory)
 
         db.Geopend = administratie;
         return db;
+    }
+
+    private async Task LogWeigering(Uitvoerder wie, Guid administratie)
+    {
+        if (wie.Id is not { } gebruiker)
+        {
+            return;
+        }
+
+        var nu = tijd.GetUtcNow();
+        if (geweigerd.Count > 10_000)
+        {
+            geweigerd.Clear();
+        }
+
+        if (!geweigerd.TryGetValue((gebruiker, administratie), out var laatst) || nu - laatst > TimeSpan.FromHours(1))
+        {
+            geweigerd[(gebruiker, administratie)] = nu;
+            await audit.Log(wie, AuditActies.ToegangGeweigerd, administratie.ToString(), "Geen lid van deze administratie, of hij bestaat niet.");
+        }
     }
 
     /// <summary>

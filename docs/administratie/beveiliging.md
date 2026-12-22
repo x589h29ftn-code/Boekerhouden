@@ -81,15 +81,32 @@ Legenda:
 
 | Maatregel | Fase |
 |---|---|
-| Wachtwoorden van minstens 12 tekens, met een lijst van verboden wachtwoorden, gehasht met PBKDF2 (Identity), en lockout na 5 pogingen. Zoals in de samenstel-app | ✅ (samenstel-app), F1 |
-| **Tweestapsverificatie** (B1) met een authenticator-app (TOTP) **én passkeys** (WebAuthn: vingerafdruk, gezichtsherkenning of een beveiligingssleutel; bestand tegen phishing). De gebruiker kiest. Herstelcodes worden eenmalig getoond. Verplicht voor iedereen die online inlogt; op kantoor verplicht voor de beheerder en aan te zetten voor de anderen | ✅ (A6b; verplicht voor de beheerder), iedereen F2 |
-| **Rate limiting** op inloggen en wachtwoord vergeten, per IP en per account (ASP.NET Core `RateLimiter`), tegen credential stuffing | F2 |
-| Controle tegen **gelekte wachtwoorden**: een offline lijst, of de *k-anonymity*-dienst van een externe bron (dan gaan alleen de eerste 5 tekens van de hash naar buiten) | F2 |
+| Wachtwoorden van 12 tot 128 tekens, gehasht met PBKDF2 (Identity), en lockout na 5 pogingen. Geen verplichte hoofdletters, cijfers of leestekens (die maken "Welkom2026!"), wel een schatting van hoeveel pogingen het raden kost (`zxcvbn`, zonder internet, met 30.000 veelgebruikte wachtwoorden uit lekken, namen en jaartallen, aangevuld met Nederlandse woorden en de naam en het e-mailadres van de gebruiker). Een tijdelijk wachtwoord van de beheerder geldt 3 dagen | ✅ (`VeelgebruiktWachtwoordValidator`, `WachtwoordsterkteTests`) |
+| **Tweestapsverificatie** (B1) met een authenticator-app (TOTP) **én passkeys** (WebAuthn: vingerafdruk, gezichtsherkenning of een beveiligingssleutel; bestand tegen phishing). De gebruiker kiest. Herstelcodes worden eenmalig getoond. Verplicht voor iedereen in de webapp: voor de beheerder de app (daarnaast mag een passkey), voor ieder ander een passkey of de app. Elke code uit de app werkt één keer (`EenmaligeCode`) | ✅ (A6b; december 2026 voor iedereen: `TweestapVerplicht`, `TweestapTests`) |
+| **Rate limiting** op inloggen, per IP en per account (ASP.NET Core `RateLimiter`), tegen credential stuffing. Wachtwoord vergeten bestaat niet: herstellen doet de beheerder | ✅ (`Inlogrem`) |
+| Controle tegen **gelekte wachtwoorden**: de offline lijst zit in de schatting hierboven. Een dienst met alle bekende lekken (*k-anonymity*: alleen de eerste 5 tekens van de hash gaan naar buiten) is een keuze bij online gaan | ✅ offline; dienst open |
 | **Uitnodigen met een eenmalige link** die na 48 uur verloopt, in plaats van een tijdelijk wachtwoord (online) | F2 |
-| Sessies verlopen na inactiviteit: op kantoor na 10 uur, online na 30–60 minuten, en altijd na 12 uur | F1 / F2 |
-| **Opnieuw bevestigen** (wachtwoord of tweede factor) voor gevoelige handelingen: IBAN van een relatie wijzigen, gebruikers en rechten, export van de hele administratie, regels voor automatisch verwerken | F2 |
-| Een e-mail bij inloggen vanaf een nieuw apparaat, en een overzicht van actieve sessies met "overal uitloggen" | F2 |
-| Inloggen geslaagd en mislukt in het wijzigingslog | ✅ (samenstel-app), F1 |
+| Sessies verlopen na een uur zonder iets te doen en altijd na 12 uur (`Sessie:InactiefMinuten` 5–720, `Sessie:MaximaalUren` 1–24). Ook een openstaand scherm logt dan uit; klikken en typen telt als werken, een scherm dat alleen openstaat niet. Niet op de kantoorserver en in de Windows-app: daar vergrendelt Windows de pc | ✅ (`SessieDienst`, `Sessieactiviteit`, `SessieTests`) |
+| **Sessies op de server**: achter elk cookie staat een sessie in de database. Uitloggen, *Overal elders uitloggen* of *Uitloggen* door de beheerder maakt het cookie direct waardeloos, ook een kopie ervan. Bij *Beveiliging* ziet de gebruiker waar hij is ingelogd (browser, systeem en land) | ✅ (`SessieDienst`) |
+| **Waar komt iemand vandaan**: zie hieronder | ✅ (`Landen`, `Sessieplek`) |
+| **Opnieuw bevestigen** voor gevoelige handelingen: IBAN van een relatie en toegang herstellen (met het wachtwoord) en inlogmethoden wijzigen (kort na het inloggen, `Inlogmoment`). Nog niet: export van de hele administratie, regels voor automatisch verwerken en rechten | Deels ✅, rest F2 |
+| Een e-mail bij inloggen vanaf een nieuw apparaat | F2, met het versturen van e-mail; de melding in Sifer is er |
+| Inloggen geslaagd en mislukt, en geweigerde toegang (iemand opent een administratie waar hij niet bij hoort), in het wijzigingslog | ✅ |
+
+**Ineens in India?** Sifer kijkt uit welk land een inlog komt, met een lijst die in de app zit (publiek domein; er gaat
+geen adres naar een ander). Wat ermee gebeurt, hangt af van wat er aan de hand is:
+
+| Wat Sifer ziet | Wat er gebeurt | Waarom |
+|---|---|---|
+| Een lopende sessie komt ineens uit een land dat voor deze gebruiker niet gewoon is, of van een ander soort apparaat | De sessie stopt direct; opnieuw inloggen | Dat past bij een gestolen cookie, en het kost een echte gebruiker (die bijvoorbeeld een VPN aanzet) hooguit één keer opnieuw inloggen |
+| Iemand logt in uit een land waar hij de laatste 90 dagen niet was | Hij komt binnen. De beheerder ziet het bovenaan het wijzigingslog, en de gebruiker krijgt op de startpagina de vraag *Was jij dat?* | Op vakantie moet je er ook in kunnen, en een aanvaller kiest met een VPN zelf een land. Blokkeren houdt dus vooral de eigen mensen tegen; het werkelijke slot is de tweede stap |
+| Een nieuw soort apparaat | Alleen een regel in het log | Komt te vaak voor om iemand mee te storen |
+
+*Ja, dat was ik* maakt dat land gewoon, maar niet vanuit de ongewone sessie zelf: anders keurt de aanvaller zichzelf
+goed. Een ander adres in hetzelfde land (van wifi naar 4G) is gewoon. Een onbekend adres en het eigen netwerk tellen niet
+mee. De lijst zegt waar een adres geregistreerd staat, en dat is niet altijd waar iemand zit: heeft een verbinding twee
+adressen in verschillende landen, dan is na *Ja, dat was ik* het springen tussen die twee ook gewoon. Grens: wie een
+Nederlandse VPN gebruikt, valt hiermee niet op.
 
 ### 4.2 Scheiding van administraties (multi-tenancy)
 
@@ -196,9 +213,9 @@ Documenten van buiten zijn de grootste technische aanvalsroute.
 
 | Maatregel | Fase |
 |---|---|
-| Alleen **HTTPS** (TLS 1.2 of hoger), met HSTS | ✅ (samenstel-app), F1 |
+| Alleen **HTTPS** (TLS 1.2 of hoger), met HSTS (een jaar) | ✅ HSTS (`ProductiecookieTests`); het certificaat en TLS bij online gaan |
 | **Beveiligingsheaders**: een strikte `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` en `Permissions-Policy` (camera alleen voor het fotograferen van een bon) | ✅ (A6a; zonder inline scripts) |
-| **Cookies** met `Secure`, `HttpOnly` en `SameSite=Lax`/`Strict`, plus antiforgery voor formulieren | ✅ (A6a: `HttpOnly`, `SameSite=Strict`, antiforgery; `Secure` zodra HTTPS) |
+| **Cookies** met `Secure`, `HttpOnly` en `SameSite=Lax`/`Strict`, plus antiforgery voor formulieren. Buiten het ontwikkelen heten ze `__Host-...`: de browser neemt ze alleen aan over https, van deze server zelf en voor geen ander (sub)domein. Schermen komen niet in de cache van de browser (`no-store`) | ✅ (`ProductiecookieTests`) |
 | **Blazor Server**: elke actie controleert op de server opnieuw het recht (nooit vertrouwen op wat de browser laat zien), met grenzen aan de berichtgrootte en het aantal circuits per gebruiker, en geen `MarkupString` met invoer van gebruikers | F1 |
 | **Database alleen via EF Core** met parameters, nooit SQL aan elkaar plakken | ✅ |
 | Foutpagina's zonder technische details; details alleen in het serverlog | ✅ (samenstel-app) |
@@ -283,7 +300,9 @@ gegevens. Een kopie gaat met een eigen rol; het recept staat in [procedures.md](
   bekend lek de build), code scanning en secret scanning. pdf.js staat als losse bestanden in `wwwroot/lib`: dat ziet
   NuGetAudit niet, dus de beveiligingsmeldingen van pdf.js zelf volgen.
 - **Elke wijziging via een pull request met tests.** Voor rechten zijn negatieve tests verplicht (§4.2).
-- Een **SBOM** (CycloneDX) bij elke release, zodat bij een nieuw lek direct te zien is of het pakket geraakt is.
+- Een **onderdelenlijst** (SBOM, CycloneDX 1.6) bij elke bouw van de Windows-app, zodat bij een nieuw lek direct te zien
+  is of het pakket geraakt is (✅ december 2026: `scripts/onderdelenlijst.py`, in de CI als `Sifer-onderdelen`; ook met
+  pdf.js, de OCR-modellen en de landenlijst, die NuGetAudit niet ziet).
 - **Releases** (vóór de Windows-app en de app voor ondernemers naar klanten gaan): een aparte releasestraat met
   goedkeuring, de Windows-app ondertekend via een beheerde ondertekendienst, en een updatekanaal dat handtekening,
   controlegetal en versie controleert tegen een sleutel in de app. Een geldige herkomstverklaring (*provenance*) alleen
@@ -380,11 +399,11 @@ basismaatregelen (een softwareleverancier kreeg een boete omdat één klantaccou
 | **Inlogmethoden beschermen**: een authenticator, herstelcodes of passkey toevoegen of verwijderen mag alleen binnen 10 minuten na echt inloggen (`Inlogmoment`, het moment staat in het cookie en blijft bij verversen gelijk), anders eerst opnieuw inloggen; elke wijziging vernieuwt het stempel, zodat de andere sessies van de gebruiker binnen een minuut vervallen; de pagina Beveiliging toont de laatste wijzigingen. Grens: een cookie dat binnen die 10 minuten gestolen én gebruikt wordt (een phishingsite die live meekijkt) mag het nog wel; daartegen helpt alleen inloggen met een passkey | Helpdesk, sessies | F1 | ✅ (`InlogmomentTests`); een melding buiten Sifer (e-mail) volgt met het versturen van e-mail (F2) |
 | **Alleen passkeys** voor kantoor en beheerder (geen terugval op een code uit een app, die een phishingsite live doorgeeft): kantoorinstelling *Inloggen*, alleen aan te zetten door een beheerder met een eigen passkey. Wie een passkey heeft, komt er met wachtwoord en code niet meer in (het wachtwoord telt wel mee voor de blokkade); wie er nog geen heeft, moet er eerst een toevoegen en komt daarvoor alleen binnen met een tweede bewijs (de code uit zijn authenticator, of een tijdelijk wachtwoord van de beheerder), niet met alleen zijn eigen wachtwoord; de laatste passkey is niet weg te halen; de instelling toont wie er nog geen heeft. Kwijt? *Toegang herstellen* door een beheerder; is de enige beheerder hem kwijt, dan `Inloggen:PasskeysNietVerplicht` op de server. Een ondernemer merkt er niets van; niet in de Windows-app en op de kantoorserver | Helpdesk, sessies | F1 | ✅ (`Passkeybeleid`, `PasskeybeleidTests`, `NooduitgangTests`); bij online gaan aanzetten |
 | **Herstelprocedure op papier** voor de beheerder, die voor de klanten de helpdesk is: terugbellen naar het nummer dat al bekend is, geen controlevragen, vier ogen bij het resetten van een beheerder, een afkoelperiode; klanten weten dat Sifer en het kantoor nooit om codes vragen | Helpdesk | F2 | ✅ op papier ([procedures.md](procedures.md) §1) en in Sifer (*Beheer, Gebruikers, Herstellen*: `GebruikerDienst.HerstelToegang`, met het eigen wachtwoord van de beheerder en een regel in het log); vier ogen en de afkoelperiode dwingt Sifer nog niet af |
-| Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | Deels (`Stempelcontrole`) |
-| Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | Deels (negatieve tests per dienst) |
+| Korte sessies; alle sessies en tokens intrekken bij een nieuw wachtwoord of een nieuwe inlogmethode; opnieuw inloggen voor export, auditfile, IBAN wijzigen, gebruikersbeheer en aangifte | Sessies | F2 | ✅ korte sessies en intrekken (`SessieDienst`, §4.1); opnieuw bevestigen voor IBAN en inlogmethoden, voor export, auditfile en aangifte open |
+| Toegang per route automatisch getest, ook in de API: een test die elke route langsloopt en een buitenstaander verwacht te weigeren; invoer alleen via vaste invoermodellen | Vergeten controle | F2 | ✅ voor de webapp (`ToegangsinventarisTests`: een pagina of adres dat zonder inloggen open is, of dat een administratie toont aan wie er geen lid van is, laat de test falen; en negatieve tests per dienst); de API volgt met de app |
 | **Row Level Security zonder valkuilen** (§4.2): op alle 30 tabellen met een `AdministratieId` (niet het lidmaatschap, het log en de verwijderde administraties) `ENABLE` en `FORCE ROW LEVEL SECURITY` met de regel `per_administratie`: alleen de rijen van `app.administratie`, van de lijst `app.administraties` (kantooroverzicht) of bij een uitdrukkelijke systeemtaak (`app.systeem`). `Rijbeveiliging` (interceptor) zet die bij elke verbinding uit de pool opnieuw (nooit een waarde van een vorig verzoek) en vóór elke opdracht als de context intussen een andere administratie opende; zonder opgave ziet een verbinding niets, en na een teruggedraaide transactie wordt de opgave opnieuw gegeven. Migraties draaien als systeemtaak (anders werkt een migratie ongemerkt geen enkele rij bij). Helpt tegen fouten in onze code, niet tegen SQL-injectie: wie SQL kan uitvoeren, kan ook de opgave veranderen. De back-up heeft een eigen rol nodig ([procedures.md](procedures.md) §4). De tests draaien als gewone rol (geen superuser, die omzeilt RLS; ook in de CI). Nog te doen: aparte databaserollen (de app geen eigenaar van de tabellen), views (er zijn er nu geen) met `security_invoker` | Vergeten controle | F2 | ✅ RLS (`Rijbeveiliging`, `Rijbeveiligingsregels`, `RijbeveiligingTests`); aparte rollen open |
 | Documenten lezen in een **apart proces zonder databasewachtwoord en zonder netwerk**, met tijd- en geheugenlimiet; een lezer die vastloopt neemt de webapp niet mee. Verder: ClamAV in een eigen container; foto's opnieuw coderen (weg met metadata zoals de locatie) | Bestandslezers | F2 | ✅ apart proces (§4.15, `LeesprocesTests`); ClamAV in een container en de metadata van foto's open |
-| **Inzage en exports vastleggen**: elk geopend document, elke stapel en elk origineel van een verkoopfactuur (één regel per keer bekijken, ook als de viewer de PDF in delen haalt), en elke download (overzichten, openstaande posten, verkoopfacturen als PDF, e-factuur of e-mail; de auditfile stond er al in) komt in het wijzigingslog met de administratie (`Inzagelog`). Het scherm laat inzage standaard weg (*Ook inzage*) en is verder terug te bladeren. Meer dan 300 in een uur geeft één signaal, dat de beheerder bovenaan het wijzigingslog ziet; boven 1.500 in een uur weigert Sifer verdere documenten | Stelen | F1 | ✅ (`InzagelogTests`); nog open: een melding buiten Sifer, een nieuwe plek (IP-adres) als signaal, en het openen van schermen |
+| **Inzage en exports vastleggen**: elk geopend document, elke stapel en elk origineel van een verkoopfactuur (één regel per keer bekijken, ook als de viewer de PDF in delen haalt), en elke download (overzichten, openstaande posten, verkoopfacturen als PDF, e-factuur of e-mail; de auditfile stond er al in) komt in het wijzigingslog met de administratie (`Inzagelog`). Het scherm laat inzage standaard weg (*Ook inzage*) en is verder terug te bladeren. Meer dan 300 in een uur geeft één signaal, dat de beheerder bovenaan het wijzigingslog ziet; boven 1.500 in een uur weigert Sifer verdere documenten | Stelen | F1 | ✅ (`InzagelogTests`); een ongewoon land geeft ook een signaal (§4.1); nog open: een melding buiten Sifer en het openen van schermen |
 | **Patchbeleid**: actief misbruikt binnen 24 uur, kritiek binnen 72 uur, hoog binnen 7 dagen, .NET elke maand; de meldingen volgen van .NET, PostgreSQL, ClamAV, Caddy, pdf.js, PdfPig en SkiaSharp | Alle | F1 | ✅ op papier ([procedures.md](procedures.md) §2) |
 | **Productie dicht**: geen demo-gegevens of standaardwachtwoorden, geen ontwikkelaarsfoutpagina of diagnose-adressen (de foutpagina zonder details staat al buiten Development); achtergebleven bestanden (`.git`, `.env`, `*.bak`, `*.sql`, `*.pfx` e.d.) geven altijd "niet gevonden", nog vóór het inloggen; geen `Server`-header; adressen van een administratie (`/a/...`) vallen erbuiten, want een relatie kan "KLANT.OLD" heten; regelmatig een poortscan van buitenaf | Vergeten controle | F2 | ✅ in de app (`Verborgenpaden`, `ProductieTests`); poortscan en de proxy bij online gaan |
 | Tweede back-up bij een **andere aanbieder**, met een sleutel die alleen mag schrijven en een object lock die niet op te heffen is; elk kwartaal een volledige hersteltest, met documenten (§4.9) | Stelen, versleutelen | F2 | Grotendeels gepland |
@@ -444,6 +463,30 @@ kantoor, eigen bestanden).
 - ONNX Runtime (de rekenbibliotheek onder PaddleOCR) maakte bij de eerste scan een kenmerk voor de computer aan en zocht
   een adres van de maker op, voor gebruiksmeting. Staat nu uit, ook buiten het leesproces (`PaddleOcr.ZonderMeting`).
   Er is hier geen verzending gezien (het netwerk was dicht) en niet onderzocht wat er verstuurd zou zijn.
+
+### 4.16 Langs de norm: OWASP ASVS 5.0 (december 2026)
+
+De *Application Security Verification Standard* is de gangbare lijst met beveiligingseisen voor webapplicaties. Niveau 2
+is het niveau voor een pakket met financiële gegevens. Sifer is er onderdeel voor onderdeel langs gelegd; de letterlijke
+tekst was hierbij niet op te halen, dus dit is een eigen controle en **geen keurmerk**: loop de lijst bij de pentest
+nog eens met de tekst ernaast na.
+
+| Onderdeel | Stand |
+|---|---|
+| Invoer en uitvoer (V1, V2) | ✅ Alleen parameters naar de database, schermen coderen zelf, XML zonder DTD, vaste invoermodellen |
+| Webbrowser (V3) | ✅ Strikte inhoudsregels zonder inline scripts, `__Host-`-cookies, HSTS, antiforgery, niet in een ander venster te tonen. `base-uri` staat op `'self'`, want Blazor heeft een `<base>` nodig |
+| Bestanden (V5) | ✅ Virusscan vóór openen, type op inhoud, grenzen, lezen in een apart afgeschermd proces (§4.15) |
+| Inloggen (V6) | ✅ Wachtwoordsterkte zonder verplichte tekens, tweede stap voor iedereen, passkeys, codes eenmalig, tijdelijke wachtwoorden verlopen, rem op pogingen. Open: een dienst met alle gelekte wachtwoorden |
+| Sessies (V7) | ✅ Uur zonder activiteit, 12 uur in totaal, sessies zichtbaar en te beëindigen door gebruiker en beheerder, uitloggen maakt het cookie waardeloos |
+| Toegang (V8) | ✅ Eén ingang (`Toegang`), Row Level Security als tweede slot, een test die elke pagina en elk adres langsloopt. Open: aparte databaserollen |
+| Versleuteling en verbinding (V11, V12) | ✅ Sleutels met een certificaat; TLS, schijf en back-up horen bij de server |
+| Instellingen en onderdelen (V13, V15) | ✅ Productie dicht, vaste pakketten, onderdelenlijst. Open: code scanning en secret scanning in GitHub |
+| Gegevens (V14) | ✅ Niets in de cache, geen klantgegevens in het technische log, inzage vastgelegd |
+| Log en fouten (V16) | ✅ Inloggen, geweigerde toegang, inzage en wijzigingen; het log is alleen aan te vullen. Open: het log ook buiten de server bewaren en een melding per e-mail |
+
+**Wat software alleen niet oplost** en vóór online gaan nodig is: een pentest door een ander, een hoster met de criteria
+uit §4.11 en de verwerkersovereenkomsten, de Windows-app ondertekenen, een geoefend herstel van de back-up en iemand die
+de signalen ook leest.
 
 ## 5. Wat er nu al gebouwd is
 
@@ -549,6 +592,11 @@ kantoor, eigen bestanden).
     netwerk, programma's en andere processen probeert (`LeesprocesTests`); op Windows doet de CI die proef in de echte app
     (`Leesproef`).
 
+19. **Sessies en inloggen volgens ASVS 5.0** (december 2026, §4.1, §4.16): `SessieDienst` met de tabel `Sessies`,
+    `Sessieplek` en `Landen` (ongewoon land, gestolen cookie), `EenmaligeCode`, de tweede stap voor iedereen,
+    `VeelgebruiktWachtwoordValidator` op sterkte, `__Host-`-cookies en de onderdelenlijst. Getest in `SessieTests`,
+    `ToegangsinventarisTests` en `ProductiecookieTests`. Na deze update logt iedereen één keer opnieuw in.
+
 Bekende beperking: de databaserol van de app is eigenaar van de tabellen en kan de triggers dus uitschakelen. De
 hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eigenaarschap) volgen vóór F2.
 
@@ -563,7 +611,8 @@ hash-keten maakt zo'n wijziging zichtbaar; aparte databaserollen (app zonder eig
 | december 2026 ✅ | Documenten lezen in een apart proces zonder databasewachtwoord en, op Linux, zonder bestanden en netwerk (§4.15) |
 | later, Windows | Het leesproces in een AppContainer: ook lezen van bestanden en netwerk dicht (§4.15) |
 | december 2026 ✅ | Bouwstraat alleen-lezen met actions op een commit, NuGet-lockbestanden en alleen nuget.org, Data Protection-sleutels versleuteld met een certificaat buiten Windows (§4.14) |
-| vóór online (F2) | Tweestapsverificatie voor iedereen (kantoor en beheerder alleen passkeys), herstelprocedure, Row Level Security zonder valkuilen, rate limiting, inzage en exports vastleggen, patchbeleid, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten (§4.14) |
+| december 2026 ✅ | Tweede stap voor iedereen, sessies op de server met een tijdslot, ongewoon land als signaal, wachtwoordsterkte, onderdelenlijst (§4.1, §4.16) |
+| vóór online (F2) | *Alleen passkeys* aanzetten voor kantoor en beheerder, aparte databaserollen, melding per e-mail, hoster kiezen met de criteria uit §4.11, pentest, verwerkersovereenkomsten (§4.14) |
 | App voor ondernemers (M1–M7) | Klant als eigen soort gebruiker, uitnodigen met link en activatiecode, sleutel per toestel in de chip met biometrie, tokens gebonden aan het toestel, versturen in stukken met controlegetal, push zonder inhoud, pentest van app en API; zie [mobiele-app.md](mobiele-app.md) |
 
 ## 7. Besluiten (26 oktober 2026)

@@ -10,6 +10,10 @@
 <PageTitle>Inloggen - Sifer</PageTitle>
 
 <h1 class="h5 mb-3">Inloggen</h1>
+@if (reden is not null && fouten is null)
+{
+    <div class="bericht mb-3">@reden</div>
+}
 <Foutmeldingen Fouten="fouten" />
 <EditForm Model="Invoer" method="post" OnSubmit="LogIn" FormName="inloggen">
     <div class="mb-3">
@@ -32,6 +36,7 @@
 
 @code {
     private IReadOnlyList<string>? fouten;
+    private string? reden;
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -45,10 +50,20 @@
     [SupplyParameterFromQuery(Name = "ReturnUrl")]
     private string? TerugNaar { get; set; }
 
+    [SupplyParameterFromQuery(Name = Stempelcontrole.Einde)]
+    private string? Einde { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         Invoer ??= new();
         Passkey ??= new();
+        reden = (HttpContext.Items[Stempelcontrole.Reden] as Sessiestand? ?? (Enum.TryParse<Sessiestand>(Einde, out var einde) ? einde : null)) switch
+        {
+            Sessiestand.Inactief => "Je was een tijd niet bezig. Log opnieuw in; je komt terug waar je was.",
+            Sessiestand.TeLang => "Je was lang ingelogd. Log opnieuw in; je komt terug waar je was.",
+            Sessiestand.Verplaatst => "Je sessie is gestopt omdat hij ineens van een andere plek kwam. Log opnieuw in.",
+            _ => null,
+        };
         if (HttpMethods.IsGet(HttpContext.Request.Method) && await GebruikerDienst.EersteBeheerderNodig())
         {
             Navigatie.NavigateTo("/eerste-gebruiker");
@@ -116,7 +131,7 @@
         }
         else if (resultaat is PasskeyNodig geweigerd)
         {
-            await Audit.Log(wie, AuditActies.WachtwoordGeweigerdPasskey);
+            await Audit.Log(wie, geweigerd == PasskeyNodig.Verlopen ? AuditActies.TijdelijkWachtwoordVerlopen : AuditActies.WachtwoordGeweigerdPasskey);
             fouten = [geweigerd.Melding];
         }
         else if (resultaat.RequiresTwoFactor)

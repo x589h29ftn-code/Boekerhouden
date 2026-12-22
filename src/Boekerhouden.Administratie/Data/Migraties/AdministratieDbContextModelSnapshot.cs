@@ -1581,6 +1581,9 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("TijdelijkWachtwoordTot")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
 
@@ -2080,6 +2083,47 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.HasKey("Code");
 
                     b.ToTable("Rgscodes", (string)null);
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Sessie", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Adres")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Apparaat")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("Beeindigd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Begonnen")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GebruikerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LaatstActief")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Land")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<bool>("Ongewoon")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GebruikerId");
+
+                    b.ToTable("Sessies", (string)null);
                 });
 
             modelBuilder.Entity("Boekerhouden.Administratie.Data.Stapel", b =>
@@ -2829,6 +2873,15 @@ namespace Boekerhouden.Administratie.Data.Migraties
                     b.HasOne("Boekerhouden.Administratie.Data.Boeking", null)
                         .WithMany()
                         .HasForeignKey("BoekingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Sessie", b =>
+                {
+                    b.HasOne("Boekerhouden.Administratie.Data.Gebruiker", null)
+                        .WithMany()
+                        .HasForeignKey("GebruikerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

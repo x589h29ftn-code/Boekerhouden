@@ -347,7 +347,10 @@ public sealed class DashboardDienstTests(VasteDagFixture app) : IClassFixture<Va
     {
         // Lezen en schrijven: zonder grootte de standaard (oude indelingen), met grootte achter een tilde.
         Assert.Equal((1, 1), Grootte(Assert.Single(Widgetkeuze.Lees("btw:maand"))));
-        Assert.Equal((2, 1), Grootte(Assert.Single(Widgetkeuze.Lees("maandgrafiek:inkoop"))));
+        // Een grafiek is standaard twee rijen hoog: twee kleine widgets passen er precies naast.
+        Assert.Equal((2, 2), Grootte(Assert.Single(Widgetkeuze.Lees("maandgrafiek:inkoop"))));
+        Assert.Equal("maandgrafiek:inkoop", new Widgetkeuze(Widget.Maandgrafiek, Widgetkeuze.Inkoop, 2, 2).ToString());
+        Assert.Equal((2, 1), Grootte(Assert.Single(Widgetkeuze.Lees("maandgrafiek:inkoop~2x1"))));
         var groot = Assert.Single(Widgetkeuze.Lees("maandgrafiek:kosten~4x2"));
         Assert.Equal((4, 2, Widgetkeuze.Kosten), (groot.GeldigeBreedte, groot.GeldigeHoogte, groot.Geldig));
         Assert.Equal("maandgrafiek:kosten~4x2", groot.ToString());

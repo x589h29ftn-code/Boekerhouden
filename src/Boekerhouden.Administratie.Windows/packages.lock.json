@@ -189,7 +189,8 @@
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
           "QRCoder": "[1.6.0, )",
-          "Sifer.Lezer": "[1.0.0, )"
+          "Sifer.Lezer": "[1.0.0, )",
+          "zxcvbn-core": "[7.0.92, )"
         }
       },
       "boekerhouden.boekhouding": {
@@ -328,6 +329,12 @@
         "requested": "[4.155.0, )",
         "resolved": "4.155.0",
         "contentHash": "Z5GYcFdUNn+LwWDCcyOqLuhF9bvtCW+HChDwnH+1mwHSbyowIO+JwOzckzxROh/MXbjPdZxnbkMnCXbIUhe80w=="
+      },
+      "zxcvbn-core": {
+        "type": "CentralTransitive",
+        "requested": "[7.0.92, )",
+        "resolved": "7.0.92",
+        "contentHash": "3CKGKJe4SnFrks38EuF4iq1DT6IqsyNu/zMQp9GOpaipb7qdZndjjTXQa1/dkNh/OoxD0/aTcIBrRrbD4ALeGQ=="
       }
     }
   }

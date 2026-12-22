@@ -459,6 +459,19 @@ Laatst gebouwd (oktober en begin november 2026), in deze volgorde:
     ziet eruit als een onleesbaar bestand, dus test een nieuwe soort altijd via `Leesproces` en niet alleen direct. Controleren:
     `Sifer.Lezer --proef` (procedures §5). Nog open: AppContainer op Windows.
 
+43. **Beveiliging langs OWASP ASVS 5.0 en een rustiger lay-out** (22 december, beveiliging §4.1 en §4.16). Gebouwd:
+    sessies op de server (`SessieDienst`, tabel `Sessies`: een uur zonder activiteit, 12 uur in totaal, overzicht bij
+    *Beveiliging*, uitloggen maakt het cookie waardeloos), het land van een inlog (`Landen`, `Sessieplek`: een signaal bij
+    een nieuw land, een lopende sessie die van land verspringt stopt), elke TOTP-code één keer (`EenmaligeCode`), een
+    tweede stap voor iedereen in de webapp, wachtwoordsterkte in plaats van verplichte tekens, `__Host-`-cookies,
+    een onderdelenlijst in de CI (`scripts/onderdelenlijst.py`) en een test die elke pagina langsloopt
+    (`ToegangsinventarisTests`). Valkuilen: een test met een eigen principal heeft een echte sessie nodig
+    (`SessieDienst.Begin`), en wie twee keer inlogt binnen een halve minuut heeft een nieuwe code nodig
+    (`AdministratieFixture.LogIn` regelt het); een test met een verzette klok rekent ook de code met die klok.
+    Lay-out: bank (één knop met menu, *Meer*, paneel zonder dubbele gegevens), dashboard zonder gaten, instellingen van het
+    kantoor in dezelfde blokken als die van een administratie, Beveiliging als formulier, elke pagina op het witte vlak
+    (`HoofdLayout.OpVlak`), en op een definitieve verkoopfactuur viel de kolom Credit achter het voorbeeld.
+
 **Branch**: het werk tot en met de factuurviewer staat op `claude/amazing-albattani-pmv7g5`; de app voor ondernemers
 (punt 39) staat daarbovenop op `claude/gifted-bell-nmnwql` (`x589h29ftn-code/boekerhouden`). Ga verder op de nieuwste
 van de twee.

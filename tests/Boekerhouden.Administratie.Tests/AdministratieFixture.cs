@@ -154,11 +154,17 @@ public class AdministratieFixture : WebApplicationFactory<Program>, IAsyncLifeti
         {
             await Dienst<BeveiligingDienst>().Authenticator(gebruiker.Id);
             var sleutel = (await users.GetAuthenticatorKeyAsync(gebruiker))!;
-            Assert.True((await Dienst<BeveiligingDienst>().ZetAan(gebruiker.Id, Totp.Code(sleutel))).IsGelukt);
+            Assert.True((await Dienst<BeveiligingDienst>().ZetAan(gebruiker.Id, Totp.Code(sleutel, Dienst<TimeProvider>().GetUtcNow()))).IsGelukt);
         }
 
+        // Een test logt vaker in binnen een halve minuut; elke code werkt maar één keer (EenmaligeCodeTests toetst dat).
+        await Identiteit.EenmaligeCode.Vergeet(users, gebruiker);
         return (await users.GetAuthenticatorKeyAsync(gebruiker))!;
     }
+
+    /// <summary>Een gewone gebruiker logt in zoals het hoort: met zijn wachtwoord en een code uit de app.</summary>
+    public async Task<HttpResponseMessage> LogIn(HttpClient client, Uitvoerder wie, string terugNaar = "/") =>
+        await Aanmelden.LogInMetCode(client, await Email(wie), Wachtwoord, await Tweestap(wie), terugNaar, Dienst<TimeProvider>().GetUtcNow());
 
     /// <summary>Een databaseverbinding buiten de app om, zoals iemand met toegang tot de server die zou hebben.</summary>
     /// <remarks>

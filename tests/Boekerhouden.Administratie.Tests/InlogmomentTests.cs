@@ -46,12 +46,12 @@ public sealed class InlogmomentTests(KlokFixture app) : IClassFixture<KlokFixtur
 
         var vers = await client.GetStringAsync(new Uri(Pagina, UriKind.Relative));
         Assert.DoesNotContain(OpnieuwInloggen, vers, StringComparison.Ordinal);
-        Assert.DoesNotContain("<fieldset class=\"row g-4\" disabled", vers, StringComparison.Ordinal);
+        Assert.DoesNotContain("<fieldset disabled", vers, StringComparison.Ordinal);
 
         app.Klok.Verder(TimeSpan.FromMinutes(11));
         var oud = await client.GetStringAsync(new Uri(Pagina, UriKind.Relative));
         Assert.Contains(OpnieuwInloggen, oud, StringComparison.Ordinal);
-        Assert.Contains("<fieldset class=\"row g-4\" disabled", oud, StringComparison.Ordinal);
+        Assert.Contains("<fieldset disabled", oud, StringComparison.Ordinal);
 
         // Ook een formulier dat toch wordt ingestuurd, wordt geweigerd.
         var aantal = await Aantal(wie, AuditActies.HerstelcodesVernieuwd);

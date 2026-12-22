@@ -19,6 +19,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="zxcvbn-core" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -32,6 +33,11 @@
   <!-- Het lettertype van de huisstijl (OFL) in de PDF van een verkoopfactuur. -->
   <ItemGroup>
     <EmbeddedResource Include="..\Boekerhouden.Huisstijl\wwwroot\fonts\*.woff2" LogicalName="Lettertype.%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+
+  <!-- Welk IP-adres bij welk land hoort (publiek domein, scripts/landenlijst.py). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Identiteit/landen.gz" LogicalName="Landen" />
   </ItemGroup>
 
   <ItemGroup>

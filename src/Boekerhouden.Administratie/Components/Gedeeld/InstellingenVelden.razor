@@ -3,7 +3,7 @@
 @using Boekerhouden.Boekhouding.Facturen
 @using Boekerhouden.Boekhouding.Regels
 
-@if (Gegroepeerd && Kantoor is not null)
+@if (Kantoor is not null)
 {
     @* Per groepje een schakelaar "Zoals het kantoor": aan (meestal) = geen velden, de standaard van het kantoor geldt. *@
     <Formulierblok Titel="Inkoop vanzelf verwerken">
@@ -44,33 +44,36 @@
 }
 else
 {
-<div class="row g-2">
-    @VeldDrempel
-    @VeldBandbreedte
-    @VeldTermijn
-    @VeldLimiet
-    @VeldAdres
-    @VeldBetaalverschil
-    @VeldVerschilrekening
-    @if (MetDocumentmap)
-    {
-        <div class="col-12">
-            <Documentmapveld Invoer="Invoer" Kantoor="Kantoor" />
+    <Formulierblok Titel="Inkoop vanzelf verwerken">
+        <div class="row g-2 groep-inkoop">
+            @VeldDrempel
+            @VeldBandbreedte
+            @VeldLimiet
+            @VeldAdres
+            @VeldTermijn
         </div>
-    }
-    @VeldOmschrijving
-    @VeldOmschrijvingVerkoop
-</div>
+    </Formulierblok>
+    <Formulierblok Titel="Bank">
+        <div class="row g-2 groep-bank">
+            @VeldBetaalverschil
+            @VeldVerschilrekening
+        </div>
+    </Formulierblok>
+    <Formulierblok Titel="Omschrijving van de boeking">
+        <div class="row g-2 groep-omschrijving">
+            @VeldOmschrijving
+            @VeldOmschrijvingVerkoop
+        </div>
+    </Formulierblok>
+    <Formulierblok Titel="Documenten">
+        <Documentmapveld Invoer="Invoer" Kantoor="Kantoor" />
+    </Formulierblok>
 }
 
 @code {
     private bool inkoopKantoor = true;
     private bool bankKantoor = true;
     private bool gezet;
-
-    /// <summary>In twee groepjes (Inkoop, Bank) met per groepje "Zoals het kantoor"; alleen bij een administratie.</summary>
-    [Parameter]
-    public bool Gegroepeerd { get; set; }
 
     protected override void OnParametersSet()
     {
@@ -237,10 +240,6 @@ else
     /// <summary>De instellingen van het kantoor, als de velden bij een administratie horen.</summary>
     [Parameter]
     public Verwerkingsinstellingen? Kantoor { get; set; }
-
-    /// <summary>De documentmap hier tonen; bij een administratie staat hij in een eigen blok (Documenten).</summary>
-    [Parameter]
-    public bool MetDocumentmap { get; set; } = true;
 
     private static readonly Factuurvariabelen Voorbeeld = new("2026-0042", "Kantoorartikelen", "Kantoorhandel Jansen", new DateOnly(2026, 3, 14), new DateOnly(2026, 4, 13), null);
 

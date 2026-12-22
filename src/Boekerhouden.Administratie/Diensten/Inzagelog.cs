@@ -95,7 +95,7 @@ public sealed class Inzagelog(IDbContextFactory<AdministratieDbContext> dbFactor
         var vanaf = tijd.GetUtcNow().AddDays(-dagen);
         await using var db = await dbFactory.CreateDbContextAsync();
         return await db.AuditRegels.AsNoTracking()
-            .Where(a => a.Actie == AuditActies.OngewoonVeelInzage && a.Tijdstip >= vanaf)
+            .Where(a => a.Tijdstip >= vanaf && (a.Actie == AuditActies.OngewoonVeelInzage || a.Actie == AuditActies.IngelogdUitAnderLand || a.Actie == AuditActies.SessieVerplaatst))
             .OrderByDescending(a => a.Id).Take(20).ToListAsync();
     }
 

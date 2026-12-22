@@ -57,7 +57,7 @@ function auditfile() {
   const id = page.url().split('/a/')[1].split(/[/?#]/)[0];
   const fictief = require('path').resolve(__dirname, '../../tests/Fictief/administratie');
   await page.goto(`${basis}/a/${id}/bank`); await page.waitForTimeout(1500);
-  await page.click('button:has-text("Bankrekening")'); await page.waitForSelector('#bankcode');
+  await page.click('.bankmeer > button'); await page.click('.bank-nieuw'); await page.waitForSelector('#bankcode');
   await page.fill('#bankcode', 'BNK'); await page.fill('#banknaam', 'ING'); await page.fill('#bankiban', 'NL20INGB0001234567');
   await page.click('#bankrekening'); await page.fill('#bankrekening', '1100'); await page.keyboard.press('Tab'); await page.waitForTimeout(400);
   await page.click('button:has-text("Toevoegen")'); await page.waitForTimeout(1500);

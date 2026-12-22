@@ -70,6 +70,12 @@ public static class AuditActies
     public const string InloggenMislukt = "Inloggen mislukt";
     public const string AccountGeblokkeerd = "Account geblokkeerd";
     public const string Uitgelogd = "Uitgelogd";
+    public const string SessieBeeindigd = "Sessie beëindigd";
+    public const string IngelogdUitAnderLand = "Ingelogd vanuit een ander land";
+    public const string IngelogdOpNieuwApparaat = "Ingelogd op een nieuw apparaat";
+    public const string SessieVerplaatst = "Sessie gestopt: ineens een andere plek";
+    public const string ToegangGeweigerd = "Toegang geweigerd";
+    public const string TijdelijkWachtwoordVerlopen = "Tijdelijk wachtwoord verlopen";
     public const string WachtwoordGewijzigd = "Wachtwoord gewijzigd";
     public const string EersteBeheerderAangemaakt = "Eerste beheerder aangemaakt";
     public const string GebruikerAangemaakt = "Gebruiker aangemaakt";

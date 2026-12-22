@@ -1,7 +1,19 @@
 @page "/geen-toegang"
+@inject AuditDienst Audit
 
 <PageTitle>Geen toegang - Sifer</PageTitle>
 
 <h1 class="h5 mb-3">Geen toegang</h1>
 <p>Je hebt geen toegang tot deze pagina. Vraag de beheerder om de juiste rol.</p>
 <a class="btn btn-outline-primary w-100" href="/">Naar de administraties</a>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? Pagina { get; set; }
+
+    protected override Task OnInitializedAsync() =>
+        string.IsNullOrEmpty(Pagina) ? Task.CompletedTask : Audit.Log(HttpContext.User.AlsUitvoerder(), AuditActies.ToegangGeweigerd, Pagina);
+}

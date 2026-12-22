@@ -20,7 +20,7 @@ internal static partial class Aanmelden
     }
 
     /// <summary>Inloggen met wachtwoord en daarna de code uit de authenticator-app.</summary>
-    public static async Task<HttpResponseMessage> LogInMetCode(HttpClient client, string email, string wachtwoord, string sleutel, string terugNaar)
+    public static async Task<HttpResponseMessage> LogInMetCode(HttpClient client, string email, string wachtwoord, string sleutel, string terugNaar, DateTimeOffset? op = null)
     {
         var eerste = await LogIn(client, email, wachtwoord, terugNaar);
         if (eerste.Doel() is not { } doel || !doel.StartsWith("/inloggen/tweede-stap", StringComparison.Ordinal))
@@ -28,7 +28,7 @@ internal static partial class Aanmelden
             throw new InvalidOperationException($"Geen tweede stap gevraagd, maar {eerste.StatusCode} {eerste.Doel()}.");
         }
 
-        return await TweedeStap(client, doel, code: Totp.Code(sleutel));
+        return await TweedeStap(client, doel, code: Totp.Code(sleutel, op));
     }
 
     public static async Task<HttpResponseMessage> TweedeStap(HttpClient client, string pad, string? code = null, string? herstelcode = null)

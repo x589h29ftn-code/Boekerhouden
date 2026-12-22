@@ -10,8 +10,11 @@ public sealed record GebruikerInvoer(string Email, string Naam, string Initialen
 public sealed record GebruikerRegel(Guid Id, string Email, string Naam, bool Actief, bool MoetWachtwoordWijzigen, IReadOnlyList<string> Rollen);
 
 /// <summary>Gebruikers van het administratiepakket. Elke handeling krijgt een eigen scope (een Blazor-circuit leeft lang).</summary>
-public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDienst audit)
+public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDienst audit, TimeProvider tijd)
 {
+    /// <summary>Zo lang geldt een tijdelijk wachtwoord: een vergeten briefje of oude e-mail opent daarna niets meer.</summary>
+    public static readonly TimeSpan TijdelijkGeldig = TimeSpan.FromDays(3);
+
     private const string Letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public async Task<bool> EersteBeheerderNodig()
@@ -82,6 +85,7 @@ public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDien
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>();
         var gebruiker = Nieuw(invoer);
         gebruiker.MoetWachtwoordWijzigen = true;
+        gebruiker.TijdelijkWachtwoordTot = tijd.GetUtcNow() + TijdelijkGeldig;
         var wachtwoord = TijdelijkWachtwoord();
         var resultaat = await users.CreateAsync(gebruiker, wachtwoord);
         if (!resultaat.Succeeded)
@@ -222,6 +226,7 @@ public sealed class GebruikerDienst(IServiceScopeFactory scopeFactory, AuditDien
         }
 
         persoon.MoetWachtwoordWijzigen = true;
+        persoon.TijdelijkWachtwoordTot = tijd.GetUtcNow() + TijdelijkGeldig;
         await users.UpdateSecurityStampAsync(persoon);
         await transactie.CommitAsync();
         await audit.Log(wie, AuditActies.ToegangHersteld, persoon.Email, $"{passkeys.Count} passkey(s) en tweestap weg, tijdelijk wachtwoord");

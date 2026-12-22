@@ -139,7 +139,7 @@
                         <div class="card overzichtskaart mb-3">
                             <table class="table table-sm align-middle mb-0 overzichtstabel">
                                 <thead>
-                                    <tr><th>Grootboek</th><th>Omschrijving</th><th>Btw</th><th class="text-end">Debet</th><th class="text-end">Credit</th></tr>
+                                    <tr><th>Grootboek</th><th class="omschrijving">Omschrijving</th><th>Btw</th><th class="text-end">Debet</th><th class="text-end">Credit</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var r in geboekt.Regels)
@@ -155,7 +155,9 @@
                                 </tbody>
                                 <tfoot>
                                     <tr class="generaal">
-                                        <td colspan="3"><a class="text-reset" href="@Navigatie.MetTerug($"/a/{Id}/boeking/{geboekt.Dagboek}/{geboekt.Boekstuk}")" title="Naar de boeking">@geboekt.Dagboek @geboekt.Boekstuk</a></td>
+                                        <td><a class="text-reset" href="@Navigatie.MetTerug($"/a/{Id}/boeking/{geboekt.Dagboek}/{geboekt.Boekstuk}")" title="Naar de boeking">@geboekt.Dagboek @geboekt.Boekstuk</a></td>
+                                        <td class="omschrijving"></td>
+                                        <td></td>
                                         <td class="bedrag text-end">@Weergave.Bedrag(geboekt.Regels.Where(r => r.Bedrag > 0).Sum(r => r.Bedrag))</td>
                                         <td class="bedrag text-end">@Weergave.Bedrag(-geboekt.Regels.Where(r => r.Bedrag < 0).Sum(r => r.Bedrag))</td>
                                     </tr>

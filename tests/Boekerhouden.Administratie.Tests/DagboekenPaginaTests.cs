@@ -45,9 +45,8 @@ public sealed class DagboekenPaginaTests(AdministratieFixture app) : IClassFixtu
 
         // Wie geen lid is, ziet niets.
         var buiten = await app.Gebruiker("Bert Buiten");
-        var email = (await app.Dienst<GebruikerDienst>().Lijst()).Single(g => g.Id == buiten.Id).Email;
         using var anders = app.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = true });
-        await Aanmelden.LogIn(anders, email, AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(anders, buiten);
         var geweigerd = await anders.GetStringAsync(new Uri($"/a/{id}/dagboeken?dagboek=MEM&van=2026-01-01&tot=2026-12-31", UriKind.Relative));
         Assert.Contains("bestaat niet of je hebt er geen toegang toe", geweigerd, StringComparison.Ordinal);
         Assert.DoesNotContain("Huur februari", geweigerd, StringComparison.Ordinal);

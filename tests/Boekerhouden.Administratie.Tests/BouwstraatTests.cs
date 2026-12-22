@@ -59,6 +59,19 @@ public sealed partial class BouwstraatTests
     }
 
     [Fact]
+    public void Bij_elke_app_hoort_een_lijst_van_onderdelen()
+    {
+        Assert.Contains("python3 scripts/onderdelenlijst.py publiceer/Sifer-onderdelen.cdx.json", Workflow, StringComparison.Ordinal);
+
+        // Wat niet uit NuGet komt, ziet de lijst niet vanzelf: elke losse bibliotheek staat in het script.
+        var script = File.ReadAllText(Path.Combine(Repository(), "scripts", "onderdelenlijst.py"));
+        var los = Directory.EnumerateDirectories(Path.Combine(Repository(), "src"))
+            .Select(p => Path.Combine(p, "wwwroot", "lib")).Where(Directory.Exists).SelectMany(Directory.EnumerateDirectories).Select(Path.GetFileName).ToList();
+        Assert.True(los.Count >= 2);
+        Assert.All(los, naam => Assert.Contains($"wwwroot/lib/{naam}", script, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Pakketten_komen_alleen_van_nuget_org()
     {
         var config = XDocument.Load(Path.Combine(Repository(), "nuget.config")).Root!;

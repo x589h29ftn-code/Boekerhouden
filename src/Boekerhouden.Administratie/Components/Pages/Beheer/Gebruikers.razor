@@ -5,6 +5,7 @@
 @inject AdministratieDienst AdministratieDienst
 @inject ApparaatDienst Apparaten
 @inject Werkomgeving Omgeving
+@inject SessieDienst Sessies
 @inject Meldingen Meldingen
 
 <PageTitle>Gebruikers en toegang - Sifer</PageTitle>
@@ -39,6 +40,7 @@
                                 @if (g.Actief && !Omgeving.ZonderWachtwoord && g.Id != ikzelf)
                                 {
                                     <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="Toegang herstellen: telefoon, passkey of wachtwoord kwijt" @onclick="() => herstel = g">Herstellen</button>
+                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="Overal uitloggen; daarna moet deze gebruiker opnieuw inloggen" @onclick="() => LogUit(g)">Uitloggen</button>
                                 }
                                 <button class="btn btn-sm btn-link text-secondary p-0 ms-2 rij-actie" title="@(g.Actief ? "Geen toegang meer; de naam blijft in het log staan" : "Weer toegang geven")"
                                         @onclick="() => ZetActief(g)">@(g.Actief ? "Uitzetten" : "Aanzetten")</button>
@@ -323,6 +325,12 @@
             herstel = null;
             await Laad();
         }
+    }
+
+    private async Task LogUit(GebruikerRegel g)
+    {
+        var aantal = await Sessies.BeeindigAlle(await Wie(), g.Id);
+        Meldingen.Toon(aantal == 0 ? $"{g.Naam} was nergens ingelogd" : $"{g.Naam} is overal uitgelogd");
     }
 
     private void SluitHerstel() => (herstel, eigenWachtwoord) = (null, "");

@@ -58,13 +58,17 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
             return Uitkomst<IReadOnlyList<string>>.Mislukt("De code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de volgende code.");
         }
 
+        await Identiteit.EenmaligeCode.Vergeet(users, g);
         await users.SetTwoFactorEnabledAsync(g, true);
         var codes = (await users.GenerateNewTwoFactorRecoveryCodesAsync(g, AantalHerstelcodes))!.ToList();
         await audit.Log(new Uitvoerder(g.Id, g.Naam), AuditActies.TweestapAan);
         return Uitkomst<IReadOnlyList<string>>.Met(codes);
     }
 
-    /// <summary>Zet de authenticator uit; niet voor een beheerder (voor hem is tweestapsverificatie verplicht).</summary>
+    /// <summary>
+    /// Zet de authenticator uit; niet voor een beheerder, en voor een ander alleen als hij een passkey heeft: een tweede
+    /// stap is verplicht.
+    /// </summary>
     public async Task<Uitkomst> ZetUit(Guid gebruiker)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -73,6 +77,11 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
         if (await users.IsInRoleAsync(g, Rollen.Beheerder))
         {
             return Uitkomst.Mislukt("Voor een beheerder is tweestapsverificatie verplicht.");
+        }
+
+        if ((await users.GetPasskeysAsync(g)).Count == 0)
+        {
+            return Uitkomst.Mislukt("Een tweede stap is verplicht. Voeg eerst een passkey toe.");
         }
 
         await users.SetTwoFactorEnabledAsync(g, false);
@@ -97,6 +106,7 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
     {
         AuditActies.WachtwoordGewijzigd, AuditActies.TweestapAan, AuditActies.TweestapUit, AuditActies.HerstelcodesVernieuwd,
         AuditActies.HerstelcodeGebruikt, AuditActies.PasskeyToegevoegd, AuditActies.PasskeyVerwijderd,
+        AuditActies.IngelogdUitAnderLand, AuditActies.IngelogdOpNieuwApparaat, AuditActies.SessieVerplaatst, AuditActies.SessieBeeindigd,
     };
 
     /// <summary>De laatste wijzigingen aan de inlogmethoden van <paramref name="gebruiker"/>, nieuwste eerst.</summary>
@@ -165,7 +175,9 @@ public sealed class BeveiligingDienst(IServiceScopeFactory scopeFactory, AuditDi
         // Met "alleen passkeys" zou de laatste weghalen het inloggen met wachtwoord en code weer openzetten.
         if ((await users.GetPasskeysAsync(g)).Count == 1 && await scope.ServiceProvider.GetRequiredService<Identiteit.Passkeybeleid>().MoetPasskey(g))
         {
-            return Uitkomst.Mislukt("Dit is je enige passkey, en het kantoor logt alleen met een passkey in. Voeg eerst een andere toe.");
+            return Uitkomst.Mislukt(g.TwoFactorEnabled
+                ? "Dit is je enige passkey, en het kantoor logt alleen met een passkey in. Voeg eerst een andere toe."
+                : "Dit is je enige passkey, en een tweede stap is verplicht. Voeg eerst een andere toe, of zet de authenticator-app aan.");
         }
 
         var resultaat = await users.RemovePasskeyAsync(g, credentialId);

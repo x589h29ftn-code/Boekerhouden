@@ -47,7 +47,7 @@
     </AuthorizeView>
 </header>
 
-<main class="hoofdinhoud py-4">
+<main class="hoofdinhoud py-4 @(OpVlak ? "vlak" : null)">
     <ErrorBoundary @ref="foutgrens">
         <ChildContent>
             @Body
@@ -115,4 +115,10 @@
     private string Pad => Navigatie.ToBaseRelativePath(Navigatie.Uri).Split('?', '#')[0];
 
     private string Onderdeel => Pad.StartsWith("beheer", StringComparison.Ordinal) ? "beheer" : "werk";
+
+    /// <summary>
+    /// Een pagina zonder zijmenu (startpagina, nieuwe administratie, beveiliging, documentatie) staat zelf op het witte
+    /// vlak; in een administratie en bij Beheer ligt dat vlak naast het menu.
+    /// </summary>
+    private bool OpVlak => Onderdeel == "werk" && !Pad.StartsWith("a/", StringComparison.Ordinal);
 }

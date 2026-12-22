@@ -27,6 +27,32 @@ public sealed class TweestapTests(AdministratieFixture app) : IClassFixture<Admi
     }
 
     [Fact]
+    public async Task Ook_een_ondernemer_kiest_eerst_een_tweede_stap()
+    {
+        await app.Beheerder();
+        var ondernemer = await app.Gebruiker("Oscar Ondernemer");
+        using var client = NieuweClient();
+        await Aanmelden.LogIn(client, await app.Email(ondernemer), AdministratieFixture.Wachtwoord, "/");
+
+        Assert.Equal("/account/beveiliging", (await client.GetAsync(new Uri("/", UriKind.Relative))).Doel());
+        Assert.Contains("Kies eerst een tweede stap", await client.GetStringAsync(new Uri("/account/beveiliging", UriKind.Relative)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Met_een_passkey_zonder_app_is_alleen_het_wachtwoord_niet_genoeg()
+    {
+        await app.Beheerder();
+        var ondernemer = await app.Gebruiker("Petra Passkey");
+        await Passkeyhulp.GeefPasskey(app, ondernemer);
+        using var client = NieuweClient();
+
+        var antwoord = await Aanmelden.LogIn(client, await app.Email(ondernemer), AdministratieFixture.Wachtwoord, "/");
+
+        Assert.Contains("Log in met je passkey.", await antwoord.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync(new Uri("/", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
     public async Task Aanzetten_met_de_juiste_code_geeft_herstelcodes_en_daarna_een_tweede_stap()
     {
         var wie = await app.Gebruiker("Tina Tweestap");
@@ -71,7 +97,7 @@ public sealed class TweestapTests(AdministratieFixture app) : IClassFixture<Admi
     }
 
     [Fact]
-    public async Task Beheerder_kan_tweestap_niet_uitzetten_een_ander_wel()
+    public async Task Tweestap_uitzetten_kan_alleen_met_een_passkey_en_een_beheerder_nooit()
     {
         var beheerder = await app.Gebruiker("Bea Beheer Twee");
         await app.MaakBeheerder(beheerder);
@@ -81,8 +107,16 @@ public sealed class TweestapTests(AdministratieFixture app) : IClassFixture<Admi
         var dienst = app.Dienst<BeveiligingDienst>();
 
         Assert.Equal("Voor een beheerder is tweestapsverificatie verplicht.", (await dienst.ZetUit(beheerder.Id!.Value)).Fouten[0]);
-        Assert.True((await dienst.ZetUit(ander.Id!.Value)).IsGelukt);
+        Assert.Equal("Een tweede stap is verplicht. Voeg eerst een passkey toe.", (await dienst.ZetUit(ander.Id!.Value)).Fouten[0]);
+        Assert.True((await dienst.Authenticator(ander.Id.Value)).Aan);
+
+        await Passkeyhulp.GeefPasskey(app, ander);
+        Assert.True((await dienst.ZetUit(ander.Id.Value)).IsGelukt);
         Assert.False((await dienst.Authenticator(ander.Id.Value)).Aan);
+
+        // En dan is de passkey de tweede stap: die kan niet weg.
+        var passkey = Assert.Single(await dienst.Passkeys(ander.Id.Value));
+        Assert.Contains("een tweede stap is verplicht", (await dienst.VerwijderPasskey(ander.Id.Value, passkey.Id)).Fouten[0], StringComparison.Ordinal);
     }
 
     [Fact]

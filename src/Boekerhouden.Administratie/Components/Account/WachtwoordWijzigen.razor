@@ -21,7 +21,7 @@
     <div class="mb-3">
         <label for="nieuw" class="form-label">Nieuw wachtwoord</label>
         <InputText id="nieuw" type="password" @bind-Value="Invoer.Nieuw" class="form-control" autocomplete="new-password" />
-        <div class="form-text">Minstens 12 tekens, met een hoofdletter, een kleine letter en een cijfer. Een zin van een paar woorden werkt goed.</div>
+        <div class="form-text">Minstens 12 tekens. Een paar losse woorden achter elkaar werkt goed.</div>
     </div>
     <div class="mb-3">
         <label for="herhaal" class="form-label">Herhaal nieuw wachtwoord</label>
@@ -79,6 +79,7 @@
         }
 
         gebruiker.MoetWachtwoordWijzigen = false;
+        gebruiker.TijdelijkWachtwoordTot = null;
         await Gebruikers.UpdateAsync(gebruiker);
         await SignIn.RefreshSignInAsync(gebruiker);
         await Audit.Log(new Uitvoerder(gebruiker.Id, gebruiker.Naam), AuditActies.WachtwoordGewijzigd);

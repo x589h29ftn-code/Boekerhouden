@@ -1,0 +1,26 @@
+@inject SessieDienst Sessies
+
+@* Met dit account is ingelogd vanuit een ongewoon land: eenmalig vragen of de gebruiker dat zelf was (beveiliging §4.1). *@
+@if (sessies.Count > 0)
+{
+    <div class="bericht d-flex align-items-center gap-3 mb-3" role="alert">
+        <span class="me-auto">Met jouw account is @Weergave.Moment(sessies[0].Begonnen) ingelogd vanuit @Landen.Naam(sessies[0].Land!). Was jij dat?</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @onclick="WasIk">Ja, dat was ik</button>
+        <a class="btn btn-sm btn-primary text-nowrap" href="/account/beveiliging">Nee</a>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<Sessieregel> sessies = [];
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Authenticatie { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync() => sessies = await Sessies.Ongewoon((await Authenticatie).User);
+
+    private async Task WasIk()
+    {
+        await Sessies.WasIk((await Authenticatie).User);
+        sessies = [];
+    }
+}

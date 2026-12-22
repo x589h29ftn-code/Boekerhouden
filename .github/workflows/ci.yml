@@ -77,6 +77,13 @@ jobs:
           name: Sifer-win-x64
           path: publiceer/Sifer-win-x64.zip
           retention-days: 30
+      # Wat er van derden in zit (SBOM, CycloneDX): bij een nieuw lek is zo te zien of Sifer geraakt is.
+      - run: python3 scripts/onderdelenlijst.py publiceer/Sifer-onderdelen.cdx.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sifer-onderdelen
+          path: publiceer/Sifer-onderdelen.cdx.json
+          retention-days: 90
 
   # Proef op Windows: de app vult een administratie met twee jaar gegevens, opent elke pagina (laadtijd) en klikt alle
   # schakelaars heen en terug; verslag (proef.txt) en schermafdrukken als artefact.

@@ -125,6 +125,8 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
 
     public DbSet<Apparaat> Apparaten => Set<Apparaat>();
 
+    public DbSet<Sessie> Sessies => Set<Sessie>();
+
     public DbSet<VerwijderdeAdministratie> VerwijderdeAdministraties => Set<VerwijderdeAdministratie>();
 
     public DbSet<Zoekplek> Zoekplekken => Set<Zoekplek>();
@@ -228,6 +230,16 @@ public class AdministratieDbContext : IdentityDbContext<Gebruiker, IdentityRole<
             e.Property(a => a.GeweigerdDoor).HasMaxLength(200);
             e.HasIndex(a => a.Vingerafdruk).IsUnique();
             e.HasOne<Gebruiker>().WithMany().HasForeignKey(a => a.GebruikerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Sessie>(e =>
+        {
+            e.ToTable("Sessies");
+            e.Property(s => s.Apparaat).HasMaxLength(100);
+            e.Property(s => s.Adres).HasMaxLength(64);
+            e.Property(s => s.Land).HasMaxLength(2);
+            e.HasIndex(s => s.GebruikerId);
+            e.HasOne<Gebruiker>().WithMany().HasForeignKey(s => s.GebruikerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Rgscoderegel>(e =>

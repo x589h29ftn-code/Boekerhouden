@@ -38,7 +38,7 @@
             {
                 <span>afschrift t/m @Weergave.Datum(tot)</span>
                 <span class="scheiding">·</span>
-                <span>saldo <strong>@Weergave.Bedrag(b.Saldo ?? 0m)</strong></span>
+                <span title="@Toelichting(b)">saldo <strong>@Weergave.Bedrag(b.Saldo ?? 0m)</strong>@(b.TeVerwerken == 0 && b.Verschil is null or 0 ? ", sluit aan" : null)</span>
             }
             else
             {
@@ -51,9 +51,18 @@
     <Acties>
         @if (geopend?.Kop.Mag(Recht.Invoeren) == true)
         {
-            <label class="btn btn-sm btn-outline-secondary @(bezig ? "disabled" : null)" for="bankpdf" title="Een PDF-afschrift omzetten naar MT940">PDF omzetten</label>
             <InputFile id="bankpdf" class="d-none" accept=".pdf,application/pdf" OnChange="ZetPdfOm" disabled="@bezig" />
-            <label class="btn btn-sm btn-primary @(bezig ? "disabled" : null)" for="afschriften" aria-busy="@(bezig ? "true" : null)" title="MT940, CAMT.053 of een PDF-afschrift; slepen op de pagina kan ook">Afschrift inlezen</label>
+            <span class="knopmenu splitsknop inleesknop">
+                <label class="btn btn-primary @(bezig ? "disabled" : null)" for="afschriften" aria-busy="@(bezig ? "true" : null)" title="MT940, CAMT.053 of een PDF-afschrift; slepen op de pagina kan ook"><Icoon Naam="upload-simple" /> Afschrift inlezen</label>
+                <button type="button" class="btn btn-primary" aria-label="Meer manieren om in te lezen" aria-expanded="@(inleesmenu ? "true" : "false")" @onclick="() => inleesmenu = !inleesmenu"><Icoon Naam="caret-down" /></button>
+                @if (inleesmenu)
+                {
+                    <span class="menu">
+                        <label class="menuregel" for="afschriften" @onclick="() => inleesmenu = false">Afschrift inlezen<small>MT940, CAMT.053 of PDF; slepen op de pagina kan ook</small></label>
+                        <label class="menuregel" for="bankpdf" @onclick="() => inleesmenu = false">PDF omzetten<small>een PDF-afschrift als MT940-bestand bewaren</small></label>
+                    </span>
+                }
+            </span>
         }
     </Acties>
     <ChildContent>
@@ -93,26 +102,21 @@
         </div>
     }
 
-    <ul class="nav nav-tabs bankrekeningen mb-2">
-        @if (stand.Count > 1)
-        {
+    @* De tabs zijn er om te kiezen: bij één bankrekening valt er niets te kiezen. Een rekening toevoegen staat bij Meer. *@
+    @if (stand.Count > 1)
+    {
+        <ul class="nav nav-tabs bankrekeningen mb-2">
             <li class="nav-item">
                 <button class="nav-link @(GeldigeBank is null ? "active" : null)" @onclick="() => KiesBank(null)">Alle rekeningen<span class="tabteller">@Teller(stand.Sum(b => b.TeVerwerken))</span></button>
             </li>
-        }
-        @foreach (var b in stand)
-        {
-            <li class="nav-item">
-                <button class="nav-link @(Bankkeuze == b.Dagboek || stand.Count == 1 ? "active" : null)" title="@b.Dagboek @(b.Iban is { } i ? Iban.Toon(i) : "nog geen IBAN") · rekening @b.Rekening" @onclick="() => KiesBank(b.Dagboek)">@b.Naam<span class="tabteller">@Teller(b.TeVerwerken)</span></button>
-            </li>
-        }
-        @if (magRegels)
-        {
-            <li class="nav-item">
-                <button class="nav-link text-secondary" title="Nog een bankrekening, met een eigen dagboek en grootboekrekening" @onclick="() => nieuweBank = new()"><Icoon Naam="plus" /> Bankrekening</button>
-            </li>
-        }
-    </ul>
+            @foreach (var b in stand)
+            {
+                <li class="nav-item">
+                    <button class="nav-link @(Bankkeuze == b.Dagboek ? "active" : null)" title="@b.Dagboek @(b.Iban is { } i ? Iban.Toon(i) : "nog geen IBAN") · rekening @b.Rekening" @onclick="() => KiesBank(b.Dagboek)">@b.Naam<span class="tabteller">@Teller(b.TeVerwerken)</span></button>
+                </li>
+            }
+        </ul>
+    }
     @if (nieuweBank is not null && schema is not null)
     {
         <div class="card card-body mb-3 nieuwe-bank">
@@ -143,36 +147,17 @@
             </div>
         </div>
     }
-    @if (Gekozenstand is { } gs)
+    @if (Gekozenstand is { } gs && (Afwijking(gs) || gs.Beginverschil is not (null or 0)))
     {
-        @* Eén korte status in gewone taal; de bedragen (grootboek, afschrift, verschil) in de tooltip. Zolang er mutaties
-           te verwerken zijn, loopt het grootboek vanzelf achter: dat is geen verschil om uit te zoeken. *@
-        <div class="small text-secondary mb-2 bankaansluiting" title="@Toelichting(gs)">
-            @if (magRegels)
+        @* Alleen als er iets uit te zoeken is; dat het saldo aansluit staat in de kop. De bedragen (grootboek, afschrift,
+           verschil) in de tooltip. *@
+        <div class="small mb-2 bankaansluiting" title="@Toelichting(gs)">
+            @if (Afwijking(gs))
             {
-                <button class="btn btn-sm btn-link text-secondary p-0 me-2 bank-wijzigen" title="Naam, IBAN en grootboekrekening van @gs.Naam aanpassen" aria-label="Bankrekening aanpassen" @onclick="() => BewerkBank(gs)"><Icoon Naam="settings" /></button>
-            }
-            <a class="rekeningnummer" href="/a/@Id/grootboek?rekening=@gs.Rekening" title="Naar de grootboekkaart">@gs.Rekening</a>
-            <span class="scheiding">·</span>
-            @if (gs.Tot is not { } tot)
-            {
-                <span>nog geen afschrift</span>
-            }
-            else if (gs.Verschil is not { } verschil || verschil == 0)
-            {
-                <span>sluit aan op het afschrift t/m @Weergave.Datum(tot)</span>
-            }
-            else if (gs.TeVerwerken > 0)
-            {
-                <span>te vergelijken met het afschrift als alles verwerkt is</span>
-            }
-            else
-            {
-                <a class="let-op" href="/a/@Id/aansluitingen">verschil met het afschrift @Weergave.Bedrag(verschil)</a>
+                <a class="let-op" href="/a/@Id/aansluitingen">verschil met het afschrift @Weergave.Bedrag(gs.Verschil ?? 0m)</a>
             }
             @if (gs.Beginverschil is { } bv && bv != 0)
             {
-                <span class="scheiding">·</span>
                 <a class="let-op" href="/a/@Id/beginbalans">beginbalans wijkt @Weergave.Bedrag(bv) af</a>
             }
         </div>
@@ -195,16 +180,7 @@
                 {
                     <button class="btn btn-sm btn-link p-0 let-op dubbelbericht" title="Alle mogelijk dubbele mutaties aanvinken" @onclick="KiesDubbel">@dubbel mogelijk dubbel ingelezen</button>
                 }
-                @if (mag && mutaties?.Any(m => m.Status == Banktransactiestatus.TeVerwerken) == true)
-                {
-                    <button class="btn btn-sm btn-outline-secondary" disabled="@bezig" title="Alle mutaties in Te verwerken opnieuw herkennen en afletteren" aria-busy="@(bezig ? "true" : null)" @onclick="VerwerkOpnieuw">Opnieuw herkennen</button>
-                }
-                @* Alleen wat iets doet: het venster met posten als er iets te verwerken is, en Ook geboekt als er al een
-                   afschrift is ingelezen. *@
-                @if (mutaties?.Any(m => m.Status == Banktransactiestatus.TeVerwerken) == true)
-                {
-                    <button class="btn btn-sm btn-outline-secondary" title="De openstaande posten in een eigen venster, bijv. op een tweede beeldscherm" @onclick="OpenpostenExtern"><Icoon Naam="app-window" /><span>Posten in venster</span></button>
-                }
+                @* Alleen wat iets doet: Ook geboekt als er al een afschrift is ingelezen; wat je af en toe nodig hebt achter Meer. *@
                 @if (ookGeboekt || stand.Any(b => b.Tot is not null))
                 {
                     <span class="form-check mb-0">
@@ -215,6 +191,41 @@
                     {
                         <span class="small text-secondary automatisering" title="@automatisch.Uitleg">@procent% vanzelf geboekt</span>
                     }
+                }
+                @{
+                    var teDoen = mutaties?.Any(m => m.Status == Banktransactiestatus.TeVerwerken) == true;
+                    var rekening = Gekozenstand;
+                }
+                @if (teDoen || rekening is not null || magRegels)
+                {
+                    <span class="knopmenu bankmeer">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@bezig" aria-expanded="@(meermenu ? "true" : "false")" aria-busy="@(bezig ? "true" : null)" @onclick="() => meermenu = !meermenu">Meer <Icoon Naam="chevron-down" /></button>
+                        @if (meermenu)
+                        {
+                            <span class="menu">
+                                @if (mag && teDoen)
+                                {
+                                    <button type="button" title="Alle mutaties in Te verwerken opnieuw herkennen en afletteren" @onclick="async () => { meermenu = false; await VerwerkOpnieuw(); }">Opnieuw herkennen</button>
+                                }
+                                @if (teDoen)
+                                {
+                                    <button type="button" title="De openstaande posten in een eigen venster, bijv. op een tweede beeldscherm" @onclick="async () => { meermenu = false; await OpenpostenExtern(); }">Posten in venster</button>
+                                }
+                                @if (rekening is { Rekening: { } nummer })
+                                {
+                                    <a href="/a/@Id/grootboek?rekening=@nummer" title="De grootboekkaart van @nummer @rekening.Naam">Grootboekkaart</a>
+                                }
+                                @if (magRegels && rekening is not null)
+                                {
+                                    <button type="button" class="bank-wijzigen" title="Naam, IBAN en grootboekrekening van @rekening.Naam aanpassen" @onclick="() => { meermenu = false; BewerkBank(rekening); }">Bankrekening aanpassen</button>
+                                }
+                                @if (magRegels)
+                                {
+                                    <button type="button" class="bank-nieuw" title="Nog een bankrekening, met een eigen dagboek en grootboekrekening" @onclick="() => { meermenu = false; nieuweBank = new(); }">Bankrekening toevoegen</button>
+                                }
+                            </span>
+                        }
+                    </span>
                 }
             </div>
         }
@@ -434,35 +445,26 @@
                 @if (gekozen is { } g)
                 {
                     <div class="card card-body verwerkpaneel" @key="g.Mutatie.Id">
-                        <div class="d-flex align-items-start gap-3 mb-3">
+                        <div class="d-flex align-items-start gap-3 mb-2">
                             <div class="me-auto min-w-0">
-                                <div class="paneelnaam text-truncate">@Weergave.Tegenpartij(g.Mutatie.TegenNaam, g.Mutatie.Omschrijving)</div>
+                                <div class="paneelnaam text-truncate" title="@g.Mutatie.TegenNaam">@Weergave.Tegenpartij(g.Mutatie.TegenNaam, g.Mutatie.Omschrijving)</div>
                                 <div class="bedrag fs-5"><Euro Waarde="g.Mutatie.Bedrag" /></div>
-                                @if (mag && g.Mutatie.Status == Banktransactiestatus.TeVerwerken)
-                                {
-                                    <VerwijderKnop Klasse="p-0 mt-1" Bezig="bezig" Titel="De mutatie verdwijnt uit Te verwerken (bijv. dubbel ingelezen)" Bevestigd="VerwijderGekozen" />
-                                }
                             </div>
                             @if (g.Saldo is { } saldo)
                             {
-                                <div class="banksaldo" title="Het saldo in het grootboek aan het eind van @saldo.Jaar, en op het afschrift voor en na deze mutatie">
-                                    <div class="fw-semibold"><span class="rekeningnummer">@saldo.Rekening</span> @saldo.Naam</div>
+                                <div class="banksaldo" title="@saldo.Rekening @saldo.Naam: het saldo op het afschrift voor en na deze mutatie, en in het grootboek aan het eind van @saldo.Jaar">
                                     <dl>
-                                        <dt>Eindsaldo @saldo.Jaar</dt><dd><Euro Waarde="saldo.Eindsaldo" /></dd>
                                         <dt>Voor boeking</dt><dd><Euro Waarde="saldo.VoorBoeking" /></dd>
                                         <dt>Na boeking</dt><dd><Euro Waarde="saldo.NaBoeking" /></dd>
+                                        <dt>Eindsaldo @saldo.Jaar</dt><dd><Euro Waarde="saldo.Eindsaldo" /></dd>
                                     </dl>
                                 </div>
                             }
                         </div>
+                        @* De naam en het bedrag staan hierboven al; hier wat de bank er verder bij gaf. *@
                         <div class="transactiegegevens mb-3">
-                            <div class="transactiegegevens-kop">Transactiegegevens</div>
                             <dl>
                                 <dt>Datum</dt><dd>@Weergave.Datum(g.Mutatie.Datum)</dd>
-                                @if (g.Mutatie.TegenNaam is { Length: > 0 } tegenNaam)
-                                {
-                                    <dt>Naam</dt><dd>@tegenNaam</dd>
-                                }
                                 @if (g.Mutatie.TegenIban is { } tegen)
                                 {
                                     <dt>Tegenrekening</dt><dd>@Iban.Toon(tegen)</dd>
@@ -476,7 +478,6 @@
                                 {
                                     <dt>Referentie</dt><dd>@referentie</dd>
                                 }
-                                <dt>Bedrag</dt><dd><Euro Waarde="g.Mutatie.Bedrag" /></dd>
                             </dl>
                         </div>
                         @if (mag && g.Mutatie.Status == Banktransactiestatus.TeVerwerken && g.Mutatie.MogelijkDubbel)
@@ -594,17 +595,9 @@
                                     </tbody>
                                 </table>
                             </div>
-                            <div class="d-flex flex-wrap align-items-center gap-3 small mb-3 totalen">
-                                <button class="btn btn-sm btn-outline-primary" @onclick="RegelErbij"><Icoon Naam="plus" /> Regel toevoegen</button>
-                                <span>Posten <Euro Waarde="Postentotaal" /></span>
-                                <span>Regels <Euro Waarde="Regeltotaal" /></span>
-                                <span class="@(Verschil == 0 ? "text-secondary" : "status let-op")">Verschil <Euro Waarde="Verschil" /></span>
-                                @if (metConcept.Contains(g.Mutatie.Id))
-                                {
-                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-auto" disabled="@bezig" @onclick="OpnieuwBeginnen">Opnieuw beginnen</button>
-                                }
-                                <button class="btn btn-sm btn-outline-secondary @(metConcept.Contains(g.Mutatie.Id) ? null : "ms-auto") bewaar-concept" disabled="@bezig" title="Tussentijds bewaren en later verder gaan" @onclick="BewaarConcept">Bewaren</button>
-                                <button class="btn btn-sm btn-primary" disabled="@bezig" @onclick="Boeken">Boeken</button>
+                            <div class="d-flex flex-wrap align-items-center gap-3 small mb-2 totalen">
+                                <button class="btn btn-sm btn-link p-0" @onclick="RegelErbij"><Icoon Naam="plus" /> Nog een regel</button>
+                                <span class="ms-auto @(Verschil == 0 ? "text-secondary" : "status let-op")" title="Posten @Weergave.Bedrag(Postentotaal), regels @Weergave.Bedrag(Regeltotaal)">Verschil <Euro Waarde="Verschil" /></span>
                             </div>
                             @if (magRegels)
                             {
@@ -625,7 +618,7 @@
                                     }
                                     <label class="form-check mb-1">
                                         <input class="form-check-input" type="checkbox" @bind="autoOpen" @bind:after="NaOpenAuto" />
-                                        <span class="form-check-label paneelkop">@(bewerkRegel is null ? "Autoherkenning" : $"Regel {bewerkRegel.Regel.Naam} aanpassen")</span>
+                                        <span class="form-check-label small text-secondary" title="Een regel maken: mutaties als deze voortaan herkennen, en zo nodig vanzelf boeken">@(bewerkRegel is null ? "Autoherkenning" : $"Regel {bewerkRegel.Regel.Naam} aanpassen")</span>
                                     </label>
                                     @if (autoOpen)
                                     {
@@ -694,9 +687,21 @@
                                     }
                                 </div>
                             }
+                            <InputFile id="factuur" class="visually-hidden" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="UploadFactuur" disabled="@bezig" />
+                            <div class="d-flex flex-wrap align-items-center gap-2 paneelknoppen">
+                                <button class="btn btn-sm btn-primary" disabled="@bezig" @onclick="Boeken">Boeken</button>
+                                <button class="btn btn-sm btn-outline-secondary bewaar-concept" disabled="@bezig" title="Tussentijds bewaren en later verder gaan" @onclick="BewaarConcept">Bewaren</button>
+                                @if (metConcept.Contains(g.Mutatie.Id))
+                                {
+                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-1" disabled="@bezig" @onclick="OpnieuwBeginnen">Opnieuw beginnen</button>
+                                }
+                                <label class="btn btn-sm btn-link text-secondary bestandknop ms-auto @(bezig ? "disabled" : null)" for="factuur" title="De factuur bij deze mutatie inlezen (PDF, e-factuur of foto)">Factuur toevoegen</label>
+                                @if (g.Mutatie.Status == Banktransactiestatus.TeVerwerken)
+                                {
+                                    <VerwijderKnop Bezig="bezig" Titel="De mutatie verdwijnt uit Te verwerken (bijv. dubbel ingelezen)" Bevestigd="VerwijderGekozen" />
+                                }
+                            </div>
                             <div>
-                                <label class="btn btn-sm btn-outline-secondary bestandknop @(bezig ? "disabled" : null)" for="factuur" title="De factuur bij deze mutatie inlezen (PDF, e-factuur of foto)">Factuur toevoegen</label>
-                                <InputFile id="factuur" class="visually-hidden" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" OnChange="UploadFactuur" disabled="@bezig" />
                                 @if (factuurUitkomst is { } fu)
                                 {
                                     <div class="small mt-1 @(fu.DocumentId is null || fu.Status == Documentstatus.Quarantaine ? "status let-op" : null)">
@@ -723,6 +728,15 @@
 </AdministratieKader>
 
 @code {
+    private bool inleesmenu;
+    private bool meermenu;
+
+    /// <summary>
+    /// Wijkt het grootboek af van het afschrift terwijl alles verwerkt is? Zolang er mutaties te verwerken zijn, loopt
+    /// het grootboek vanzelf achter: dat is geen verschil om uit te zoeken.
+    /// </summary>
+    private static bool Afwijking(Bankstand gs) => gs is { Tot: not null, TeVerwerken: 0, Verschil: not (null or 0) };
+
     /// <summary>De bedragen achter de status onder de kop: grootboek en afschrift, aan het begin en aan het eind.</summary>
     private static string Toelichting(Bankstand gs)
     {

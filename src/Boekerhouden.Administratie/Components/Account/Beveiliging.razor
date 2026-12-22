@@ -7,6 +7,7 @@
 @inject BeveiligingDienst Dienst
 @inject NavigationManager Navigatie
 @inject Passkeybeleid Beleid
+@inject SessieDienst Sessies
 
 <PageTitle>Beveiliging - Sifer</PageTitle>
 
@@ -14,6 +15,10 @@
 @if (verplicht)
 {
     <div class="alert alert-warning">Als beheerder stel je eerst tweestapsverificatie in.</div>
+}
+else if (tweedeStapOntbreekt)
+{
+    <div class="alert alert-warning">Kies eerst een tweede stap bij het inloggen: een passkey (vingerafdruk of gezicht) of een code uit een app.</div>
 }
 else if (passkeyOntbreekt)
 {
@@ -43,89 +48,117 @@ else if (passkeyOntbreekt)
     </div>
 }
 
-<fieldset class="row g-4" disabled="@(!recent)">
-    <div class="col-lg-6">
-        <div class="card">
-            <div class="card-header fw-semibold">Authenticator-app</div>
-            <div class="card-body">
-                @if (status is null)
-                {
-                }
-                else if (status.Aan)
-                {
-                    <p class="mb-2"><span class="status">aan</span> · nog @status.HerstelcodesOver herstelcode(s)</p>
-                    <div class="d-flex gap-2">
-                        <form method="post" @formname="herstelcodes" @onsubmit="Herstelcodes">
+<div class="formulieren beveiliging">
+    <fieldset disabled="@(!recent)">
+        <Formulierblok Titel="Code uit een app">
+            @if (status is null)
+            {
+            }
+            else if (status.Aan)
+            {
+                <p class="mb-2"><span class="status">aan</span> · nog @(status.HerstelcodesOver == 1 ? "1 herstelcode" : $"{status.HerstelcodesOver} herstelcodes")</p>
+                <div class="d-flex gap-2">
+                    <form method="post" @formname="herstelcodes" @onsubmit="Herstelcodes">
+                        <AntiforgeryToken />
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Nieuwe herstelcodes</button>
+                    </form>
+                    @if (!isBeheerder && passkeys.Count > 0)
+                    {
+                        <form method="post" @formname="authenticator-uit" @onsubmit="ZetUit">
                             <AntiforgeryToken />
-                            <button class="btn btn-sm btn-outline-secondary" type="submit">Nieuwe herstelcodes</button>
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Uitzetten</button>
                         </form>
-                        @if (!isBeheerder)
-                        {
-                            <form method="post" @formname="authenticator-uit" @onsubmit="ZetUit">
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="d-flex gap-3 align-items-start mb-3">
+                    <div class="qr">@((MarkupString)BeveiligingDienst.QrSvg(status.Uri!))</div>
+                    <div class="small">
+                        <div class="text-secondary">Sleutel</div>
+                        <code class="fs-6">@status.Sleutel</code>
+                    </div>
+                </div>
+                <EditForm Model="Aanzetten" method="post" OnSubmit="ZetAan" FormName="authenticator-aan">
+                    <label for="code" class="form-label">Code uit de app</label>
+                    <div class="d-flex gap-2">
+                        <InputText id="code" @bind-Value="Aanzetten.Code" class="form-control w-auto" autocomplete="one-time-code" inputmode="numeric" />
+                        <button class="btn btn-primary" type="submit">Aanzetten</button>
+                    </div>
+                </EditForm>
+            }
+        </Formulierblok>
+        <Formulierblok Titel="Passkeys">
+            @if (passkeys.Count > 0)
+            {
+                <ul class="list-group list-group-flush lijst-kaal">
+                    @foreach (var p in passkeys)
+                    {
+                        <li class="list-group-item d-flex align-items-center gap-2">
+                            <span class="me-auto" title="Aangemaakt op @Weergave.DatumTijd(p.Aangemaakt)">@p.Naam</span>
+                            <form method="post" @formname="@($"passkey-weg-{p.Id}")" @onsubmit="() => Verwijder(p.Id)">
                                 <AntiforgeryToken />
-                                <button class="btn btn-sm btn-outline-secondary" type="submit">Uitzetten</button>
+                                <button class="btn btn-sm btn-link text-secondary p-0" type="submit">Verwijderen</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+            <EditForm Model="Nieuw" method="post" OnSubmit="VoegPasskeyToe" FormName="passkey-nieuw">
+                <InputText type="hidden" @bind-Value="Nieuw.CredentialJson" />
+                <div class="d-flex gap-2">
+                    <InputText @bind-Value="Nieuw.Naam" class="form-control" placeholder="Naam, bijv. laptop kantoor" aria-label="Naam van de passkey" />
+                    <button type="button" class="btn btn-outline-primary text-nowrap" data-passkey="nieuw">Passkey toevoegen</button>
+                </div>
+                <div class="small text-secondary mt-1" data-passkey-melding></div>
+            </EditForm>
+        </Formulierblok>
+    </fieldset>
+    @if (sessies.Count > 0)
+    {
+        <Formulierblok Titel="Ingelogd op">
+            <ul class="list-group list-group-flush lijst-kaal sessies">
+                @foreach (var s in sessies)
+                {
+                    <li class="list-group-item d-flex align-items-center gap-3 py-2" title="@($"Ingelogd {Weergave.DatumTijd(s.Begonnen)}{(s.Adres is { } adres ? $", adres {adres}" : null)}")">
+                        <span class="me-auto">@SessieDienst.Plek(s.Apparaat, s.Land)</span>
+                        @if (s.Deze)
+                        {
+                            <span class="status">deze sessie</span>
+                        }
+                        else
+                        {
+                            <span class="small text-secondary">laatst actief @Weergave.Moment(s.LaatstActief)</span>
+                            <form method="post" @formname="@($"sessie-weg-{s.Id}")" @onsubmit="() => BeeindigSessie(s.Id)">
+                                <AntiforgeryToken />
+                                <button class="btn btn-sm btn-link text-secondary p-0" type="submit">Uitloggen</button>
                             </form>
                         }
-                    </div>
-                }
-                else
-                {
-                    <div class="d-flex gap-3 align-items-start mb-3">
-                        <div class="qr">@((MarkupString)BeveiligingDienst.QrSvg(status.Uri!))</div>
-                        <div class="small">
-                            <div class="text-secondary">Sleutel</div>
-                            <code class="fs-6">@status.Sleutel</code>
-                        </div>
-                    </div>
-                    <EditForm Model="Aanzetten" method="post" OnSubmit="ZetAan" FormName="authenticator-aan">
-                        <label for="code" class="form-label">Code uit de app</label>
-                        <div class="d-flex gap-2">
-                            <InputText id="code" @bind-Value="Aanzetten.Code" class="form-control w-auto" autocomplete="one-time-code" inputmode="numeric" />
-                            <button class="btn btn-primary" type="submit">Aanzetten</button>
-                        </div>
-                    </EditForm>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="card">
-            <div class="card-header fw-semibold">Passkeys</div>
-            <ul class="list-group list-group-flush">
-                @foreach (var p in passkeys)
-                {
-                    <li class="list-group-item d-flex align-items-center gap-2">
-                        <span class="me-auto" title="Aangemaakt op @Weergave.DatumTijd(p.Aangemaakt)">@p.Naam</span>
-                        <form method="post" @formname="@($"passkey-weg-{p.Id}")" @onsubmit="() => Verwijder(p.Id)">
-                            <AntiforgeryToken />
-                            <button class="btn btn-sm btn-link text-secondary p-0" type="submit">Verwijderen</button>
-                        </form>
                     </li>
                 }
             </ul>
-            <div class="card-body">
-                <EditForm Model="Nieuw" method="post" OnSubmit="VoegPasskeyToe" FormName="passkey-nieuw">
-                    <InputText type="hidden" @bind-Value="Nieuw.CredentialJson" />
-                    <div class="d-flex gap-2">
-                        <InputText @bind-Value="Nieuw.Naam" class="form-control" placeholder="Naam, bijv. laptop kantoor" aria-label="Naam van de passkey" />
-                        <button type="button" class="btn btn-outline-primary text-nowrap" data-passkey="nieuw">Passkey toevoegen</button>
-                    </div>
-                    <div class="small text-secondary mt-1" data-passkey-melding></div>
-                </EditForm>
-            </div>
-        </div>
-    </div>
-</fieldset>
-@if (wijzigingen.Count > 0)
-{
-    <h2 class="h6 mt-4">Laatste wijzigingen</h2>
-    <ul class="list-unstyled small mb-0 inlogwijzigingen">
-        @foreach (var w in wijzigingen)
-        {
-            <li><span class="text-secondary me-2">@Weergave.DatumTijd(w.Tijdstip)</span>@w.Actie@(w.Onderwerp is { } o ? $" ({o})" : null)</li>
-        }
-    </ul>
-}
+            @if (sessies.Count > 1)
+            {
+                <form method="post" @formname="sessies-elders" @onsubmit="LogEldersUit">
+                    <AntiforgeryToken />
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">Overal elders uitloggen</button>
+                </form>
+            }
+        </Formulierblok>
+    }
+    @if (wijzigingen.Count > 0)
+    {
+        <Formulierblok Titel="Laatste wijzigingen">
+            <ul class="list-unstyled small mb-0 inlogwijzigingen">
+                @foreach (var w in wijzigingen)
+                {
+                    <li><span class="text-secondary me-2">@Weergave.DatumTijd(w.Tijdstip)</span>@w.Actie@(w.Onderwerp is { } o ? $" ({o})" : null)</li>
+                }
+            </ul>
+        </Formulierblok>
+    }
+</div>
 <script src="passkey.js"></script>
 
 @code {
@@ -137,6 +170,8 @@ else if (passkeyOntbreekt)
     private bool verplicht;
     private bool recent;
     private bool passkeyOntbreekt;
+    private bool tweedeStapOntbreekt;
+    private IReadOnlyList<Sessieregel> sessies = [];
     private IReadOnlyList<Inlogwijziging> wijzigingen = [];
     private Gebruiker gebruiker = default!;
 
@@ -166,6 +201,21 @@ else if (passkeyOntbreekt)
         wijzigingen = await Dienst.Wijzigingen(gebruiker.Id);
         passkeyOntbreekt = passkeys.Count == 0 && await Beleid.PasskeyOntbreekt(gebruiker);
         verplicht = isBeheerder && !status.Aan;
+        tweedeStapOntbreekt = !verplicht && !status.Aan && passkeys.Count == 0;
+        sessies = await Sessies.Lijst(gebruiker.Id, HttpContext.User.SessieId());
+    }
+
+    /// <summary>Uitloggen op een andere plek mag altijd, ook lang na het inloggen: het maakt je account alleen veiliger.</summary>
+    private async Task BeeindigSessie(Guid sessie)
+    {
+        fouten = (await Sessies.Beeindig(HttpContext.User.AlsUitvoerder(), sessie)).Fouten;
+        await Laad();
+    }
+
+    private async Task LogEldersUit()
+    {
+        await Sessies.BeeindigAlle(HttpContext.User.AlsUitvoerder(), gebruiker.Id, HttpContext.User.SessieId());
+        await Laad();
     }
 
     /// <summary>

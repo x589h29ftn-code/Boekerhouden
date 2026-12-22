@@ -49,7 +49,7 @@ function totp(sleutel) {
       await p.click('button:has-text("Nieuwe klant")'); await p.fill('#kn', 'J. de Vries Installatie'); await p.fill('#ks', 'Laan 2');
       await p.fill('#kp', '5678 CD'); await p.fill('#kpl', 'Elders'); await p.click('.nieuwe-klant button:has-text("Toevoegen")'); await p.waitForTimeout(1000);
     } else {
-      await p.selectOption('#klant', { index: 1 }).catch(() => {});
+      await p.click('#klant'); await p.locator('.zoekkeuze-lijst li[role=option]', { hasText: 'J. de Vries' }).first().dispatchEvent('mousedown');
       await p.waitForTimeout(500);
     }
     await p.fill('#omschrijving', 'Werkzaamheden');

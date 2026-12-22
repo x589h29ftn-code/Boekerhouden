@@ -117,7 +117,7 @@ public sealed class PasskeybeleidTests(AdministratieFixture app) : IClassFixture
         await Passkeyhulp.GeefPasskey(app, ondernemer);
         using var client = NieuweClient();
 
-        Assert.Equal("/", (await Aanmelden.LogIn(client, await app.Email(ondernemer), AdministratieFixture.Wachtwoord, "/")).Doel());
+        Assert.Equal("/", (await app.LogIn(client, ondernemer)).Doel());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("/", UriKind.Relative))).StatusCode);
     }
 

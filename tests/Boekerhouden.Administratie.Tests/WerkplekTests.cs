@@ -101,6 +101,8 @@ public sealed class WerkplekTests(KantoorserverFixture app) : IClassFixture<Kant
         await using var scope = app.Services.CreateAsyncScope();
         var persoon = await scope.ServiceProvider.GetRequiredService<UserManager<Gebruiker>>().FindByIdAsync(gebruiker.ToString());
         var sessie = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<Gebruiker>>().CreateAsync(persoon!);
+        var begonnen = await app.Dienst<SessieDienst>().Begin(persoon!, new Sessieplek(null, "Edge op Windows", null));
+        ((ClaimsIdentity)sessie.Identity!).AddClaim(new Claim(AdministratieClaims.Sessie, begonnen.ToString()));
         if (werkplek is not null)
         {
             ((ClaimsIdentity)sessie.Identity!).AddClaim(new Claim(AdministratieClaims.Werkplek, ApparaatDienst.Vingerafdruk(werkplek.Publiek)));

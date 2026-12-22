@@ -189,9 +189,9 @@ html.zijbalk-smal .zijmenu::after {
     height: 1rem;
 }
 
-/* ---------- De inhoud op een wit vlak ---------- */
+/* ---------- De inhoud op een wit vlak ---------- Ook bij Beheer, met het menu ernaast op de achtergrond. */
 
-.administratie-inhoud {
+.administratie-inhoud, .beheer-inhoud {
     margin: -.5rem 0 -.75rem;
     padding: 1.25rem 1.6rem 1.6rem;
     border: 1px solid var(--bh-lijn);
@@ -200,6 +200,28 @@ html.zijbalk-smal .zijmenu::after {
     box-shadow: var(--bh-schaduw);
     min-height: calc(100vh - 6.75rem);
 }
+
+/* Pagina's zonder zijmenu (HoofdLayout.OpVlak): de hele inhoud is het vlak. */
+.hoofdinhoud.vlak {
+    width: calc(100% - 2.8rem);
+    min-height: calc(100vh - 5.5rem);
+    margin: 1rem auto;
+    border: 1px solid var(--bh-lijn);
+    border-radius: var(--bh-rond);
+    background: var(--bh-oppervlak);
+    box-shadow: var(--bh-schaduw);
+}
+
+/* Een lijst in een formulierblok: zonder kader, alleen lijnen ertussen. */
+.lijst-kaal {
+    margin-bottom: .75rem;
+}
+
+    .lijst-kaal > .list-group-item {
+        padding-left: 0;
+        padding-right: 0;
+        background: transparent;
+    }
 
     /* Wat bij het scrollen blijft staan, krijgt de kleur van het vlak. */
     .administratie-inhoud.kop-vast > .d-flex:first-child,
@@ -231,7 +253,7 @@ html.zijbalk-smal .zijmenu::after {
 }
 
 /* Kaarten op het witte vlak: een dunne rand, ronde hoeken, een zweem van schaduw. */
-.administratie-inhoud .card, .administratie-inhoud .widget {
+:is(.administratie-inhoud, .beheer-inhoud) .card, .administratie-inhoud .widget {
     border-radius: var(--bh-rond-klein);
 }
 
@@ -720,6 +742,13 @@ html.zijbalk-smal .zijmenu::after {
     padding-right: 3rem;
 }
 
+/* Op een breed scherm houdt een formulier ruim voor het vraagteken op. */
+@media (min-width: 1400px) {
+    .formulieren > .opslaanbalk {
+        padding-right: .85rem;
+    }
+}
+
 .actiebalk {
     bottom: .75rem;
     padding-right: 3rem;
@@ -765,10 +794,11 @@ details.aandeslag[open] .aandeslag-teller .icoon {
     transform: rotate(180deg);
 }
 
-/* ---------- Dashboard: widgets zo hoog als hun inhoud ----------
-   Een kerngetal rekt niet meer uit tot de hoogte van een grafiek ernaast; kleine widgets vullen de gaten op. */
+/* ---------- Dashboard: een dicht raster ----------
+   Een grafiek is twee rijen hoog, zodat er twee kleine widgets onder elkaar naast passen (Widgetkeuze.StandaardHoogte);
+   kleine widgets vullen de gaten op, en in een rij is alles even hoog. */
 .dashboard {
-    align-items: start;
+    align-items: stretch;
     grid-auto-flow: row dense;
 }
 

@@ -19,7 +19,7 @@
 
 @foreach (var signaal in signalen)
 {
-    <div class="bericht mb-2" title="@signaal.Details">@Weergave.Moment(signaal.Tijdstip): ongewoon veel documenten en downloads door @signaal.Gebruiker.</div>
+    <div class="bericht mb-2" title="@signaal.Details">@Weergave.Moment(signaal.Tijdstip): @Signaaltekst(signaal)</div>
 }
 @if (regels is not null)
 {
@@ -54,6 +54,13 @@
 
 @code {
     private const int Bladzijde = 500;
+
+    private static string Signaaltekst(AuditRegel signaal) => signaal.Actie switch
+    {
+        AuditActies.IngelogdUitAnderLand => $"{signaal.Gebruiker} logde in vanuit {signaal.Onderwerp}, waar deze gebruiker anders niet is.",
+        AuditActies.SessieVerplaatst => $"een sessie van {signaal.Gebruiker} is gestopt: ineens {signaal.Onderwerp}.",
+        _ => $"ongewoon veel documenten en downloads door {signaal.Gebruiker}.",
+    };
 
     private List<AuditRegel>? regels;
     private bool meer;

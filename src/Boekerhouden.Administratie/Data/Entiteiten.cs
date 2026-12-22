@@ -13,6 +13,39 @@ public sealed class Gebruiker : IdentityUser<Guid>
 
     /// <summary>Na aanmaken of resetten door de beheerder moet de gebruiker eerst een eigen wachtwoord kiezen.</summary>
     public bool MoetWachtwoordWijzigen { get; set; }
+
+    /// <summary>Tot wanneer een tijdelijk wachtwoord geldt; daarna geeft de beheerder een nieuw.</summary>
+    public DateTimeOffset? TijdelijkWachtwoordTot { get; set; }
+}
+
+/// <summary>
+/// Eén keer inloggen op één apparaat (beveiliging §4.1). Het inlogcookie verwijst ernaar; is de sessie beëindigd of te
+/// oud, dan is het cookie niets meer waard, ook niet voor wie een kopie heeft. Beheer: <c>SessieDienst</c>.
+/// </summary>
+public sealed class Sessie
+{
+    public Guid Id { get; set; }
+
+    public Guid GebruikerId { get; set; }
+
+    public DateTimeOffset Begonnen { get; set; }
+
+    /// <summary>Laatste handeling van de gebruiker; hoogstens een minuut oud.</summary>
+    public DateTimeOffset LaatstActief { get; set; }
+
+    public DateTimeOffset? Beeindigd { get; set; }
+
+    /// <summary>Browser en systeem in gewone woorden ("Chrome op Windows"), alleen ter herkenning.</summary>
+    public string Apparaat { get; set; } = string.Empty;
+
+    /// <summary>Het IP-adres bij het inloggen, alleen ter herkenning.</summary>
+    public string? Adres { get; set; }
+
+    /// <summary>Het land bij dat adres (ISO, twee letters), of leeg als het onbekend is.</summary>
+    public string? Land { get; set; }
+
+    /// <summary>Ingelogd vanuit een land waar deze gebruiker anders niet is; tot hij zegt dat hij het was.</summary>
+    public bool Ongewoon { get; set; }
 }
 
 /// <summary>

@@ -597,12 +597,13 @@ body.scheiding-slepen {
 .verwerkpaneel .regelactie { opacity: 0; }
 .verwerkpaneel .regel-hover:is(:hover, :focus-within) .regelactie { opacity: 1; }
 .verwerkpaneel .totalen { border-top: 1px solid var(--bs-border-color-translucent); padding-top: .5rem; }
+.verwerkpaneel .paneelknoppen { border-top: 1px solid var(--bs-border-color-translucent); padding-top: .75rem; }
 .bankregels { table-layout: fixed; }
 .bankregels > :not(caption) > * > * { padding: .2rem .25rem; border-bottom: 0; background: transparent; }
 .bankregels th { font-size: .75rem; font-weight: 400; color: var(--bs-secondary-color); }
-.bankregels th.k-factuur { width: 15%; }
-.bankregels th.k-rekening { width: 22%; }
-.bankregels th.k-btw { width: 14%; }
+.bankregels th.k-factuur { width: 14%; }
+.bankregels th.k-rekening { width: 21%; }
+.bankregels th.k-btw { width: 18%; }
 .bankregels th.k-bedrag { width: 13%; }
 .bankregels th.k-kostenplaats { width: 11%; }
 /* Met een kolom kostenplaats: de andere wat smaller, zodat de omschrijving leesbaar blijft. */
@@ -611,7 +612,7 @@ body.scheiding-slepen {
 .bankregels.met-kostenplaats th.k-btw { width: 11%; }
 .bankregels.met-kostenplaats th.k-bedrag { width: 11%; }
 .bankregels.met-kostenplaats th.k-btwbedrag { width: 9%; }
-.bankregels th.k-btwbedrag { width: 12%; }
+.bankregels th.k-btwbedrag { width: 11%; }
 .bankregels .form-select-sm { padding-right: 1.4rem; background-position: right .3rem center; }
 .bankregels .form-control-sm { padding-left: .35rem; padding-right: .35rem; }
 .bankregels th.k-weg { width: 1.5rem; }
@@ -1282,15 +1283,6 @@ table.maandoverzicht.heel > :is(thead, tbody, tfoot) > tr > :is(td, th):not(:fir
     font-size: .8em;
 }
 
-/* Openstaande posten: per relatie een kop met code en naam. */
-.openposten-code {
-    display: inline-block;
-    min-width: 6rem;
-    margin-right: .75rem;
-    color: var(--bs-secondary-color);
-    font-weight: 600;
-}
-
 .overzichtstabel.openposten {
     table-layout: fixed;
 }
@@ -1403,7 +1395,19 @@ body.kolom-slepen { cursor: col-resize; user-select: none; }
 .factuurvoorbeeld { background: var(--bs-tertiary-bg, #eceae6); padding: 1rem; border-radius: .25rem; display: inline-block; }
 .factuurvoorbeeld-pagina { width: calc(210mm * .75); height: calc(297mm * .75); overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .factuurvoorbeeld-pagina > div { transform: scale(.75); transform-origin: top left; width: 210mm; }
-.verkoop-info { line-height: 1.6; }
+.verkoop-info { line-height: 1.6; min-width: 0; }
+/* De boeking naast het voorbeeld: de omschrijving kapt af (heel in de tooltip), zodat Debet en Credit altijd in beeld zijn. */
+.verkoop-info .overzichtskaart { overflow-x: auto; }
+.verkoop-info .overzichtstabel td.omschrijving { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verkoop-info .overzichtstabel :is(th, td) { padding-left: .5rem; padding-right: .5rem; }
+.verkoop-info .overzichtstabel :is(th, td):first-child { padding-left: 0; }
+.verkoop-info .overzichtstabel td.bedrag { width: 1%; white-space: nowrap; }
+/* Op een laptop: de omschrijvingen staan al in het voorbeeld ernaast, en het voorbeeld is wat kleiner. */
+@media (min-width: 1281px) and (max-width: 1560px) {
+    .verkoop-info .overzichtstabel .omschrijving { display: none; }
+    .verkoop-definitief .factuurvoorbeeld-pagina { width: calc(210mm * .6); height: calc(297mm * .6); }
+    .verkoop-definitief .factuurvoorbeeld-pagina > div { transform: scale(.6); }
+}
 .knopgroep { display: inline-flex; gap: .5rem; }
 
 /* Factuur maken: links het formulier, rechts het voorbeeld dat meeloopt met wat je invult. */
@@ -1427,14 +1431,14 @@ body.kolom-slepen { cursor: col-resize; user-select: none; }
     .verkoop-maken:not(.verkoop-definitief, .verkoop-verwerken) > .verkoop-voorbeeld { position: static; justify-self: start; }
 }
 
-/* Het verwerkpaneel van de bank: rechtsboven de stand van de bankrekening, daaronder de transactiegegevens. */
+/* Het verwerkpaneel van de bank: rechtsboven de stand van de bankrekening, daaronder wat de bank bij de mutatie gaf,
+   en onderaan alle knoppen op één regel. */
 .verwerkpaneel .min-w-0 { min-width: 0; }
 .banksaldo { font-size: .85rem; min-width: 13rem; }
 .banksaldo dl { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; row-gap: .1rem; margin: .25rem 0 0; }
 .banksaldo dt { font-weight: normal; color: var(--bs-secondary-color); }
 .banksaldo dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.transactiegegevens-kop { background: var(--bs-tertiary-bg, #f0efec); padding: .4rem .75rem; font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); }
-.transactiegegevens dl { display: grid; grid-template-columns: 8rem 1fr; column-gap: 1rem; row-gap: .15rem; margin: .5rem .75rem 0; font-size: .875rem; }
+.transactiegegevens dl { display: grid; grid-template-columns: 8rem 1fr; column-gap: 1rem; row-gap: .15rem; margin: 0; font-size: .875rem; }
 .transactiegegevens dt { font-weight: normal; color: var(--bs-secondary-color); }
 .transactiegegevens dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -1637,7 +1641,12 @@ a.kerngetal:hover { color: var(--bh-accent); }
 }
 
 .administratielijst th.werk {
-    width: 8.5rem;
+    width: 7.5rem;
+}
+
+/* De naam op één regel, ook op een laptop; alleen een heel lange naam gaat over twee regels. */
+.administratielijst th:nth-child(2) {
+    min-width: 15rem;
 }
 
 /* Een datumkolom direct na een getal (rechts uitgelijnd): wat ruimte ertussen, anders lopen de koppen in elkaar over. */
@@ -2386,7 +2395,7 @@ tr:hover .rij-actie, .rij-actie:focus-visible { opacity: 1; }
 /* Bank: een tab per bankrekening (en alle rekeningen samen), met het aantal te verwerken. */
 .bankrekeningen .tabteller { margin-left: .35rem; color: var(--bh-zacht); font-size: .8125rem; }
 .bankrekeningen .nav-link { background: none; }
-.bankaansluiting .let-op a { color: inherit; }
+.bankaansluiting { display: flex; gap: 1.25rem; }
 
 /* Tabbladen onder de titel (AdministratieKader): pagina's die onder één regel in het menu staan, bijv. Inkoop: te
    verwerken en geboekt. Rustig: grijze tekst, de actieve donker met een lijn in de accentkleur; geen lijn over de hele

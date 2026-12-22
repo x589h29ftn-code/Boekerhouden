@@ -2,6 +2,7 @@
 // Gebruik: scripts/ui/herstart.sh && node scripts/ui/schermafbeeldingen.js <map> [voorvoegsel]   (THEMA=donker en/of DICHTHEID=ruim ervoor)
 // Maakt de eerste gebruiker (met tweestapsverificatie), een administratie, boekt een inkoopfactuur (UBL) en een
 // memoriaalboeking, leest een bankafschrift in en bewaart per scherm een PNG: <map>/<voorvoegsel>-<scherm>.png.
+// Met SCHAAL=2 dubbel zo scherp, om aan iemand te laten zien.
 const { chromium } = require('playwright');
 const crypto = require('crypto');
 const path = require('path');
@@ -19,7 +20,7 @@ function totp(sleutel) {
   const uit = process.argv[2] || '.'; const pre = process.argv[3] || 'scherm';
   const fictief = path.resolve(__dirname, '../../tests/Fictief/administratie');
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: Number(process.env.SCHAAL || 1) });
   // THEMA=donker of DICHTHEID=ruim: dezelfde schermen in die weergave (zoals gekozen in het gebruikersmenu).
   if (process.env.THEMA || process.env.DICHTHEID) await page.addInitScript(([t, d]) => { if (t) localStorage.setItem('thema', t); if (d) localStorage.setItem('dichtheid', d); }, [process.env.THEMA, process.env.DICHTHEID]);
   const log = []; page.on('pageerror', e => log.push(e.message)); page.on('console', m => { if (m.type() === 'error') log.push(m.text()); else if (process.env.DEBUG) console.log('console:', m.text()); });
@@ -238,7 +239,9 @@ function totp(sleutel) {
   for (const rekening of ['8000', '4310']) {
     await page.goto(`${basis}/a/${id}/rekeningschema`); await page.waitForSelector('table.rekeningschema'); await page.waitForTimeout(800);
     await page.locator('table.rekeningschema tbody tr', { has: page.locator(`td:first-child a:text-is("${rekening}")`) }).locator('td').nth(1).click(); await page.waitForTimeout(400);
-    await page.fill('input[aria-label="Margegroep"]', 'Advies'); await page.click('tr.bewerken button:has-text("Opslaan")'); await page.waitForTimeout(800);
+    await page.click('.zoekkeuze-knop[aria-label="Margegroep"]'); await page.fill('input[aria-label="Zoeken in Margegroep"]', 'Advies'); await page.waitForTimeout(300);
+    await page.locator('.zoekkeuze-lijst li[role=option]', { hasText: 'Advies' }).first().dispatchEvent('mousedown'); await page.waitForTimeout(300);
+    await page.click('tr.bewerken button:has-text("Opslaan")'); await page.waitForTimeout(800);
   }
   await page.screenshot({ path: `${uit}/${pre}-rekeningschema-margegroep.png` });
   await page.goto(`${basis}/a/${id}`); await page.waitForSelector('.dashboard'); await page.waitForTimeout(1200);

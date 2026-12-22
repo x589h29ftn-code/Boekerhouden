@@ -38,11 +38,20 @@ public static class Opstart
         builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
         services.AddRazorComponents().AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = MaximumBericht);
 
+        // Buiten het ontwikkelen gaan cookies alleen over https, en met "__Host-" ervoor: de browser neemt ze dan alleen
+        // aan van precies deze site, dus een ander adres in hetzelfde domein kan er geen onderschuiven.
+        var veilig = !builder.Environment.IsDevelopment();
         // X-Frame-Options en frame-ancestors zet Beveiligingsheaders zelf (strenger: DENY / 'none').
-        services.AddAntiforgery(o => o.SuppressXFrameOptionsHeader = true);
+        services.AddAntiforgery(o =>
+        {
+            o.SuppressXFrameOptionsHeader = true;
+            Verstrak(o.Cookie, "Boekerhouden.Formulier", veilig);
+        });
+        services.AddHsts(o => (o.MaxAge, o.IncludeSubDomains) = (TimeSpan.FromDays(365), true));
         services.AddCascadingAuthenticationState();
         services.AddScoped<Doorverwijzer>();
         services.AddScoped<AuthenticationStateProvider, HervaliderendeAuthenticatieStatus>();
+        services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, Sessieactiviteit>();
 
         var kantoorserver = Lokaal.Kantoorserver.Configureer(builder);
         var identiteit = ConfigureerKern(services, builder.Configuration, builder.Environment.IsDevelopment(), lokaal: false);
@@ -61,25 +70,30 @@ public static class Opstart
                 o.DefaultSignInScheme = IdentityConstants.ExternalScheme;
             })
             .AddIdentityCookies();
+        foreach (var stap in new[] { IdentityConstants.ExternalScheme, IdentityConstants.TwoFactorUserIdScheme, IdentityConstants.TwoFactorRememberMeScheme })
+        {
+            services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(stap, o => Verstrak(o.Cookie, stap, veilig));
+        }
+
         services.ConfigureApplicationCookie(o =>
         {
-            o.Cookie.Name = "Boekerhouden.Administratie";
-            o.Cookie.HttpOnly = true;
-            o.Cookie.SameSite = SameSiteMode.Strict;
-            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            Verstrak(o.Cookie, "Boekerhouden.Administratie", veilig);
             // Kantoorserver: er is geen inlogpagina; een onbekende bezoeker ziet dat hij een gekoppelde werkplek nodig heeft.
             o.LoginPath = kantoorserver ? Lokaal.Kantoorserver.GeenWerkplek : "/inloggen";
             o.LogoutPath = "/account/uitloggen";
             o.AccessDeniedPath = "/geen-toegang";
-            o.ExpireTimeSpan = TimeSpan.FromHours(10);
+            // Hoe lang een sessie echt duurt, bepaalt SessieDienst (Sessiegrenzen); het cookie gaat hoogstens zo lang mee.
+            o.ExpireTimeSpan = TimeSpan.FromHours(12);
             o.SlidingExpiration = true;
             // Het moment van echt inloggen, voor het wijzigen van inlogmethoden (Inlogmoment, beveiliging §4.14).
             o.Events.OnSigningIn = Identiteit.Inlogmoment.ZetBijAanmelden;
+            o.Events.OnValidatePrincipal = Identiteit.Stempelcontrole.Controleer;
+            o.Events.OnRedirectToLogin = Identiteit.Stempelcontrole.NaarInloggen;
         });
         services.Configure<SecurityStampValidatorOptions>(o =>
         {
             o.ValidationInterval = TimeSpan.FromMinutes(1);
-            o.OnRefreshingPrincipal = Identiteit.Stempelcontrole.HoudWerkplek;
+            o.OnRefreshingPrincipal = Identiteit.Stempelcontrole.HoudSessie;
         });
 
         // Het cookie controleert naast het stempel ook de werkplek van de sessie (kantoorserver).
@@ -88,6 +102,18 @@ public static class Opstart
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Rollen.Beheerder, p => p.RequireRole(Rollen.Beheerder));
+    }
+
+    /// <summary>Een cookie alleen voor de server (niet voor scripts) en deze site, en buiten het ontwikkelen alleen over https.</summary>
+    internal static void Verstrak(CookieBuilder cookie, string naam, bool veilig)
+    {
+        ArgumentNullException.ThrowIfNull(cookie);
+        cookie.Name = veilig ? $"__Host-{naam}" : naam;
+        cookie.Path = "/";
+        cookie.Domain = null;
+        cookie.HttpOnly = true;
+        cookie.SameSite = SameSiteMode.Strict;
+        cookie.SecurePolicy = veilig ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
     }
 
     /// <summary>
@@ -111,10 +137,11 @@ public static class Opstart
         var identiteit = services.AddIdentityCore<Gebruiker>(o =>
             {
                 o.User.RequireUniqueEmail = true;
-                o.Password.RequiredLength = 12;
-                o.Password.RequireDigit = true;
-                o.Password.RequireLowercase = true;
-                o.Password.RequireUppercase = true;
+                // De lengte en hoe makkelijk het te raden is tellen (VeelgebruiktWachtwoordValidator), niet welke tekens.
+                o.Password.RequiredLength = VeelgebruiktWachtwoordValidator.Minimum;
+                o.Password.RequireDigit = false;
+                o.Password.RequireLowercase = false;
+                o.Password.RequireUppercase = false;
                 o.Password.RequireNonAlphanumeric = false;
                 o.Password.RequiredUniqueChars = 4;
                 o.Lockout.MaxFailedAccessAttempts = 5;
@@ -125,6 +152,7 @@ public static class Opstart
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AdministratieDbContext>()
             .AddDefaultTokenProviders()
+            .AddTokenProvider<EenmaligeCode>(TokenOptions.DefaultAuthenticatorProvider)
             .AddErrorDescriber<NederlandseIdentityFoutmeldingen>()
             .AddPasswordValidator<VeelgebruiktWachtwoordValidator>()
             .AddClaimsPrincipalFactory<GebruikerClaimsFactory>();
@@ -133,6 +161,8 @@ public static class Opstart
         services.AddSingleton<AuditDienst>();
         services.AddSingleton<Inzagelog>();
         services.AddSingleton<GebruikerDienst>();
+        services.AddSingleton(lokaal || kantoorserver ? Sessiegrenzen.Geen : Sessiegrenzen.Van(configuratie));
+        services.AddSingleton<SessieDienst>();
         services.AddSingleton<ApparaatDienst>();
         services.AddSingleton<Toegang>();
         services.AddSingleton<AdministratieDienst>();
@@ -380,12 +410,6 @@ public static class Opstart
     }
 
     /// <summary>
-    /// Werkt de database bij naar de laatste versie en zorgt dat de vaste rollen bestaan. Alleen als er een migratie
-    /// openstaat: migreren zonder iets te doen kost bij elke start toch het slot en een vergelijking van het hele model
-    /// met de migraties. Starten er twee tegelijk, dan wacht de tweede in het migreren op het slot en ziet dan dat alles
-    /// al gedaan is.
-    /// </summary>
-    /// <summary>
     /// De openstaande migraties, als systeemtaak: de rijbeveiliging geldt ook voor de eigenaar van de tabellen, en een
     /// migratie die gegevens bijwerkt zou anders niets doen, zonder fout (<see cref="Rijbeveiliging"/>).
     /// </summary>
@@ -405,6 +429,12 @@ public static class Opstart
         }
     }
 
+    /// <summary>
+    /// Werkt de database bij naar de laatste versie en zorgt dat de vaste rollen bestaan. Alleen als er een migratie
+    /// openstaat: migreren zonder iets te doen kost bij elke start toch het slot en een vergelijking van het hele model
+    /// met de migraties. Starten er twee tegelijk, dan wacht de tweede in het migreren op het slot en ziet dan dat alles
+    /// al gedaan is.
+    /// </summary>
     public static async Task InitialiseerDatabase(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();

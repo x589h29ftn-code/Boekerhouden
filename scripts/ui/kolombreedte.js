@@ -1,7 +1,7 @@
 // Kolommen smaller en breder slepen op alle pagina's met versleepbare tabellen (kolommen.js), met verzonnen gegevens
 // met grote bedragen en lange namen, en meten of tekst buiten zijn cel of de tabel buiten zijn kader valt (dan loopt een
 // bedrag over de kolom ernaast of schuift de hele pagina). Gebruik:
-//   scripts/ui/herstart.sh && node scripts/ui/kolombreedte.js <map> [schermbreedte]
+//   scripts/ui/herstart.sh && node scripts/ui/kolombreedte.js <map> [schermbreedte]   (PAGINAS='debiteuren|crediteuren' ervoor: alleen die pagina's)
 // Schrijft <map>/kolombreedte.xaf (de gegevens), schermafbeeldingen van elke fout en twee vaste voorbeelden, en stopt
 // met exitcode 1 als er iets buiten valt.
 const { chromium } = require('playwright');
@@ -120,7 +120,8 @@ function meet(t) {
     `${p}/journaal`, `${p}/debiteuren`, `${p}/crediteuren`, `${p}/proefbalans`, `${p}/balans`, `${p}/relaties`, `${p}/rekeningschema`,
     `${p}/aansluitingen`, `${p}/inkoopboek`, `${p}/verkoopboek`, `${p}/memoriaal`, `${p}/regels`, '/beheer/wijzigingslog'];
   const alle = [], breedtes = [];
-  for (const pad of paginas) {
+  const deel = new RegExp(process.env.PAGINAS || '.');
+  for (const pad of paginas.filter(p => deel.test(p))) {
     await page.goto(basis + pad); await page.waitForTimeout(1800);
     const sleutels = await page.$$eval('table[data-kolommen]', ts => ts.filter(t => t.offsetParent !== null).map(t => t.dataset.kolommen));
     for (const sleutel of sleutels) {

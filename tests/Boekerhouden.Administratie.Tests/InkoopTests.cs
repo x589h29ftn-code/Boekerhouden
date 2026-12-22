@@ -857,7 +857,7 @@ public sealed class DocumentEndpointTests(AdministratieFixture app) : IClassFixt
 
         var buiten = await app.Gebruiker("Bea Buiten");
         using var vreemd = app.CreateClient(opties);
-        await Aanmelden.LogIn(vreemd, await app.Email(buiten), AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(vreemd, buiten);
         var geweigerd = await vreemd.GetAsync(pad);
 
         Assert.Equal(System.Net.HttpStatusCode.NotFound, geweigerd.StatusCode);
@@ -887,7 +887,7 @@ public sealed class DocumentEndpointTests(AdministratieFixture app) : IClassFixt
         Assert.DoesNotContain("kopbalk", venster, StringComparison.Ordinal);
 
         using var vreemd = app.CreateClient(opties);
-        await Aanmelden.LogIn(vreemd, await app.Email(buiten), AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(vreemd, buiten);
         var geweigerd = await vreemd.GetStringAsync(pad);
         Assert.Contains("geen toegang", geweigerd, StringComparison.Ordinal);
         Assert.DoesNotContain("data-url", geweigerd, StringComparison.Ordinal);

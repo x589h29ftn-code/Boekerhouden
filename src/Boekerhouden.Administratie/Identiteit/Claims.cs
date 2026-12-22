@@ -19,6 +19,15 @@ public static class AdministratieClaims
     /// <summary>Op de kantoorserver: de vingerafdruk van de werkplek waarmee deze sessie inlogde (<see cref="ApparaatDienst.HoortBijWerkplek"/>).</summary>
     public const string Werkplek = "werkplek";
 
+    /// <summary>De sessie van dit cookie (<see cref="Sessie"/>).</summary>
+    public const string Sessie = "sessie";
+
+    /// <summary>Land en apparaat bij het inloggen (<see cref="Sessieplek.Kenmerk"/>).</summary>
+    public const string Sessieplek = "sessieplek";
+
+    /// <summary>Deze gebruiker heeft nog geen tweede stap: geen authenticator-app en geen passkey.</summary>
+    public const string TweedeStapOntbreekt = "tweede_stap_ontbreekt";
+
     public static string WeergaveNaam(this ClaimsPrincipal gebruiker)
     {
         ArgumentNullException.ThrowIfNull(gebruiker);
@@ -35,6 +44,13 @@ public static class AdministratieClaims
 
         var woorden = gebruiker.WeergaveNaam().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return string.Concat(woorden.Length > 1 ? [woorden[0][0], woorden[^1][0]] : woorden.Select(w => w[0]).Take(1)).ToUpperInvariant();
+    }
+
+    /// <summary>De sessie waarmee deze gebruiker is ingelogd, of leeg.</summary>
+    public static Guid? SessieId(this ClaimsPrincipal gebruiker)
+    {
+        ArgumentNullException.ThrowIfNull(gebruiker);
+        return Guid.TryParse(gebruiker.FindFirstValue(Sessie), out var id) ? id : null;
     }
 
     /// <summary>De ingelogde gebruiker als uitvoerder van een handeling (voor het wijzigingslog en de rechten).</summary>
@@ -68,6 +84,11 @@ public sealed class GebruikerClaimsFactory(
         if (user.TwoFactorEnabled)
         {
             identiteit.AddClaim(new Claim(AdministratieClaims.TweestapAan, "true"));
+        }
+
+        if (await passkeys.TweedeStapOntbreekt(user))
+        {
+            identiteit.AddClaim(new Claim(AdministratieClaims.TweedeStapOntbreekt, "true"));
         }
 
         if (await passkeys.PasskeyOntbreekt(user))

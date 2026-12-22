@@ -30,6 +30,10 @@ passkey te herstellen:
 nieuwe passkey toe en haal de instelling weer weg. Voorkomen is beter: twee beheerders, en elk een passkey op twee
 apparaten.
 
+**Een inlog uit een ongewoon land** staat bovenaan het wijzigingslog (beveiliging §4.1). Bel de gebruiker op het bekende
+nummer. Was hij het, dan kiest hij *Ja, dat was ik*. Was hij het niet: *Beheer, Gebruikers en toegang*, *Uitloggen* en
+daarna *Herstellen* (stap 6), en ga verder met §3.
+
 **Vier ogen en de afkoelperiode** dwingt Sifer nog niet af; dat is een afspraak. Het herstel staat wel in het log, en de
 gebruiker ziet het zelf bij *Beveiliging*.
 
@@ -57,6 +61,21 @@ Lekken worden steeds vaker misbruikt vóórdat er een patch is, en daarna binnen
 - Na een lek waarbij geheimen kunnen zijn uitgelekt (sleutels, certificaten, wachtwoorden van de server): ook die
   **vervangen**, niet alleen patchen. Gestolen sleutels werken na de patch gewoon door.
 - Elke patch komt met de datum in het **register van maatregelen** (§4.13).
+- **Is een pakket geraakt?** Bij elke bouw van de Windows-app staat in de CI de lijst `Sifer-onderdelen` (alle pakketten
+  met hun versie, ook pdf.js en de OCR-modellen): zoek daar de naam uit de melding in op.
+- **De landenlijst** (welk IP-adres bij welk land hoort) twee keer per jaar bijwerken: `python3 scripts/landenlijst.py`,
+  daarna de tests. Een oude lijst geeft vaker een verkeerd land, geen gat: het is een signaal, geen slot.
+
+**Instellingen van de server** die met beveiliging te maken hebben (omgevingsvariabelen met `__` in plaats van `:`):
+
+| Instelling | Waarvoor |
+|---|---|
+| `Sleutels:Certificaat`, `Sleutels:Wachtwoord` | Verplicht: zonder start de server niet |
+| `AllowedHosts` | De naam van de site (bijv. `sifer.kantoor.nl`) in plaats van `*`: verzoeken met een andere naam worden dan geweigerd |
+| `Sessie:InactiefMinuten` | Uitloggen na zoveel minuten niets doen: standaard 60, van 5 tot 720 |
+| `Sessie:MaximaalUren` | Uitloggen na zoveel uur, ook wie doorwerkt: standaard 12, van 1 tot 24 |
+| `Beveiliging:Meldadres` | Adres voor meldingen van lekken (`security.txt`) |
+| `Virusscan:Adres` | ClamAV; zonder leest de server geen documenten |
 
 ## 3. Incidentdraaiboek
 

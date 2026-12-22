@@ -42,6 +42,11 @@ public sealed class WebTests(AdministratieFixture app) : IClassFixture<Administr
         Assert.Equal("nosniff", antwoord.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", antwoord.Headers.GetValues("X-Frame-Options").Single());
         Assert.Equal("same-origin", antwoord.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("no-store", antwoord.Headers.GetValues("Cache-Control").Single());
+
+        // De stijl en de scripts mag de browser wel bewaren.
+        var stijl = await client.GetAsync(new Uri("/administratie.css", UriKind.Relative));
+        Assert.DoesNotContain("no-store", stijl.Headers.CacheControl?.ToString() ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -109,9 +114,8 @@ public sealed class WebTests(AdministratieFixture app) : IClassFixture<Administr
         Assert.Contains($"href=\"/a/{id}/bank\"", koba, StringComparison.Ordinal);
 
         var buiten = await app.Gebruiker("Bert Buiten");
-        var email = (await app.Dienst<GebruikerDienst>().Lijst()).Single(g => g.Id == buiten.Id).Email;
         using var client = NieuweClient();
-        await Aanmelden.LogIn(client, email, AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(client, buiten);
         var geweigerd = await client.GetStringAsync(new Uri($"/a/{id}/grootboek?rekening=1100&jaar=2026", UriKind.Relative));
 
         Assert.Contains("bestaat niet of je hebt er geen toegang toe", geweigerd, StringComparison.Ordinal);
@@ -144,8 +148,7 @@ public sealed class WebTests(AdministratieFixture app) : IClassFixture<Administr
         Assert.Contains("Zoals het kantoor", verwerken, StringComparison.Ordinal);
 
         using var client = NieuweClient();
-        var email = (await app.Dienst<GebruikerDienst>().Lijst()).Single(g => g.Id == ondernemer.Id).Email;
-        await Aanmelden.LogIn(client, email, AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(client, ondernemer);
         var regelsOndernemer = await client.GetStringAsync(new Uri($"/a/{id}/regels", UriKind.Relative));
         var instellingenOndernemer = await client.GetStringAsync(new Uri($"/a/{id}/instellingen/verwerken", UriKind.Relative));
 
@@ -167,7 +170,7 @@ public sealed class WebTests(AdministratieFixture app) : IClassFixture<Administr
 
         var medewerker = await app.Gebruiker("Max Medewerker");
         using var client = NieuweClient();
-        await Aanmelden.LogIn(client, await app.Email(medewerker), AdministratieFixture.Wachtwoord, "/");
+        await app.LogIn(client, medewerker);
         var geweigerd = await client.GetAsync(new Uri("/beheer/instellingen", UriKind.Relative));
         Assert.NotEqual(HttpStatusCode.OK, geweigerd.StatusCode);
         Assert.DoesNotContain("Documentmap", await geweigerd.Content.ReadAsStringAsync(), StringComparison.Ordinal);

@@ -1559,6 +1559,9 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("TijdelijkWachtwoordTot")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("INTEGER");
 
@@ -2052,6 +2055,47 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.HasKey("Code");
 
                     b.ToTable("Rgscodes", (string)null);
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Sessie", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Adres")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Apparaat")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("Beeindigd")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Begonnen")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("GebruikerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("LaatstActief")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Land")
+                        .HasMaxLength(2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Ongewoon")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GebruikerId");
+
+                    b.ToTable("Sessies", (string)null);
                 });
 
             modelBuilder.Entity("Boekerhouden.Administratie.Data.Stapel", b =>
@@ -2791,6 +2835,15 @@ namespace Boekerhouden.Administratie.Data.MigratiesSqlite
                     b.HasOne("Boekerhouden.Administratie.Data.Boeking", null)
                         .WithMany()
                         .HasForeignKey("BoekingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Boekerhouden.Administratie.Data.Sessie", b =>
+                {
+                    b.HasOne("Boekerhouden.Administratie.Data.Gebruiker", null)
+                        .WithMany()
+                        .HasForeignKey("GebruikerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

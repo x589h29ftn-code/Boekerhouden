@@ -432,11 +432,11 @@ public static class Paginahulp
         ["beveiliging"] = new("Beveiliging",
             "De beveiliging van je eigen account.",
             [
-                "Zet tweestapsverificatie aan met een app op je telefoon.",
-                "Bewaar de herstelcodes op een veilige plek.",
-                "Met een passkey log je in zonder wachtwoord.",
+                "Een tweede stap bij het inloggen is verplicht: een passkey of een code uit een app op je telefoon (een beheerder altijd de app).",
+                "Met een passkey log je in zonder wachtwoord. Bewaar de herstelcodes van de app op een veilige plek.",
                 "Wijzigen kan tot 10 minuten na het inloggen; daarna log je eerst opnieuw in.",
                 "Na een wijziging worden je andere sessies uitgelogd.",
+                "Bij *Ingelogd op* zie je waar je account open staat. Herken je iets niet, kies dan *Uitloggen* en wijzig je wachtwoord.",
             ]),
     };
 }
